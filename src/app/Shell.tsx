@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useMemo, useState, type FormEvent } from "react";
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { SECTIONS } from "../modules/settings/sections";
 import { inDesktopShell } from "../lib/api";
 import { Icon } from "../components/Icon";
 import { groupTitles, modules, type ModuleDef } from "./modules";
@@ -35,7 +36,32 @@ function TopBar() {
   );
 }
 
+/** While Settings is open its categories replace the main menu, until the user exits Settings. */
+function SettingsRail() {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const [params, setParams] = useSearchParams();
+  const [q, setQ] = useState("");
+  const current = params.get("s") ?? "general";
+  const shown = useMemo(() => SECTIONS.filter((x) => !q.trim() || `${x.label} ${x.words}`.toLowerCase().includes(q.trim().toLowerCase())), [q]);
+  const exit = () => (loc.key === "default" ? nav("/overview") : nav(-1));
+  return (
+    <>
+      <button className="set-exit" onClick={exit}><Icon name="up" size={16} />Exit Settings</button>
+      <div className="set-search"><Icon name="search" size={16} /><input aria-label="Search settings" placeholder="Search settings…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <div className="nav-group" style={{ marginTop: 4 }}>
+        {shown.map((x) => (
+          <button key={x.id} className={`set-item ${current === x.id ? "on" : ""}`} aria-current={current === x.id} onClick={() => setParams({ s: x.id }, { replace: true })}><Icon name={x.icon} size={19} />{x.label}</button>
+        ))}
+        {shown.length === 0 && <div className="faint small" style={{ padding: 10 }}>No settings match.</div>}
+      </div>
+      <div style={{ flex: 1 }} />
+    </>
+  );
+}
+
 export function Shell() {
+  const inSettings = useLocation().pathname.startsWith("/settings");
   const { info } = useApp();
   const groups = (["main", "tools", "system"] as ModuleDef["group"][]).map((g) => ({ g, items: modules.filter((m) => m.group === g && !m.hidden) })).filter((x) => x.items.length > 0);
   return (
@@ -49,7 +75,7 @@ export function Shell() {
           <div className="wordmark">MODFORGE</div>
           <div className="tagline">Build. Mod. Play.</div>
         </div>
-        {groups.map(({ g, items }) => (
+        {inSettings ? <SettingsRail /> : groups.map(({ g, items }) => (
           <div className="nav-group" key={g} style={g === "system" ? { marginTop: "auto" } : undefined}>
             {groupTitles[g] && <div className="nav-title">{groupTitles[g]}</div>}
             {items.map((m) => (

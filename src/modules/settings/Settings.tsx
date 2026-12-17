@@ -1,12 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import type { ReactNode } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { SECTIONS } from "./sections";
 import { api, pickFolder } from "../../lib/api";
 import { bytes, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
 import { Updates } from "./Updates";
 import { ArtworkSettings } from "./ArtworkSettings";
-import { Icon, type IconName } from "../../components/Icon";
 import { Ps5Settings } from "./Ps5Settings";
 import { Button, PageHead, Panel, Pill, Segmented, Switch } from "../../components/ui";
 
@@ -22,23 +22,6 @@ function Row({ title, hint, children }: { title: string; hint?: ReactNode; child
   );
 }
 
-type Sec = { id: string; label: string; icon: IconName; words: string };
-const SECTIONS: Sec[] = [
-  { id: "general", label: "General", icon: "settings", words: "start page open launch" },
-  { id: "appearance", label: "Appearance", icon: "palette", words: "theme density motion dark black" },
-  { id: "games", label: "Games & Storage", icon: "folder", words: "artwork images steamgriddb cache data folder" },
-  { id: "downloads", label: "Downloads", icon: "downloads", words: "downloads" },
-  { id: "mods", label: "Mods & Installation", icon: "sliders", words: "mods installer install" },
-  { id: "backups", label: "Backups & Recovery", icon: "clock", words: "backup restore location" },
-  { id: "savestudio", label: "Save Studio", icon: "saves", words: "saves save studio cloud address" },
-  { id: "ps5", label: "PS5 & Save Cloud", icon: "controller", words: "ps5 console save cloud playstation" },
-  { id: "notifications", label: "Notifications", icon: "bell", words: "notifications alerts" },
-  { id: "privacy", label: "Privacy & Security", icon: "lock", words: "privacy security telemetry network" },
-  { id: "updates", label: "Updates", icon: "refresh", words: "updates version" },
-  { id: "advanced", label: "Advanced", icon: "terminal", words: "logs diagnostics database" },
-  { id: "about", label: "About ModForge", icon: "info", words: "about version system" },
-];
-
 const Note = ({ title, children }: { title: string; children: ReactNode }) => <Panel title={title}><p className="muted" style={{ margin: 0, maxWidth: "70ch" }}>{children}</p></Panel>;
 
 export function Settings() {
@@ -46,9 +29,8 @@ export function Settings() {
   const nav = useNavigate();
   const diag = useLoad(api.diagnostics);
   const d = diag.data;
-  const [sec, setSec] = useState("general");
-  const [q, setQ] = useState("");
-  const shown = useMemo(() => SECTIONS.filter((x) => !q.trim() || `${x.label} ${x.words}`.toLowerCase().includes(q.trim().toLowerCase())), [q]);
+  const [params] = useSearchParams();
+  const sec = params.get("s") ?? "general";
   const fail = (e: unknown) => notify("error", e instanceof Error ? e.message : String(e));
 
   async function changeBackupRoot() {
@@ -155,21 +137,12 @@ export function Settings() {
       </Panel>),
   };
 
-  const current = shown.some((x) => x.id === sec) ? sec : shown[0]?.id;
+  const current = SECTIONS.some((x) => x.id === sec) ? sec : "general";
 
   return (
-    <div className="page" style={{ maxWidth: 1240 }}>
-      <PageHead title="Settings" lede="Preferences are saved on this PC and applied immediately." />
-      <div className="set">
-        <aside className="set-nav" aria-label="Settings categories">
-          <div className="set-search"><Icon name="search" size={16} /><input aria-label="Search settings" placeholder="Search settings…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          {shown.map((x) => (
-            <button key={x.id} className={`set-item ${current === x.id ? "on" : ""}`} aria-current={current === x.id} onClick={() => setSec(x.id)}><Icon name={x.icon} size={19} />{x.label}</button>
-          ))}
-          {shown.length === 0 && <div className="faint small" style={{ padding: 10 }}>No settings match.</div>}
-        </aside>
-        <div className="set-body">{current ? content[current] : null}</div>
-      </div>
+    <div className="page" style={{ maxWidth: 1000 }}>
+      {current !== "ps5" && <PageHead title={SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
+      {content[current]}
     </div>
   );
 }
