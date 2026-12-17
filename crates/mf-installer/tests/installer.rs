@@ -31,7 +31,7 @@ fn write(p: &Path, s: &str) {
 /// A simulated GTA V Legacy install with a prepared mods folder. Never a real game.
 fn env() -> Env {
     let t = tempfile::tempdir().unwrap();
-    let root = std::fs::canonicalize(t.path()).unwrap();
+    let root = mf_core::safety::canonical(t.path()).unwrap();
     let g = root.join("GTAV");
     write(&g.join("GTA5.exe"), "exe");
     write(&g.join("PlayGTAV.exe"), "launcher");

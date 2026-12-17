@@ -28,7 +28,7 @@ fn enhanced(root: &Path, name: &str) -> PathBuf {
 struct Env { _t: TempDir, root: PathBuf, db: Db }
 fn env() -> Env {
     let t = tempfile::tempdir().unwrap();
-    let root = std::fs::canonicalize(t.path()).unwrap();
+    let root = mf_core::safety::canonical(t.path()).unwrap();
     Env { _t: t, root, db: Db::open_in_memory().unwrap() }
 }
 fn snapshot(dir: &Path) -> Vec<(String, u64)> {
