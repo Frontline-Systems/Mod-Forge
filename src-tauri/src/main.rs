@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod artwork;
 mod installer;
 mod manage;
 mod saves;
@@ -75,6 +76,8 @@ fn main() {
                 Err(e) => tracing::error!(error = %e, "could not check for interrupted operations"),
             }
             app.manage(AppState(Arc::new(inner)));
+            // Fetch any missing game artwork in the background; the UI is told as images arrive.
+            artwork::kick(app.handle(), app.state::<AppState>().inner().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -165,7 +168,14 @@ fn main() {
             installer::repair_revalidate,
             installer::repair_log,
             manage::games_overview,
-            manage::covers_all,
+            artwork::artwork_all,
+            artwork::artwork_status,
+            artwork::artwork_refresh,
+            artwork::artwork_alternatives,
+            artwork::artwork_choose,
+            artwork::artwork_restore,
+            artwork::artwork_clear_cache,
+            artwork::artwork_set_key,
             manage::cover_set,
             manage::cover_clear,
             manage::scan_preview,

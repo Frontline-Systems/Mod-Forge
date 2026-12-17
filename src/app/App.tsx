@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { api, inDesktopShell, type AppInfo, type Settings } from "../lib/api";
 import { AppProvider } from "./AppContext";
+import { ArtworkProvider } from "../lib/artwork";
 import { Shell } from "./Shell";
 import { modules } from "./modules";
 
@@ -47,6 +48,7 @@ export function App() {
   const start = boot.settings.start_page === "library" ? "/library" : "/overview";
   return (
     <AppProvider info={boot.info} initial={boot.settings}>
+      <ArtworkProvider>
       <HashRouter>
         <Routes>
           <Route element={<Shell />}>
@@ -56,6 +58,7 @@ export function App() {
           </Route>
         </Routes>
       </HashRouter>
+      </ArtworkProvider>
     </AppProvider>
   );
 }

@@ -224,7 +224,6 @@ export interface PrelaunchReport { items: PrelaunchItem[]; failed: number; warni
 export interface LaunchLog { id: string; installationId: number; gameId: string; exe: string; args: string[]; outcome: "started" | "failed"; pid: number | null; detail: string; at: string }
 
 export const manage = {
-  covers: () => call<Record<string, string>>("covers_all"),
   coverSet: (gameId: string, path: string) => call<null>("cover_set", { gameId, path }),
   coverClear: (gameId: string) => call<null>("cover_clear", { gameId }),
   overview: () => call<CardGame[]>("games_overview"),
@@ -381,3 +380,19 @@ export async function pickFile(): Promise<string | null> {
   const r = await open({ directory: false, multiple: false });
   return typeof r === "string" ? r : null;
 }
+
+export type ArtKind = "cover" | "banner" | "hero" | "logo" | "icon";
+export type ArtMap = Record<string, Partial<Record<ArtKind, string>>>;
+export interface ArtStatus { hasKey: boolean; cacheBytes: number; entries: number; busy: boolean }
+export interface ArtAlt { url: string; thumb: string; width: number; height: number; style: string }
+export const artwork = {
+  all: () => call<ArtMap>("artwork_all"),
+  status: () => call<ArtStatus>("artwork_status"),
+  refresh: (gameId: string | null, force: boolean) => call<null>("artwork_refresh", { gameId, force }),
+  alternatives: (gameId: string, kind: ArtKind) => call<ArtAlt[]>("artwork_alternatives", { gameId, kind }),
+  choose: (gameId: string, kind: ArtKind, url: string) => call<null>("artwork_choose", { gameId, kind, url }),
+  restore: (gameId: string) => call<null>("artwork_restore", { gameId }),
+  clearCache: () => call<null>("artwork_clear_cache"),
+  setKey: (key: string) => call<null>("artwork_set_key", { key }),
+  onUpdated: (fn: () => void) => listen<string>("artwork-updated", () => fn()),
+};

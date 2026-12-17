@@ -38,10 +38,15 @@ pub fn steam_roots(install_path: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
 /// Look for a cached image for this app under `<steam>/appcache/librarycache/<appid>`. Steam has
 /// used both a flat layout and per-image sub-folders, so one level of sub-folders is searched.
 pub fn steam_art(roots: &[PathBuf], app_id: u32) -> Option<PathBuf> {
+    steam_art_named(roots, app_id, &NAMES)
+}
+
+/// Like [`steam_art`], looking only for the given file names (in order).
+pub fn steam_art_named(roots: &[PathBuf], app_id: u32, names: &[&str]) -> Option<PathBuf> {
     for root in roots {
         let base = root.join("appcache").join("librarycache");
         let dirs = [base.join(app_id.to_string())];
-        for name in NAMES {
+        for name in names.iter().copied() {
             let mut cands = vec![dirs[0].join(name)];
             if let Ok(rd) = std::fs::read_dir(&dirs[0]) {
                 for e in rd.flatten() {

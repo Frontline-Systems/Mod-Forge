@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { manage, pickFolder, pickImage, type CardGame, type CardInstall, type Discovery, type FolderIdentity } from "../../lib/api";
+import { artwork, manage, pickFolder, pickImage, type CardGame, type CardInstall, type Discovery, type FolderIdentity } from "../../lib/api";
 import { originLabel, plural } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
+import { useArtwork } from "../../lib/artwork";
 import { Icon } from "../../components/Icon";
 import { Button, Dialog, Empty, ErrorBanner, PageHead, Pill } from "../../components/ui";
 import { msg } from "../studio/shared";
@@ -15,7 +16,7 @@ type Sort = "name" | "mods" | "status";
 export function Games() {
   const { notify } = useApp();
   const { data, error, reload } = useLoad(manage.overview);
-  const covers = useLoad(manage.covers);
+  const { reload: reloadArt } = useArtwork();
   const [managing, setManaging] = useState<number | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -48,12 +49,12 @@ export function Games() {
       const p = await pickImage();
       if (!p) return;
       await manage.coverSet(gameId, p);
-      covers.reload();
+      reloadArt();
       notify("ok", "Cover image saved.");
     } catch (e) { notify("error", msg(e)); }
   }
   async function clearCover(gameId: string) {
-    try { await manage.coverClear(gameId); covers.reload(); notify("ok", "Cover image removed."); } catch (e) { notify("error", msg(e)); }
+    try { await artwork.restore(gameId); notify("ok", "Back to automatic artwork."); } catch (e) { notify("error", msg(e)); }
   }
 
   async function startScan() {
@@ -118,7 +119,7 @@ export function Games() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 18 }}>
         {cards.map(({ game, inst }) => (
           <article key={game.id + (inst?.id ?? "none")} style={{ background: "var(--panel, #161618)", border: "1px solid var(--line, #2a2a2e)", borderRadius: 10, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-            <Art gameId={game.id} name={game.name.replace("Grand Theft Auto", "GTA")} src={covers.data?.[game.id]} />
+            <Art gameId={game.id} name={game.name.replace("Grand Theft Auto", "GTA")} />
             <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
               <div className="row" style={{ flexWrap: "wrap" }}>
                 <strong>{game.name}</strong>
@@ -137,8 +138,8 @@ export function Games() {
               ) : <div className="muted small">No folder recorded for this game. Scan for games, or locate its folder.</div>}
               <div className="row" style={{ marginTop: "auto", paddingTop: 6, flexWrap: "wrap" }}>
                 <Button small onClick={() => startLocate(inst ?? game)}><Icon name="folder" size={14} />Locate Folder</Button>
-                <Button small variant="quiet" title="Choose your own cover image (PNG, JPEG or WebP)" onClick={() => setCover(game.id)}><Icon name="plus" size={14} />{covers.data?.[game.id] ? "Change image" : "Set image"}</Button>
-                {covers.data?.[game.id] && <Button small variant="quiet" onClick={() => clearCover(game.id)}>Remove image</Button>}
+                <Button small variant="quiet" title="Optional: use your own image instead of the automatic artwork (PNG, JPEG or WebP)" onClick={() => setCover(game.id)}><Icon name="plus" size={14} />Custom image</Button>
+                <Button small variant="quiet" title="Drop any custom or chosen artwork and use the automatic artwork" onClick={() => clearCover(game.id)}>Restore default</Button>
                 <Button small variant="primary" disabled={!inst} title={inst ? "" : "Record a folder first"} onClick={() => inst && setManaging(inst.id)}>Manage Game</Button>
               </div>
             </div>

@@ -398,3 +398,26 @@ fn mod_counts_come_from_real_records() {
     install_test_mod(&e, &g);
     assert_eq!(scan::installed_mod_count(&e.db, &inst).unwrap(), 1);
 }
+
+#[test]
+fn finds_cached_steam_art_flat_and_nested_and_ignores_missing() {
+    use mf_manage::art::{steam_app_id, steam_art, steam_art_named, steam_roots};
+    let t = tempfile::tempdir().unwrap();
+    let steam = t.path().join("Steam");
+    let game = steam.join("steamapps").join("common").join("Grand Theft Auto V");
+    std::fs::create_dir_all(&game).unwrap();
+    let roots = steam_roots(&game, &[]);
+    assert!(roots.contains(&steam));
+    assert!(steam_art(&roots, 271590).is_none());
+    let nested = steam.join("appcache/librarycache/271590/abc123");
+    std::fs::create_dir_all(&nested).unwrap();
+    std::fs::write(nested.join("header.jpg"), b"\xFF\xD8\xFFdata").unwrap();
+    assert_eq!(steam_art(&roots, 271590), Some(nested.join("header.jpg")));
+    let flat = steam.join("appcache/librarycache/271590");
+    std::fs::write(flat.join("library_hero.jpg"), b"\xFF\xD8\xFFdata").unwrap();
+    assert_eq!(steam_art(&roots, 271590), Some(flat.join("library_hero.jpg")));
+    assert_eq!(steam_art_named(&roots, 271590, &["header.jpg"]), Some(nested.join("header.jpg")));
+    assert_eq!(steam_art_named(&roots, 271590, &["logo.png"]), None);
+    assert_eq!(steam_app_id("rdr2"), Some(1174180));
+    assert_eq!(steam_app_id("fivem"), None);
+}

@@ -8,11 +8,11 @@ import { Icon, type IconName } from "../../components/Icon";
 import { ErrorBanner, Pill } from "../../components/ui";
 import { Art } from "../games/shared";
 
-type Data = { ov: OverviewData; games: CardGame[]; covers: Record<string, string> };
+type Data = { ov: OverviewData; games: CardGame[] };
 
 async function load(): Promise<Data> {
-  const [ov, games, covers] = await Promise.all([api.overview(), manage.overview(), manage.covers().catch(() => ({} as Record<string, string>))]);
-  return { ov, games, covers };
+  const [ov, games] = await Promise.all([api.overview(), manage.overview()]);
+  return { ov, games };
 }
 
 function Stat({ icon, value, label, tone }: { icon: IconName; value: string; label: string; tone?: "ok" | "warn" }) {
@@ -55,7 +55,7 @@ export function Overview() {
 
   if (error) return <div className="page"><ErrorBanner message={error} /></div>;
   if (!data) return <div className="page" />;
-  const { ov, games, covers } = data;
+  const { ov, games } = data;
   const s = ov.stats;
 
   const installs: CardInstall[] = games.flatMap((g) => g.installations);
@@ -87,7 +87,7 @@ export function Overview() {
           <div className="ov-games">
             {shown.map(({ g, i }) => (
               <article className="ov-game" key={g.id + (i?.id ?? "x")}>
-                <Art gameId={g.id} name={g.name.replace("Grand Theft Auto", "GTA")} src={covers[g.id]} />
+                <Art gameId={g.id} name={g.name.replace("Grand Theft Auto", "GTA")} />
                 <div className="ov-game-body">
                   <strong>{g.name}</strong>
                   <div className="ov-game-status">

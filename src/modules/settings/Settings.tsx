@@ -4,6 +4,7 @@ import { bytes, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
 import { Updates } from "./Updates";
+import { ArtworkSettings } from "./ArtworkSettings";
 import { Button, PageHead, Panel, Pill, Segmented, Switch } from "../../components/ui";
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
@@ -59,6 +60,8 @@ export function Settings() {
               options={[{ value: "overview", label: "Overview" }, { value: "library", label: "Game Library" }]} />
           </Row>
         </Panel>
+
+        <ArtworkSettings />
 
         <Panel title="Storage">
           <div className="list">

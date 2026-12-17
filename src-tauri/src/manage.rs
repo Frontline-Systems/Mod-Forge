@@ -94,7 +94,7 @@ pub struct ScanItem {
 }
 
 #[tauri::command]
-pub async fn scan_add(state: State<'_, AppState>, items: Vec<ScanItem>) -> CmdResult<usize> {
+pub async fn scan_add(app: AppHandle, state: State<'_, AppState>, items: Vec<ScanItem>) -> CmdResult<usize> {
     let st = state.inner().clone();
     blocking(move || {
         let list: Vec<_> = items.into_iter().map(|i| (i.game_id, i.path, i.origin)).collect();
@@ -103,6 +103,10 @@ pub async fn scan_add(state: State<'_, AppState>, items: Vec<ScanItem>) -> CmdRe
         Ok(added.len())
     })
     .await
+    .map(|n| {
+        crate::artwork::kick(&app, state.inner().clone());
+        n
+    })
 }
 
 #[tauri::command]
@@ -111,9 +115,10 @@ pub fn identify_folder(state: State<'_, AppState>, path: String) -> CmdResult<sc
 }
 
 #[tauri::command]
-pub fn add_game(state: State<'_, AppState>, game_id: String, path: String) -> CmdResult<Installation> {
+pub fn add_game(app: AppHandle, state: State<'_, AppState>, game_id: String, path: String) -> CmdResult<Installation> {
     let i = scan::add_manual(&state.0.db, &game_id, &path)?;
     state.0.activity("info", "games", &format!("{game_id} folder added manually"));
+    crate::artwork::kick(&app, state.inner().clone());
     Ok(i)
 }
 
@@ -339,12 +344,12 @@ pub fn launch_history(state: State<'_, AppState>, installation_id: i64) -> CmdRe
 
 const COVER_MAX_BYTES: u64 = 8 * 1024 * 1024;
 
-fn covers_dir(st: &AppState) -> PathBuf {
+pub(crate) fn covers_dir(st: &AppState) -> PathBuf {
     st.0.paths.data_dir.join("covers")
 }
 
 /// Identify an image by its first bytes (never by file name). Returns (extension, mime).
-fn sniff_image(head: &[u8]) -> Option<(&'static str, &'static str)> {
+pub(crate) fn sniff_image(head: &[u8]) -> Option<(&'static str, &'static str)> {
     if head.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
         Some(("png", "image/png"))
     } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
@@ -364,32 +369,10 @@ fn cover_game_ok(game_id: &str) -> CmdResult<()> {
     }
 }
 
-fn remove_covers(dir: &Path, game_id: &str) {
+pub(crate) fn remove_covers(dir: &Path, game_id: &str) {
     for ext in ["png", "jpg", "webp"] {
         let _ = std::fs::remove_file(dir.join(format!("{game_id}.{ext}")));
     }
-}
-
-/// Every saved cover as a data URL, keyed by game id.
-#[tauri::command]
-pub async fn covers_all(state: State<'_, AppState>) -> CmdResult<std::collections::HashMap<String, String>> {
-    use base64::Engine;
-    let dir = covers_dir(&state);
-    blocking(move || {
-        let mut out = std::collections::HashMap::new();
-        for a in adapters() {
-            let id = a.info().id;
-            for (ext, mime) in [("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")] {
-                if let Ok(bytes) = std::fs::read(dir.join(format!("{id}.{ext}"))) {
-                    let b = base64::engine::general_purpose::STANDARD.encode(bytes);
-                    out.insert(id.to_string(), format!("data:{mime};base64,{b}"));
-                    break;
-                }
-            }
-        }
-        Ok(out)
-    })
-    .await
 }
 
 /// Copy a user-chosen image in as this game's cover. The original is never changed.

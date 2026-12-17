@@ -13,6 +13,7 @@ import { RepairBody } from "../installer/RepairCentre";
 import { Backups } from "../backups/Backups";
 import { msg, supportText } from "../studio/shared";
 import { Art } from "./shared";
+import { ArtworkControls } from "./ArtworkControls";
 import { Graphics, type Draft } from "./Graphics";
 import { LaunchDialog, LaunchSettings, PreLaunch } from "./Launch";
 
@@ -24,7 +25,6 @@ type Section = (typeof sections)[number][0];
 
 export function Dashboard({ installationId, onBack }: { installationId: number; onBack: () => void }) {
   const { notify } = useApp();
-  const covers = useLoad(manage.covers);
   const [section, setSection] = useState<Section>("overview");
   const [sum, setSum] = useState<GameSummary | null>(null);
   const [ctx, setCtx] = useState<StudioContext | null>(null);
@@ -52,8 +52,9 @@ export function Dashboard({ installationId, onBack }: { installationId: number; 
       {error && <ErrorBanner message={error} />}
       {sum && (
         <div style={{ position: "relative", marginBottom: 18 }}>
-          <Art gameId={sum.installation.gameId} name={sum.name} tall src={covers.data?.[sum.installation.gameId]} />
+          <Art gameId={sum.installation.gameId} name={sum.name} tall />
           <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", justifyContent: "flex-end", padding: "0 18px 14px", pointerEvents: "none" }} />
+          <div style={{ marginTop: 10 }}><ArtworkControls gameId={sum.installation.gameId} /></div>
           <div className="row" style={{ flexWrap: "wrap", marginTop: 12, justifyContent: "space-between" }}>
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
               <Pill>{sum.installation.gameId === "gta5-legacy" ? "Legacy edition" : sum.installation.gameId === "gta5-enhanced" ? "Enhanced edition" : "PC"}</Pill>
