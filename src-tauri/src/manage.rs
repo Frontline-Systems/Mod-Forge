@@ -362,8 +362,7 @@ pub(crate) fn sniff_image(head: &[u8]) -> Option<(&'static str, &'static str)> {
 }
 
 fn cover_game_ok(game_id: &str) -> CmdResult<()> {
-    // "ps5-banner" is the optional picture on the PS5 settings banner.
-    if game_id == "ps5-banner" || adapters().iter().any(|a| a.info().id == game_id) {
+    if adapters().iter().any(|a| a.info().id == game_id) {
         Ok(())
     } else {
         Err(Error::Other("That is not a supported game.".into()))

@@ -177,9 +177,6 @@ pub async fn artwork_all(state: State<'_, AppState>) -> CmdResult<HashMap<String
             }
             out.insert(id.to_string(), m);
         }
-        if let Some(b) = custom_cover(&covers, "ps5-banner") {
-            out.insert("ps5-banner".to_string(), HashMap::from([("hero".to_string(), b)]));
-        }
         Ok(out)
     })
     .await
