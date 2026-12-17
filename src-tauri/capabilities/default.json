@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main ModForge window. Plugin permissions: the file/folder picker, checking for and installing signed updates, and restarting after an update; all file operations go through narrow ModForge commands.",
-  "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "updater:default", "process:allow-restart"]
+  "description": "Permissions for the main ModForge window. Plugin permissions: the file/folder picker, checking for and installing signed updates, and restarting after an update; all file operations go through narrow ModForge commands. Window buttons: minimise, maximise and close, used by ModForge's own title bar.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "updater:default",
+    "process:allow-restart",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging"
+  ]
 }

@@ -10,6 +10,11 @@ import { msg } from "../studio/shared";
 const models: ConsoleModel[] = ["PS5", "PS5 Digital", "PS5 Pro", "unspecified"];
 type Tab = "console" | "cloud" | "tools";
 
+const cloudLabel: Record<string, string> = { operational: "Online", degraded: "Degraded", offline: "Offline", maintenance: "Maintenance", not_configured: "Not configured", capability_unavailable: "Unavailable" };
+function CloudPill({ s }: { s: string }) {
+  return <Pill tone={s === "operational" ? "ok" : s === "degraded" || s === "maintenance" ? "warn" : "plain"}>{cloudLabel[s] ?? s}</Pill>;
+}
+
 function LinkRow({ icon, label, onClick, danger, disabled, note }: { icon: "clock" | "refresh" | "trash" | "saves" | "external"; label: string; onClick: () => void; danger?: boolean; disabled?: boolean; note?: string }) {
   return (
     <button className="ps5-link" onClick={onClick} disabled={disabled} style={danger ? { color: "var(--ember-hot)" } : undefined}>
@@ -54,23 +59,50 @@ export function Ps5Settings() {
       </div>
 
       {tab === "console" && (
-        <div className="ps5-grid">
+        <div className="ps5-2x2">
           <Panel title="Console Connection" aside={<Pill>Not connected</Pill>}>
-            <p className="muted small" style={{ marginTop: 0 }}>ModForge does not connect to consoles yet, so there is no IP address or port to set. Keep a private list of your consoles here to say which one a save came from. Only the name, model and note you type are stored.</p>
+            <p className="muted small" style={{ marginTop: 0 }}>ModForge cannot connect to a console yet, so the address and connection options below are switched off. Keep a private list of your consoles to say which one a save came from.</p>
             <div className="stack ps5-form">
               <div><label htmlFor="ps5-nick">Console nickname</label><input id="ps5-nick" className="input" maxLength={60} placeholder="My PS5" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></div>
+              <div className="ps5-two">
+                <div><label htmlFor="ps5-ip">PS5 IP address</label><input id="ps5-ip" className="input" disabled placeholder="Not used yet" title="Console connection is not available yet" /></div>
+                <div><label htmlFor="ps5-port">Connection port</label><input id="ps5-port" className="input" disabled placeholder="Not used yet" title="Console connection is not available yet" /></div>
+              </div>
               <div><label htmlFor="ps5-model">Model</label><select id="ps5-model" className="select" value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value as ConsoleModel })}>{models.map((m) => <option key={m}>{m}</option>)}</select></div>
               <div><label htmlFor="ps5-note">Note (optional)</label><input id="ps5-note" className="input" maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>
-              <div><Button variant="primary" disabled={!form.label.trim()} onClick={add}>Save console</Button></div>
+              <label className="ps5-check off"><input type="checkbox" disabled />Remember console settings <span className="faint small">(needs connection support)</span></label>
+              <label className="ps5-check off"><input type="checkbox" disabled />Automatically reconnect when supported</label>
+              <div className="row" style={{ gap: 10 }}>
+                <Button disabled title="Console connection is not available yet">Test Connection</Button>
+                <Button variant="primary" disabled={!form.label.trim()} onClick={add}>Save Settings</Button>
+              </div>
             </div>
           </Panel>
-          <Panel title="Saved Consoles">
-            {list.length === 0 ? <Empty title="No consoles saved">Add one to organise your imported saves.</Empty> : (
+          <Panel title="Saved Consoles" aside={<span className="faint small">Your saved PS5 consoles</span>}>
+            {list.length === 0 ? <Empty title="No consoles saved">Fill in a nickname and press Save Settings.</Empty> : (
               <ul className="list" style={{ margin: 0 }}>{list.map((c) => (
-                <li key={c.id} className="list-row row-between"><span><strong>{c.label}</strong><div className="faint small">{c.model}{c.note ? ` · ${c.note}` : ""}</div></span>
+                <li key={c.id} className="list-row row-between"><span><strong>{c.label}</strong><div className="faint small">{c.model}{c.note ? ` · ${c.note}` : ""}</div><div className="faint small">● Not connected</div></span>
                   <Button small variant="quiet" onClick={() => setDel(c)}>Forget</Button></li>
               ))}</ul>
             )}
+            <div style={{ marginTop: 12 }}><Button onClick={() => document.getElementById("ps5-nick")?.focus()}><Icon name="plus" size={16} />Add Console</Button></div>
+          </Panel>
+          <Panel title="ModForge Save Cloud" aside={<span className="faint small">Cloud processing for PS5 saves</span>}>
+            <div className="list">
+              <div className="list-row row-between"><span>API Status</span>{cs ? <CloudPill s={cs.state} /> : <span className="muted">Checking…</span>}</div>
+              <div className="list-row row-between"><span>Processing Service</span>{cs?.status?.components?.processing ? <CloudPill s={cs.status.components.processing} /> : <span className="muted">Not reported</span>}</div>
+              <div className="list-row row-between"><span>Workers Online</span>{cs?.status?.workers?.total != null ? <span>{cs.status.workers.online ?? 0} / {cs.status.workers.total}</span> : <span className="muted">Not reported</span>}</div>
+            </div>
+            {cs?.message && <p className="muted small">{cs.message}</p>}
+            <div style={{ marginTop: 10 }}><Button onClick={check}><Icon name="refresh" size={16} />Check Service Status</Button></div>
+          </Panel>
+          <Panel title="Connection Management" aside={<span className="faint small">Diagnostics and other options</span>}>
+            <div className="ps5-links">
+              <LinkRow icon="clock" label="Connection History" note="Not available yet" disabled onClick={() => {}} />
+              <LinkRow icon="refresh" label="Connection Diagnostics" note="Not available yet" disabled onClick={() => {}} />
+              <LinkRow icon="refresh" label="Reset Connection Settings" onClick={() => setForm({ label: "", model: "PS5", note: "" })} />
+              <LinkRow icon="trash" label="Forget Saved Console" danger disabled={list.length === 0} onClick={() => list[0] && setDel(list[0])} />
+            </div>
           </Panel>
         </div>
       )}

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { artwork, manage, pickFolder, pickImage, type CardGame, type CardInstall, type Discovery, type FolderIdentity } from "../../lib/api";
 import { originLabel, plural } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
@@ -18,7 +19,9 @@ export function Games() {
   const { data, error, reload } = useLoad(manage.overview);
   const { reload: reloadArt } = useArtwork();
   const [managing, setManaging] = useState<number | null>(null);
-  const [q, setQ] = useState("");
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get("q") ?? "");
+  useEffect(() => setQ(params.get("q") ?? ""), [params]);
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("name");
   const [scan, setScan] = useState<{ busy: boolean; found: Discovery[] | null; picked: Set<string> } | null>(null);
