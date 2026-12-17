@@ -18,13 +18,31 @@ const paths = {
   external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
 } as const;
 
-export type IconName = keyof typeof paths;
+/** Solid sidebar icons, drawn filled rather than as outlines. */
+const solid = {
+  home: "M12 2.6 1.8 11.4h3V21h5.4v-6h3.6v6h5.4v-9.6h3z",
+  gamepad: "M7.2 6.5h9.6a5.2 5.2 0 0 1 5.1 4.3l.8 4.8a3.2 3.2 0 0 1-5.5 2.7L15.6 16H8.4l-1.6 2.3a3.2 3.2 0 0 1-5.5-2.7l.8-4.8a5.2 5.2 0 0 1 5.1-4.3zM6.6 9.4v1.6H5v1.6h1.6v1.6h1.6v-1.6h1.6V11H8.2V9.4zM16 10.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18.4 12.4a1 1 0 1 0 0 2 1 1 0 0 0 0-2z",
+  grid: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h4v4h-4zM19 13h2v2h-2zM17 17h4v4h-4z",
+  pad: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8 8.6h8a2.4 2.4 0 0 1 2.3 3l-.6 2.4a1.6 1.6 0 0 1-2.8.6L14 13.4h-4l-.9 1.2a1.6 1.6 0 0 1-2.8-.6l-.6-2.4a2.4 2.4 0 0 1 2.3-3z",
+  tray: "M10.5 3h3v8.2l2.6-2.6 2.1 2.1L12 17 5.8 10.7l2.1-2.1 2.6 2.6zM3 18h18v3H3z",
+  store: "M3 9h18l-1.7 11.2a1 1 0 0 1-1 .8H5.7a1 1 0 0 1-1-.8zM8.5 9 10 3.5h4L15.5 9h-2L12.6 5.5h-1.2L10.5 9z",
+  gear: "M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10.5 2h3l.5 2.6 1.6.7 2.2-1.5 2.1 2.1-1.5 2.2.7 1.6 2.6.5v3l-2.6.5-.7 1.6 1.5 2.2-2.1 2.1-2.2-1.5-1.6.7-.5 2.6h-3l-.5-2.6-1.6-.7-2.2 1.5-2.1-2.1 1.5-2.2-.7-1.6L2 13.5v-3l2.6-.5.7-1.6-1.5-2.2 2.1-2.1 2.2 1.5 1.6-.7z",
+} as const;
+
+export type IconName = keyof typeof paths | keyof typeof solid;
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+  if (name in solid) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true" style={{ flex: "none" }}>
+        <path d={solid[name as keyof typeof solid]} />
+      </svg>
+    );
+  }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
-      <path d={paths[name]} />
+      <path d={paths[name as keyof typeof paths]} />
     </svg>
   );
 }

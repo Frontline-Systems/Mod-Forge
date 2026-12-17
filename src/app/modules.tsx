@@ -32,13 +32,13 @@ export interface ModuleDef {
 }
 
 export const modules: ModuleDef[] = [
-  { id: "overview", label: "Overview", path: "/overview", icon: "overview", group: "main", element: <Overview /> },
-  { id: "library", label: "Games", path: "/library", icon: "library", group: "main", element: <Games /> },
-  { id: "saves", label: "Save Studio", path: "/saves", icon: "saves", group: "main", element: <SaveStudio /> },
-  { id: "ps5", label: "PS5 Save Manager", path: "/ps5", icon: "saves", group: "main", element: <Ps5SaveManager /> },
-  { id: "downloads", label: "Downloads", path: "/downloads", icon: "downloads", group: "main", note: "Foundation", element: <Downloads /> },
-  { id: "store", label: "ModForge Store", path: "/store", icon: "external", group: "main", note: "Future", element: <Store /> },
-  { id: "settings", label: "Settings", path: "/settings", icon: "settings", group: "system", element: <Settings /> },
+  { id: "overview", label: "Overview", path: "/overview", icon: "home", group: "main", element: <Overview /> },
+  { id: "library", label: "Games", path: "/library", icon: "gamepad", group: "main", element: <Games /> },
+  { id: "saves", label: "Save Studio", path: "/saves", icon: "grid", group: "main", element: <SaveStudio /> },
+  { id: "ps5", label: "PS5 Save Manager", path: "/ps5", icon: "pad", group: "main", element: <Ps5SaveManager /> },
+  { id: "downloads", label: "Downloads", path: "/downloads", icon: "tray", group: "main", note: "Foundation", element: <Downloads /> },
+  { id: "store", label: "ModForge Store", path: "/store", icon: "store", group: "main", note: "Future", element: <Store /> },
+  { id: "settings", label: "Settings", path: "/settings", icon: "gear", group: "system", element: <Settings /> },
   // Still routable (and used by the game dashboard) but no longer in the sidebar: Games is the hub.
   { id: "studio", label: "Game File Studio", path: "/studio", icon: "studio", group: "tools", hidden: true, element: <Studio /> },
   { id: "installer", label: "Mod Installer", path: "/installer", icon: "plus", group: "tools", hidden: true, element: <ModInstaller /> },

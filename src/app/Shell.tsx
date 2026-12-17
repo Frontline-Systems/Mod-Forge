@@ -9,8 +9,14 @@ export function Shell() {
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
-        <div className="wordmark">MODFORGE</div>
-        <div className="tagline">Build. Mod. Play.</div>
+        <div className="brand">
+          <svg className="brand-mark" viewBox="0 0 48 36" aria-hidden="true">
+            <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff4a3d" /><stop offset="1" stopColor="#a30f16" /></linearGradient></defs>
+            <path fill="url(#mfg)" d="M2 34 13 2l11 17L35 2l11 32h-8.5L33 17l-9 15-9-15-4.5 17z" />
+          </svg>
+          <div className="wordmark">MODFORGE</div>
+          <div className="tagline">Build. Mod. Play.</div>
+        </div>
         {groups.map(({ g, items }) => (
           <div className="nav-group" key={g} style={g === "system" ? { marginTop: "auto" } : undefined}>
             {groupTitles[g] && <div className="nav-title">{groupTitles[g]}</div>}
@@ -23,7 +29,7 @@ export function Shell() {
             ))}
           </div>
         ))}
-        <div className="rail-foot">Alpha {info.version}<div>Fully free</div></div>
+        <div className="rail-foot"><strong>ModForge Alpha {info.version}</strong><div>Fully free</div></div>
       </nav>
       <main className="main">
         <Outlet />

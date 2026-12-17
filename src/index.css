@@ -253,3 +253,20 @@ table.fx td.r, table.fx th.r { text-align: right; }
 .ov-game-body .btn { height: 30px; padding: 0 10px; font-size: 13px; }
 .ov-game-body .btn { white-space: nowrap; padding: 0 8px; font-size: 12px; }
 .ov-games { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+
+/* ---------- sidebar (red, solid icons) ---------- */
+.rail { background: radial-gradient(120% 55% at -10% 105%, rgba(212, 21, 28, 0.38), transparent 60%), linear-gradient(180deg, #0b0b0d, #0d0809); }
+.brand { text-align: center; padding: 4px 0 18px; }
+.brand-mark { width: 62px; height: 46px; filter: drop-shadow(0 4px 14px rgba(239, 40, 40, 0.45)); }
+.brand .wordmark { font-weight: 800; font-size: 20px; letter-spacing: 0.02em; padding: 4px 0 0; }
+.brand .tagline { padding: 2px 0 0; color: var(--muted); }
+.nav-link { gap: 14px; padding: 12px 14px; border-radius: 9px; font-size: 14.5px; margin-bottom: 4px; }
+.nav-link svg { width: 22px; height: 22px; }
+.nav-link:hover { background: rgba(255, 255, 255, 0.05); }
+.nav-link.active { background: linear-gradient(90deg, #d4151c 0%, #9b1118 100%); color: #fff; box-shadow: 0 6px 20px rgba(212, 21, 28, 0.35), inset 0 0 0 1px rgba(255, 120, 110, 0.25); }
+.nav-link.active::before { display: none; }
+.rail-foot { margin: 12px 4px 0; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.rail-foot strong { color: var(--text); font-weight: 600; }
+.brand-mark { display: block; margin: 0 auto; }
+.nav-link { gap: 12px; padding: 12px; white-space: nowrap; }
+.nav-note { font-size: 11px; }
