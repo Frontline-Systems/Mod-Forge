@@ -333,3 +333,114 @@ pub async fn game_launch(app: AppHandle, state: State<'_, AppState>, installatio
 pub fn launch_history(state: State<'_, AppState>, installation_id: i64) -> CmdResult<Vec<LaunchLogRecord>> {
     state.0.db.list_launch_log(installation_id, 30)
 }
+
+// ------------------------------------------------------------------- covers
+// Game artwork is chosen by the user. ModForge does not download or bundle official artwork.
+
+const COVER_MAX_BYTES: u64 = 8 * 1024 * 1024;
+
+fn covers_dir(st: &AppState) -> PathBuf {
+    st.0.paths.data_dir.join("covers")
+}
+
+/// Identify an image by its first bytes (never by file name). Returns (extension, mime).
+fn sniff_image(head: &[u8]) -> Option<(&'static str, &'static str)> {
+    if head.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some(("png", "image/png"))
+    } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some(("jpg", "image/jpeg"))
+    } else if head.len() >= 12 && &head[0..4] == b"RIFF" && &head[8..12] == b"WEBP" {
+        Some(("webp", "image/webp"))
+    } else {
+        None
+    }
+}
+
+fn cover_game_ok(game_id: &str) -> CmdResult<()> {
+    if adapters().iter().any(|a| a.info().id == game_id) {
+        Ok(())
+    } else {
+        Err(Error::Other("That is not a supported game.".into()))
+    }
+}
+
+fn remove_covers(dir: &Path, game_id: &str) {
+    for ext in ["png", "jpg", "webp"] {
+        let _ = std::fs::remove_file(dir.join(format!("{game_id}.{ext}")));
+    }
+}
+
+/// Every saved cover as a data URL, keyed by game id.
+#[tauri::command]
+pub async fn covers_all(state: State<'_, AppState>) -> CmdResult<std::collections::HashMap<String, String>> {
+    use base64::Engine;
+    let dir = covers_dir(&state);
+    blocking(move || {
+        let mut out = std::collections::HashMap::new();
+        for a in adapters() {
+            let id = a.info().id;
+            for (ext, mime) in [("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")] {
+                if let Ok(bytes) = std::fs::read(dir.join(format!("{id}.{ext}"))) {
+                    let b = base64::engine::general_purpose::STANDARD.encode(bytes);
+                    out.insert(id.to_string(), format!("data:{mime};base64,{b}"));
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    })
+    .await
+}
+
+/// Copy a user-chosen image in as this game's cover. The original is never changed.
+#[tauri::command]
+pub async fn cover_set(state: State<'_, AppState>, game_id: String, path: String) -> CmdResult<()> {
+    use std::io::Read;
+    cover_game_ok(&game_id)?;
+    let src = PathBuf::from(&path);
+    safety::require_clean_absolute(&src, "The image")?;
+    let dir = covers_dir(&state);
+    blocking(move || {
+        let meta = std::fs::metadata(&src).map_err(|_| Error::Other("That image could not be read.".into()))?;
+        if !meta.is_file() {
+            return Err(Error::Other("Choose an image file.".into()));
+        }
+        if meta.len() > COVER_MAX_BYTES {
+            return Err(Error::Other("That image is larger than 8 MB. Choose a smaller one.".into()));
+        }
+        let mut head = [0u8; 16];
+        let n = std::fs::File::open(&src).and_then(|mut f| f.read(&mut head)).map_err(|_| Error::Other("That image could not be read.".into()))?;
+        let (ext, _) = sniff_image(&head[..n]).ok_or_else(|| Error::Other("That is not a PNG, JPEG or WebP image.".into()))?;
+        std::fs::create_dir_all(&dir).map_err(|e| Error::Other(format!("Could not create the covers folder: {e}")))?;
+        remove_covers(&dir, &game_id);
+        std::fs::copy(&src, dir.join(format!("{game_id}.{ext}"))).map_err(|e| Error::Other(format!("Could not save the image: {e}")))?;
+        Ok(())
+    })
+    .await
+}
+
+/// Go back to the built-in placeholder. Only ModForge's own copy is removed.
+#[tauri::command]
+pub async fn cover_clear(state: State<'_, AppState>, game_id: String) -> CmdResult<()> {
+    cover_game_ok(&game_id)?;
+    let dir = covers_dir(&state);
+    blocking(move || {
+        remove_covers(&dir, &game_id);
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod cover_tests {
+    use super::sniff_image;
+
+    #[test]
+    fn recognises_images_by_content_not_name() {
+        assert_eq!(sniff_image(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]).map(|x| x.0), Some("png"));
+        assert_eq!(sniff_image(&[0xFF, 0xD8, 0xFF, 0xE0]).map(|x| x.0), Some("jpg"));
+        assert_eq!(sniff_image(b"RIFF\0\0\0\0WEBPVP8 ").map(|x| x.0), Some("webp"));
+        assert!(sniff_image(b"MZ\x90\0 not an image").is_none());
+        assert!(sniff_image(b"<svg xmlns=").is_none());
+    }
+}

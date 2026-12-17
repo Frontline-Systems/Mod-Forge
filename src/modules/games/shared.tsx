@@ -7,8 +7,15 @@ export const StatusPill = ({ s }: { s: CheckStatus }) => <Pill tone={statusTone[
 
 /** Placeholder art: a branded gradient. Official artwork is not bundled and is not invented. */
 export const artHue: Record<string, number> = { "gta5-legacy": 18, "gta5-enhanced": 350, rdr2: 28, fivem: 205 };
-export function Art({ gameId, name, tall }: { gameId: string; name: string; tall?: boolean }) {
+export function Art({ gameId, name, tall, src }: { gameId: string; name: string; tall?: boolean; src?: string }) {
   const h = artHue[gameId] ?? 0;
+  if (src) {
+    return (
+      <div role="img" aria-label={`${name} cover image`} style={{ height: tall ? 190 : 150, borderRadius: tall ? 10 : "8px 8px 0 0", overflow: "hidden", background: "#111" }}>
+        <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      </div>
+    );
+  }
   return (
     <div aria-hidden="true" style={{
       height: tall ? 190 : 120, borderRadius: tall ? 10 : "8px 8px 0 0", position: "relative", overflow: "hidden",

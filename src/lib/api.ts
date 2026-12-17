@@ -224,6 +224,9 @@ export interface PrelaunchReport { items: PrelaunchItem[]; failed: number; warni
 export interface LaunchLog { id: string; installationId: number; gameId: string; exe: string; args: string[]; outcome: "started" | "failed"; pid: number | null; detail: string; at: string }
 
 export const manage = {
+  covers: () => call<Record<string, string>>("covers_all"),
+  coverSet: (gameId: string, path: string) => call<null>("cover_set", { gameId, path }),
+  coverClear: (gameId: string) => call<null>("cover_clear", { gameId }),
   overview: () => call<CardGame[]>("games_overview"),
   scanPreview: () => call<Discovery[]>("scan_preview"),
   scanAdd: (items: { gameId: string; path: string; origin: string }[]) => call<number>("scan_add", { items }),
@@ -368,6 +371,10 @@ export const onProgress = (fn: (p: Progress) => void) => listen<Progress>("backu
 /** Native pickers only return a path; the backend validates whatever is chosen. */
 export async function pickFolder(): Promise<string | null> {
   const r = await open({ directory: true, multiple: false });
+  return typeof r === "string" ? r : null;
+}
+export async function pickImage(): Promise<string | null> {
+  const r = await open({ directory: false, multiple: false, filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp"] }] });
   return typeof r === "string" ? r : null;
 }
 export async function pickFile(): Promise<string | null> {

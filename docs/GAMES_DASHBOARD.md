@@ -50,3 +50,7 @@ Items and what they actually inspect: folder and edition (live validation), exec
 
 ## Known limitations
 No Windows run of any of this yet. Game version unreadable. Only GTA V Legacy has graphics and launch arguments. The Documents path comes from the OS; OneDrive-redirected Documents is handled only as far as the OS reports it.
+
+## Game cover images (0.4.2)
+
+Each game card and dashboard header can show a cover image you choose (PNG, JPEG or WebP, up to 8 MB). ModForge copies the image into its own data folder (`covers/`); your original is never touched or moved. The type is checked from the file's contents, not its name. Without an image, the built-in branded gradient is shown. ModForge does not download or bundle official artwork. Remove image deletes only ModForge's copy.
