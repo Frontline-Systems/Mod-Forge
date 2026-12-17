@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { cloud, consoles as capi, type CloudStatus, type ConsoleModel, type ConsoleRecord } from "../../lib/api";
+import { cloud, consoles as capi, manage, pickImage, type CloudStatus, type ConsoleModel, type ConsoleRecord } from "../../lib/api";
 import { useApp } from "../../app/AppContext";
+import { useArtwork } from "../../lib/artwork";
 import { Icon } from "../../components/Icon";
 import { Button, Dialog, Empty, Panel, Pill } from "../../components/ui";
 import { CloudCard } from "../saves/Overview";
@@ -26,6 +27,8 @@ function LinkRow({ icon, label, onClick, danger, disabled, note }: { icon: "cloc
 export function Ps5Settings() {
   const nav = useNavigate();
   const { notify, settings, setSetting } = useApp();
+  const { art, reload: reloadArt } = useArtwork();
+  const banner = art["ps5-banner"]?.hero;
   const [tab, setTab] = useState<Tab>("console");
   const [list, setList] = useState<ConsoleRecord[]>([]);
   const [form, setForm] = useState<{ label: string; model: ConsoleModel; note: string }>({ label: "", model: "PS5", note: "" });
@@ -41,6 +44,10 @@ export function Ps5Settings() {
     try { await capi.add(form.label, form.model, form.note); setForm({ label: "", model: "PS5", note: "" }); load(); notify("ok", "Console saved."); }
     catch (e) { notify("error", msg(e)); }
   }
+  async function setBanner() {
+    try { const p = await pickImage(); if (!p) return; await manage.coverSet("ps5-banner", p); reloadArt(); } catch (e) { notify("error", msg(e)); }
+  }
+  async function clearBanner() { try { await manage.coverClear("ps5-banner"); reloadArt(); } catch (e) { notify("error", msg(e)); } }
   async function saveUrl() {
     try { await setSetting("cloud_api_url", url.trim()); check(); notify("ok", url.trim() ? "Save Cloud address saved." : "Save Cloud address cleared."); }
     catch (e) { notify("error", msg(e)); }
@@ -48,15 +55,16 @@ export function Ps5Settings() {
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <section className="ps5-hero">
+      <section className="ps5-hero" style={banner ? { backgroundImage: `linear-gradient(90deg, rgba(8,14,30,.92) 30%, rgba(8,14,30,.2)), url(${banner})`, backgroundSize: "cover", backgroundPosition: "right center" } : undefined}>
         <span className="ps5-hero-icon"><Icon name="controller" size={54} /></span>
         <div><h2>PS5 &amp; Save Cloud</h2><p>Manage your PS5 console list and ModForge Save Cloud.</p></div>
-        <svg className="ps5-hero-art" viewBox="0 0 240 120" aria-hidden="true">
+        {!banner && <svg className="ps5-hero-art" viewBox="0 0 240 120" aria-hidden="true">
           <path d="M60 30h120a40 40 0 0 1 39 31l8 38a22 22 0 0 1-38 18l-16-20H67l-16 20a22 22 0 0 1-38-18l8-38a40 40 0 0 1 39-31z" fill="none" stroke="rgba(120,170,255,.45)" strokeWidth="2.5" />
           <circle cx="86" cy="68" r="12" fill="none" stroke="rgba(120,170,255,.35)" strokeWidth="2" />
           <circle cx="154" cy="68" r="12" fill="none" stroke="rgba(120,170,255,.35)" strokeWidth="2" />
           <path d="M120 48v20M110 58h20" stroke="rgba(120,170,255,.35)" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        </svg>}
+        <div className="ps5-hero-actions"><Button small variant="quiet" onClick={setBanner}>{banner ? "Change banner image" : "Set banner image"}</Button>{banner && <Button small variant="quiet" onClick={clearBanner}>Remove</Button>}</div>
       </section>
       <div className="ps5-tabs" role="tablist" aria-label="PS5 and Save Cloud">
         {([["console", "controller", "Console Connection"], ["cloud", "cloud", "Save Cloud"], ["tools", "sliders", "Settings & Tools"]] as const).map(([id, icon, label]) => (
