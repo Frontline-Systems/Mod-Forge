@@ -15,6 +15,8 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde.workspace = true
 serde_json.workspace = true
+blake3.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tracing.workspace = true
 mf-core.workspace = true
 mf-db.workspace = true
@@ -22,3 +24,6 @@ mf-log.workspace = true
 mf-games.workspace = true
 mf-backup.workspace = true
 mf-studio.workspace = true
+mf-installer.workspace = true
+mf-manage.workspace = true
+mf-saves.workspace = true

@@ -5,7 +5,7 @@ from **Settings → Updates**. Your backups, mod library and database are in the
 
 ## One-time setup
 1. Put the project in a GitHub repository.
-2. In `src-tauri/tauri.conf.json`, replace `OWNER/modforge` in the updater endpoint with your `user/repo`.
+2. In `src-tauri/tauri.conf.json`, the updater endpoint already points at `Frontline-Systems/Mod-Forge`; change it only if the repository moves.
 3. In the repository: Settings → Secrets and variables → Actions → add
    - `TAURI_SIGNING_PRIVATE_KEY` = the contents of `modforge.key` (kept private, never commit it)
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` = leave empty (the supplied key has no password)

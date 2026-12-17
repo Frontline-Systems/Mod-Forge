@@ -19,18 +19,18 @@ use tauri::{AppHandle, Emitter, State};
 
 type CmdResult<T> = Result<T, Error>;
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
-fn progress_to(app: &AppHandle) -> impl FnMut(&Progress) + '_ {
+pub(crate) fn progress_to(app: &AppHandle) -> impl FnMut(&Progress) + '_ {
     move |p: &Progress| {
         let _ = app.emit("backup-progress", p);
     }
 }
 
 /// The installation and its folder, re-validated right now.
-fn installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf, Box<dyn mf_games::GameAdapter>, Validation)> {
+pub(crate) fn installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf, Box<dyn mf_games::GameAdapter>, Validation)> {
     let inst = st.0.db.get_installation(id)?;
     let adapter = adapter_for(&inst.game_id).ok_or_else(|| Error::Invalid("Unknown game".into()))?;
     let dir = PathBuf::from(&inst.path);
@@ -43,7 +43,7 @@ fn installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf, Box
 }
 
 /// Same as `installation` but refuses folders that no longer validate.
-fn valid_installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf)> {
+pub(crate) fn valid_installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf)> {
     let (inst, dir, adapter, v) = installation(st, id)?;
     if !v.valid {
         return Err(Error::Blocked(format!("That folder no longer looks like {}. Re-check it in the Game Library.", adapter.info().name)));

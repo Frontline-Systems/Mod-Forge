@@ -4,6 +4,9 @@
 mod migrations;
 mod models;
 mod queries;
+mod save_queries;
+mod installer_queries;
+mod game_queries;
 
 pub use models::*;
 

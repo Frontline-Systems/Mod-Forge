@@ -9,6 +9,8 @@ pub enum Kind {
     Bool,
     /// Empty string (use the default) or an absolute, non-protected folder path.
     Folder,
+    /// Empty (not configured) or an https URL; plain http only for localhost development.
+    Url,
 }
 
 pub struct Def {
@@ -24,6 +26,7 @@ pub const DEFS: &[Def] = &[
     Def { key: "start_page", default: "overview", kind: Kind::Enum(&["overview", "library"]) },
     Def { key: "log_level", default: "info", kind: Kind::Enum(&["error", "warn", "info", "debug"]) },
     Def { key: "backup_root", default: "", kind: Kind::Folder },
+    Def { key: "cloud_api_url", default: "", kind: Kind::Url },
 ];
 
 pub fn def(key: &str) -> Option<&'static Def> {
@@ -57,12 +60,52 @@ pub fn validate(key: &str, value: &str) -> Result<String> {
             }
             Ok(value.to_string())
         }
+        Kind::Url => validate_url(value),
     }
+}
+
+fn validate_url(value: &str) -> Result<String> {
+    if value.is_empty() {
+        return Ok(String::new());
+    }
+    let bad = || Error::Invalid("Enter an https:// address (http:// is only allowed for localhost)".into());
+    if value.chars().any(|c| c.is_whitespace() || c.is_control()) || value.contains('@') || value.contains('?') || value.contains('#') {
+        return Err(bad());
+    }
+    let (scheme, rest) = value.split_once("://").ok_or_else(bad)?;
+    let host_port = rest.split('/').next().unwrap_or("");
+    let host = if host_port.starts_with('[') {
+        host_port.split(']').next().unwrap_or("").trim_start_matches('[')
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    if host.is_empty() {
+        return Err(bad());
+    }
+    let local = matches!(host, "localhost" | "127.0.0.1" | "::1");
+    match scheme {
+        "https" => {}
+        "http" if local => {}
+        _ => return Err(bad()),
+    }
+    Ok(value.trim_end_matches('/').to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cloud_url_rules() {
+        assert_eq!(validate("cloud_api_url", "").unwrap(), "");
+        assert_eq!(validate("cloud_api_url", "https://api.example.com/").unwrap(), "https://api.example.com");
+        assert!(validate("cloud_api_url", "http://localhost:8787").is_ok());
+        assert!(validate("cloud_api_url", "http://example.com").is_err());
+        assert!(validate("cloud_api_url", "https://user@example.com").is_err());
+        assert!(validate("cloud_api_url", "ftp://x").is_err());
+        assert!(validate("cloud_api_url", "https://").is_err());
+        assert!(validate("cloud_api_url", "https://a b.com").is_err());
+    }
+
     #[test]
     fn validates_values() {
         assert!(validate("theme", "black").is_ok());

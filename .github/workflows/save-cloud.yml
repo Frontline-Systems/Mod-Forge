@@ -1,0 +1,16 @@
+name: save-cloud
+on:
+  push:
+    paths: ["services/save-cloud/**"]
+  pull_request:
+    paths: ["services/save-cloud/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "services/save-cloud" }
+      - run: cargo test
+        working-directory: services/save-cloud

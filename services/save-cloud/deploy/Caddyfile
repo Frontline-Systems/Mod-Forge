@@ -1,0 +1,6 @@
+# Replace with your domain. Caddy obtains and renews the TLS certificate automatically.
+api.example.com {
+    reverse_proxy api:8787
+    encode gzip
+    request_body { max_size 9MB }
+}

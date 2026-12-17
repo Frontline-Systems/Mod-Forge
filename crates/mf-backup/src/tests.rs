@@ -188,7 +188,11 @@ fn tampered_manifest_cannot_escape_or_hit_system_folders() {
 
     // original path pointing into a protected folder
     let sys = if cfg!(windows) { r"C:\\Windows\\evil.sav" } else { "/etc/evil.sav" };
-    let first = mf_core::safety::canonical(&src.join("a.sav")).unwrap().to_string_lossy().replace('\\', "\\\\");
+    // The manifest stores the resolved path. On Windows a temp dir can be a short 8.3 name
+    // (RUNNER~1) that resolves to a long one, so build the search text the same way.
+    let resolved = mf_core::safety::canonical(&src.join("a.sav")).unwrap();
+    let first = resolved.to_string_lossy().replace('\\', "\\\\");
+    assert!(original.contains(&first), "test setup: manifest does not contain the resolved source path");
     fs::write(&manifest_path, original.replace(&first, sys)).unwrap();
     assert!(matches!(plan_restore(&r.dest_dir, None), Err(mf_core::Error::Blocked(_))));
 

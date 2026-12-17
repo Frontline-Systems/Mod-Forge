@@ -86,7 +86,7 @@ impl RevertReport {
     }
 }
 
-fn restore_original(db: &Db, f: &ManagedFile) -> Result<()> {
+pub fn restore_original(db: &Db, f: &ManagedFile) -> Result<()> {
     let bid = f.replaced_backup_id.as_deref().ok_or_else(|| Error::Other("no backup recorded".into()))?;
     let rec = db.get_backup(bid)?;
     let dir = PathBuf::from(&rec.dest_path);

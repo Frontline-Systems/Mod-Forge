@@ -5,7 +5,7 @@ import { useApp } from "./AppContext";
 
 export function Shell() {
   const { info } = useApp();
-  const groups = (["main", "tools", "system"] as ModuleDef["group"][]).map((g) => ({ g, items: modules.filter((m) => m.group === g) }));
+  const groups = (["main", "tools", "system"] as ModuleDef["group"][]).map((g) => ({ g, items: modules.filter((m) => m.group === g && !m.hidden) })).filter((x) => x.items.length > 0);
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">

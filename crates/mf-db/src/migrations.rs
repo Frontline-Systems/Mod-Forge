@@ -13,6 +13,10 @@ pub const MIGRATIONS: &[Migration] =
     &[
         Migration { version: 1, name: "initial", sql: include_str!("../migrations/0001_initial.sql") },
         Migration { version: 2, name: "studio", sql: include_str!("../migrations/0002_studio.sql") },
+        Migration { version: 3, name: "saves", sql: include_str!("../migrations/0003_saves.sql") },
+        Migration { version: 4, name: "consoles", sql: include_str!("../migrations/0004_consoles.sql") },
+        Migration { version: 5, name: "installer", sql: include_str!("../migrations/0005_installer.sql") },
+        Migration { version: 6, name: "game_management", sql: include_str!("../migrations/0006_game_management.sql") },
     ];
 
 pub fn run(conn: &Connection) -> Result<()> {

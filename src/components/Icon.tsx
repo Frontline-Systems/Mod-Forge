@@ -14,6 +14,7 @@ const paths = {
   studio: "M4 6h16M4 12h10M4 18h16M18 9l3 3-3 3",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   up: "M12 19V5M6 11l6-6 6 6",
+  saves: "M5 4h10l4 4v12H5zM8 12h8M8 16h5M14 4v4h4",
   external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
 } as const;
 

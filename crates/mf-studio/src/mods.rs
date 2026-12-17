@@ -47,12 +47,12 @@ struct Meta {
     version: Option<String>,
 }
 
-fn read_manifest(dir: &Path) -> Result<LibManifest> {
+pub fn read_manifest(dir: &Path) -> Result<LibManifest> {
     let bytes = std::fs::read(dir.join(MANIFEST)).ctx(|| "The mod's library copy is missing its manifest".into())?;
     serde_json::from_slice(&bytes).map_err(|e| Error::Invalid(format!("The mod's library manifest is damaged: {e}")))
 }
 
-fn lib_dir(rec: &ModRecord) -> PathBuf {
+pub fn lib_dir(rec: &ModRecord) -> PathBuf {
     PathBuf::from(&rec.library_path)
 }
 

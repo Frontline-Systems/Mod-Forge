@@ -141,3 +141,158 @@ pub struct NewManaged<'a> {
     pub blake3: &'a str,
     pub replaced_backup_id: Option<&'a str>,
 }
+
+// ----- Phase 3: Save Studio -----
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveRecord {
+    pub id: String,
+    pub platform: String,
+    pub game_id: String,
+    pub adapter_id: String,
+    pub name: String,
+    pub path: String,
+    pub origin: String,
+    pub imported_from: Option<String>,
+    pub size: i64,
+    pub blake3: String,
+    pub modified: Option<i64>,
+    pub identified: String,
+    pub note: String,
+    pub missing: bool,
+    pub first_seen_at: String,
+    pub last_seen_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveEvent {
+    pub id: i64,
+    pub save_id: Option<String>,
+    pub kind: String,
+    pub detail: String,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveStats {
+    pub total: i64,
+    pub pc: i64,
+    pub ps5: i64,
+    pub missing: i64,
+    pub with_backup: i64,
+    pub backups: i64,
+    pub latest_backup_at: Option<String>,
+    pub imports: i64,
+    pub exports: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConsoleRecord {
+    pub id: String,
+    pub label: String,
+    pub model: String,
+    pub note: String,
+    pub created_at: String,
+}
+
+// ----- Phase 4: Smart Mod Installer -----
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModPackage {
+    pub mod_id: String,
+    pub source_kind: String,
+    pub source_path: String,
+    pub package_blake3: String,
+    pub author: String,
+    pub description: String,
+    pub instructions: String,
+    pub source_url: String,
+    pub editions: Vec<String>,
+    pub manifest_declared: bool,
+    pub warnings: Vec<String>,
+    pub layout_note: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModDependency {
+    pub dep_name: String,
+    pub min_version: Option<String>,
+    pub optional: bool,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModUpdateRecord {
+    pub id: String,
+    pub game_id: String,
+    pub name: String,
+    pub from_mod_id: String,
+    pub to_mod_id: String,
+    pub from_version: Option<String>,
+    pub to_version: Option<String>,
+    pub kind: String,
+    pub state: String,
+    pub detail: String,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RepairLogRecord {
+    pub id: String,
+    pub kind: String,
+    pub mod_id: Option<String>,
+    pub operation_id: Option<String>,
+    pub outcome: String,
+    pub detail: String,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchSettings {
+    pub installation_id: i64,
+    pub exe: String,
+    pub args: Vec<String>,
+    pub block_on_failed: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchLogRecord {
+    pub id: String,
+    pub installation_id: i64,
+    pub game_id: String,
+    pub exe: String,
+    pub args: Vec<String>,
+    pub outcome: String,
+    pub pid: Option<i64>,
+    pub detail: String,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsChange {
+    pub id: String,
+    pub installation_id: i64,
+    pub game_id: String,
+    pub file_path: String,
+    pub backup_id: Option<String>,
+    pub kind: String,
+    /// JSON: [{id,label,from,to}]
+    pub changes: String,
+    pub outcome: String,
+    pub detail: String,
+    pub restored: bool,
+    pub at: String,
+}

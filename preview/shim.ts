@@ -1,6 +1,8 @@
 // Browser preview only. Replaces the native side with an honest, empty one:
 // no games found, no backups, no mods, no history. Nothing here is sample data.
 import { mockIPC } from "@tauri-apps/api/mocks";
+// Real adapter capability data, dumped from the Rust crate (not hand-written).
+import support from "./saves-support.json";
 
 const settings: Record<string, string> = {
   theme: "charcoal", density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
@@ -31,6 +33,13 @@ mockIPC((cmd, args) => {
     case "list_games": return games;
     case "scan_games": return { found: 0, new: 0, games };
     case "diagnostics": return { logFiles: [], logTail: [], migrations: [], dbCheck: "n/a in preview", dbBytes: 0 };
+    case "saves_support": return support;
+    case "saves_overview": return { stats: { total: 0, pc: 0, ps5: 0, missing: 0, withBackup: 0, backups: 0, latestBackupAt: null, imports: 0, exports: 0 },
+      games: support.games, recentImports: [], recentExports: [], recentActivity: [], cloudJobs: null };
+    case "saves_list": return [];
+    case "consoles_list": case "saves_console_links": case "saves_history": return [];
+    case "saves_paths": return { importsRoot: "(not available in preview)", backupRoot: "(not available in preview)" };
+    case "cloud_status": return { state: "not_configured", checkedAt: null, message: "No Save Cloud address is set. Save Studio works fully offline.", status: null };
     case "plugin:event|listen": return 0;
     case "plugin:event|unlisten": return null;
     default: return na();

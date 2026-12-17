@@ -28,7 +28,7 @@ export function unixTime(secs: number | null | undefined): string {
 }
 
 export const opLabel: Record<string, string> = {
-  mods_folder_prepare: "Prepare mods folder", mod_import: "Import mod", mod_install: "Install mod", mod_uninstall: "Uninstall mod",
+  mods_folder_prepare: "Prepare mods folder", mod_import: "Import mod", mod_install: "Install mod", mod_uninstall: "Uninstall mod", mod_repair: "Repair mod",
 };
 
 export function unixDate(secs: number | null | undefined): string {

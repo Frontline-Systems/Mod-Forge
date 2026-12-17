@@ -12,6 +12,8 @@ pub struct StudioPlans {
     pub mods_folder: HashMap<String, modsfolder::Plan>,
     pub install: HashMap<String, mods::InstallPlan>,
     pub uninstall: HashMap<String, mods::UninstallPlan>,
+    pub repair: HashMap<String, mf_installer::repair::RepairPlan>,
+    pub graphics: HashMap<String, mf_manage::settings::SettingsPlan>,
 }
 
 pub struct Inner {
@@ -44,6 +46,11 @@ impl Inner {
     /// ModForge's own copy of imported mods.
     pub fn library_root(&self) -> PathBuf {
         self.paths.data_dir.join("mod-library")
+    }
+
+    /// ModForge's own copies of imported saves. Originals are never stored here.
+    pub fn saves_imports_root(&self) -> PathBuf {
+        self.paths.data_dir.join("saves").join("imports")
     }
 
     /// Where backups are stored: the user's setting, or the default folder.

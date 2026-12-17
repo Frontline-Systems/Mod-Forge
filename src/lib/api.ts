@@ -126,6 +126,215 @@ export const studio = {
   recover: (id: string) => call<RevertReport>("operation_recover", { id, confirmed: true }),
 };
 
+// ----- Smart Mod Installer & Repair Centre (Phase 4) -----
+export interface PkgWarning { level: "info" | "warn" | "high"; code: string; detail: string }
+export interface PkgManifest {
+  name: string | null; version: string | null; author: string; description: string; instructions: string; source: string;
+  editions: string[]; requires: { name: string; minVersion: string | null; optional: boolean; note: string }[];
+}
+export interface PackageReport {
+  kind: "zip" | "folder" | "file"; fileName: string; files: { rel: string; size: number }[]; fileCount: number; totalBytes: number;
+  manifest: PkgManifest | null; warnings: PkgWarning[]; executables: string[]; layoutNote: string | null; packageBlake3: string;
+}
+export interface ModPackage {
+  modId: string; sourceKind: string; sourcePath: string; packageBlake3: string; author: string; description: string; instructions: string;
+  sourceUrl: string; editions: string[]; manifestDeclared: boolean; warnings: string[]; layoutNote: string; createdAt: string;
+}
+export interface CompatItem { level: "ok" | "warn" | "block"; text: string }
+export interface Compat { verdict: "compatible" | "warnings" | "blocked"; items: CompatItem[] }
+export interface DepStatus {
+  name: string; minVersion: string | null; optional: boolean; state: "satisfied" | "too-old" | "not-installed" | "missing";
+  found: { id: string; name: string; version: string | null } | null; note: string;
+}
+export interface Conflict {
+  id: string; kind: "same-file" | "duplicate" | "version" | "dependency" | "library"; severity: "blocking" | "warning"; title: string; detail: string;
+  files: string[]; moreFiles: number; mods: { id: string; name: string; version: string | null; installed: boolean }[]; resolutions: string[];
+}
+export interface InstallView {
+  id: string; modName: string; modsDir: string; create: number; replace: number; same: number; blocked: number; bytes: number;
+  freeSpace: number | null; items: InstallItem[]; more: number; warnings: string[]; blockedReason: string | null;
+}
+export interface Preflight {
+  modId: string; name: string; version: string | null; gameId: string; compat: Compat; deps: DepStatus[]; conflicts: Conflict[];
+  install: InstallView | null; backupFiles: number; newFolders: string[]; requiredBytes: number; packageWarnings: string[];
+  blockers: string[]; canInstall: boolean; planId: string | null;
+}
+export interface ModDetails { record: ModRecord; package: ModPackage | null; dependencies: unknown[]; depStatus: DepStatus[]; compat: Compat; neededBy: string[] }
+export interface UpdateOffer { installedId: string; name: string; fromVersion: string | null; toId: string; toVersion: string | null }
+export interface UpdatePreview {
+  fromId: string; toId: string; name: string; fromVersion: string | null; toVersion: string | null; added: string[]; removed: string[]; changed: string[];
+  unchanged: number; compat: Compat; deps: DepStatus[]; blockers: string[]; canUpdate: boolean;
+}
+export interface SwapResult { outcome: "completed" | "rolled-back"; message: string; operationId: string | null }
+export interface ModUpdateLog { id: string; gameId: string; name: string; fromVersion: string | null; toVersion: string | null; kind: string; state: string; detail: string; at: string }
+export interface ModHealth {
+  id: string; name: string; version: string | null; state: "healthy" | "damaged" | "library-damaged"; files: number;
+  missing: string[]; modified: string[]; repairable: boolean; note: string;
+}
+export interface RepairReport {
+  mods: ModHealth[]; healthy: number; damaged: number; interrupted: Operation[]; failed: Operation[]; conflicts: number; modsFolderPresent: boolean | null;
+}
+export interface RepairPreview { planId: string; id: string; modName: string; restore: number; replace: number; items: { rel: string; path: string; action: "restore" | "replace"; size: number }[]; more: number }
+export interface RepairLog { id: string; kind: string; modId: string | null; operationId: string | null; outcome: string; detail: string; at: string }
+
+export const installer = {
+  inspect: (source: string) => call<PackageReport>("pkg_inspect", { source }),
+  importPackage: (installationId: number, source: string) => call<{ record: ModRecord; report: PackageReport }>("pkg_import", { installationId, source }),
+  details: (modId: string, installationId: number) => call<ModDetails>("mod_details", { modId, installationId }),
+  preflight: (modId: string, installationId: number) => call<Preflight>("smart_preflight", { modId, installationId }),
+  install: (planId: string) => call<InstallResult>("smart_install", { planId, confirmed: true }),
+  uninstallPlan: (modId: string) => call<{ plan: UninstallPlan; neededBy: string[] }>("smart_uninstall_plan", { modId }),
+  uninstall: (planId: string) => call<RevertReport>("smart_uninstall_execute", { planId, confirmed: true }),
+  conflicts: (installationId: number) => call<Conflict[]>("conflicts_scan", { installationId }),
+  updates: (installationId: number) => call<UpdateOffer[]>("updates_find", { installationId }),
+  versions: (modId: string) => call<ModRecord[]>("mod_versions", { modId }),
+  updatePreview: (fromId: string, toId: string) => call<UpdatePreview>("update_preview", { fromId, toId }),
+  updateApply: (installationId: number, fromId: string, toId: string, kind: "update" | "restore_previous") =>
+    call<SwapResult>("update_apply", { installationId, fromId, toId, kind, confirmed: true }),
+  updateLog: () => call<ModUpdateLog[]>("updates_log"),
+  repairScan: (installationId: number) => call<RepairReport>("repair_scan", { installationId }),
+  repairPlan: (modId: string) => call<RepairPreview>("repair_plan", { modId }),
+  repairExecute: (planId: string) => call<string>("repair_execute", { planId, confirmed: true }),
+  repairRecover: (installationId: number) => call<string[]>("repair_recover", { installationId, confirmed: true }),
+  repairRevalidate: (installationId: number) => call<string[]>("repair_revalidate", { installationId }),
+  repairLog: () => call<RepairLog[]>("repair_log"),
+};
+
+// ----- Games Library V2 and game dashboard (Phase 4 addendum) -----
+export interface CardInstall extends Installation { installedMods: number; folderExists: boolean; valid: boolean; problems: string[] }
+export interface CardGame { id: string; name: string; description: string; installations: CardInstall[] }
+export interface Discovery { gameId: string; name: string; path: string; origin: string; alreadyAdded: boolean; checks: Validation }
+export interface FolderIdentity { path: string; matches: [string, string][]; alreadyAdded: boolean; checks: [string, Validation][] }
+export interface GameSummary {
+  installation: Installation; name: string; description: string; installedMods: number; folderValid: boolean;
+  verification: "markers-match" | "failed"; verificationNote: string; gameVersion: string | null; updatesAvailable: number;
+  graphicsStatus: "experimental" | "research-required";
+}
+export interface SettingView {
+  id: string; label: string; value: string | null; kind: "int" | "choice" | "float" | "readonly"; min: number | null; max: number | null;
+  choices: number[]; editable: boolean; presence: "present" | "not-in-file"; note: string;
+}
+export interface SettingsChange { id: string; installationId: number; gameId: string; filePath: string; backupId: string | null; kind: "apply" | "restore"; changes: string; outcome: string; detail: string; restored: boolean; at: string }
+export interface GraphicsView { supported: boolean; status: string; summary: string; file: string | null; searched: string[]; settings: SettingView[]; error: string | null; restorable: SettingsChange[] }
+export interface GraphicsPlan { planId: string; file: string; changes: { id: string; label: string; from: string; to: string }[] }
+export interface LaunchConfig { exe: string; args: string[]; blockOnFailed: boolean; exes: { name: string; exists: boolean }[]; options: { arg: string; label: string; note: string }[]; saved: boolean }
+export type CheckStatus = "passed" | "warning" | "failed" | "unknown" | "not-checked";
+export interface PrelaunchItem { id: string; label: string; status: CheckStatus; detail: string; action: { label: string; section: string } | null }
+export interface PrelaunchReport { items: PrelaunchItem[]; failed: number; warnings: number; canContinue: boolean; blockReason: string | null }
+export interface LaunchLog { id: string; installationId: number; gameId: string; exe: string; args: string[]; outcome: "started" | "failed"; pid: number | null; detail: string; at: string }
+
+export const manage = {
+  overview: () => call<CardGame[]>("games_overview"),
+  scanPreview: () => call<Discovery[]>("scan_preview"),
+  scanAdd: (items: { gameId: string; path: string; origin: string }[]) => call<number>("scan_add", { items }),
+  identify: (path: string) => call<FolderIdentity>("identify_folder", { path }),
+  addGame: (gameId: string, path: string) => call<Installation>("add_game", { gameId, path }),
+  locate: (installationId: number, path: string) => call<Installation>("locate_folder", { installationId, path }),
+  summary: (installationId: number) => call<GameSummary>("game_summary", { installationId }),
+  graphics: (installationId: number) => call<GraphicsView>("graphics_read", { installationId }),
+  graphicsPlan: (installationId: number, changes: [string, string][]) => call<GraphicsPlan>("graphics_plan", { installationId, changes }),
+  graphicsApply: (planId: string) => call<string>("graphics_apply", { planId, confirmed: true }),
+  graphicsHistory: (installationId: number) => call<SettingsChange[]>("graphics_history", { installationId }),
+  graphicsRestore: (installationId: number, changeId: string) => call<string>("graphics_restore", { installationId, changeId, confirmed: true }),
+  launchConfig: (installationId: number) => call<LaunchConfig>("launch_config", { installationId }),
+  launchSave: (installationId: number, exe: string, args: string[], blockOnFailed: boolean) => call<void>("launch_save", { installationId, exe, args, blockOnFailed }),
+  prelaunch: (installationId: number, pendingSettings: boolean) => call<PrelaunchReport>("prelaunch_run", { installationId, pendingSettings }),
+  launch: (installationId: number, pendingSettings: boolean, acknowledged: boolean) => call<{ pid: number; message: string }>("game_launch", { installationId, pendingSettings, acknowledged }),
+  launchHistory: (installationId: number) => call<LaunchLog[]>("launch_history", { installationId }),
+};
+
+// ----- Save Studio (Phase 3) -----
+export type DataStatus = "readable" | "editable" | "read-only" | "protected" | "unsupported";
+export type SaveSupportLevel = "experimental" | "read-only" | "not-supported";
+export type Identified = "matches" | "unverified" | "no_match";
+export interface SaveRecord {
+  id: string; platform: "pc" | "ps5"; gameId: string; adapterId: string; name: string; path: string;
+  origin: "scan" | "import"; importedFrom: string | null; size: number; blake3: string; modified: number | null;
+  identified: Identified; note: string; missing: boolean; firstSeenAt: string; lastSeenAt: string;
+}
+export interface SaveSection { group: "file" | "header" | "payload"; label: string; status: DataStatus; value: string | null; note: string | null }
+export interface SaveInspection {
+  adapterId: string; gameId: string; gameName: string; platform: "pc" | "ps5"; identified: Identified; reason: string; sections: SaveSection[];
+}
+export interface SaveFeature { label: string; support: SaveSupportLevel; note: string }
+export interface GameSupport { gameId: string; name: string; platform: "pc" | "ps5"; features: SaveFeature[] }
+export interface MatrixItem { label: string; detail: string }
+export interface Ps5Matrix { independent: MatrixItem[]; external: MatrixItem[]; unavailable: MatrixItem[]; thirdPartyNotes: string[]; source: string }
+export interface SaveStats {
+  total: number; pc: number; ps5: number; missing: number; withBackup: number; backups: number;
+  latestBackupAt: string | null; imports: number; exports: number;
+}
+export interface SaveEvent { id: number; saveId: string | null; kind: string; detail: string; at: string }
+export interface SavesOverview {
+  stats: SaveStats; games: GameSupport[]; recentImports: SaveEvent[]; recentExports: SaveEvent[]; recentActivity: SaveEvent[]; cloudJobs: number | null;
+}
+export interface ScanReport {
+  folders: { gameId: string; gameName: string; path: string; exists: boolean; found: number }[];
+  newSaves: number; updated: number; nowMissing: number;
+}
+export interface SaveComparison {
+  adapterId: string; gameName: string; identical: boolean; sizeA: number; sizeB: number; hashA: string; hashB: string;
+  header: { label: string; a: string | null; b: string | null; changed: boolean }[];
+  payload: { offset: number; comparedBytes: number; differingBytes: number; firstDifference: number | null; lengthA: number; lengthB: number; note: string };
+  unreadable: string[];
+}
+export interface SavePaths { importsRoot: string; backupRoot: string }
+export type CloudState = "operational" | "degraded" | "offline" | "maintenance" | "not_configured" | "capability_unavailable";
+export interface CloudStatus {
+  state: CloudState; checkedAt: string | null; message: string | null;
+  status: {
+    updatedAt?: string; overall?: CloudState; components?: Record<string, CloudState>;
+    capabilities?: Record<string, CloudState>; incidents?: { title: string; since?: string }[]; workers?: { online?: number; total?: number };
+  } | null;
+}
+
+export interface ConsoleRecord { id: string; label: string; model: string; note: string; createdAt: string }
+export type ConsoleModel = "PS5" | "PS5 Digital" | "PS5 Pro" | "unspecified";
+
+export const consoles = {
+  list: () => call<ConsoleRecord[]>("consoles_list"),
+  add: (label: string, model: ConsoleModel, note: string) => call<ConsoleRecord>("consoles_add", { label, model, note }),
+  update: (id: string, label: string, model: ConsoleModel, note: string) => call<void>("consoles_update", { id, label, model, note }),
+  remove: (id: string) => call<void>("consoles_delete", { id }),
+  link: (saveId: string, consoleId: string | null) => call<void>("saves_set_console", { saveId, consoleId }),
+  links: () => call<[string, string][]>("saves_console_links"),
+};
+
+export const saves = {
+  overview: () => call<SavesOverview>("saves_overview"),
+  support: () => call<{ games: GameSupport[]; ps5: Ps5Matrix }>("saves_support"),
+  paths: () => call<SavePaths>("saves_paths"),
+  history: () => call<SaveEvent[]>("saves_history"),
+  report: (destDir: string) => call<string>("saves_report", { destDir }),
+  scan: (extra?: { gameId: string; path: string }) => call<ScanReport>("saves_scan", { extra: extra ?? null }),
+  list: () => call<SaveRecord[]>("saves_list"),
+  inspect: (id: string) => call<{ record: SaveRecord; inspection: SaveInspection }>("saves_inspect", { id }),
+  import: (path: string, platform: "pc" | "ps5", gameId: string | null) => call<SaveRecord>("saves_import", { path, platform, gameId }),
+  export: (id: string, destDir: string) => call<{ dest: string; size: number; blake3: string; exportedAt: string }>("saves_export", { id, destDir }),
+  compare: (a: string, b: string) => call<SaveComparison>("saves_compare", { a, b }),
+  remove: (id: string) => call<void>("saves_remove", { id, confirmed: true }),
+  backupPlan: (id: string) => call<BackupPlan>("saves_backup_plan", { id }),
+  backupExecute: (planId: string, saveId: string) => call<BackupResult>("saves_backup_execute", { planId, saveId }),
+  backups: (id: string) => call<BackupRecord[]>("saves_backups", { id }),
+  restoreExecute: (planId: string, saveId: string) => call<RestoreResult>("saves_restore_execute", { planId, saveId, confirmed: true }),
+};
+
+export interface CloudOperation { id: string; state: string; note: string; available: boolean }
+export interface CloudConsent {
+  host: string; operation: string; fileName: string; bytes: number; blake3: string; gameId: string; platform: string;
+  retentionHours: number | null; maxUploadBytes: number | null; leavesPc: string[]; staysOnPc: string[];
+}
+export interface CloudJob { id: string; operation: string; state: string; result: unknown; error: string | null }
+
+export const cloud = {
+  capabilities: () => call<{ host: string; operations: CloudOperation[] }>("cloud_capabilities"),
+  consent: (id: string, operation: string) => call<CloudConsent>("cloud_consent_preview", { id, operation }),
+  submit: (id: string, operation: string, confirmedBlake3: string) => call<CloudJob>("cloud_submit", { id, operation, confirmedBlake3 }),
+  job: (jobId: string) => call<CloudJob>("cloud_job_status", { jobId }),
+  deleteJob: (jobId: string) => call<void>("cloud_job_delete", { jobId }),
+  status: () => call<CloudStatus>("cloud_status"),
+};
+
 export const api = {
   appInfo: () => call<AppInfo>("app_info"),
   getSettings: () => call<Settings>("get_settings"),

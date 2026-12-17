@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag like v0.2.1 (it must match the version in tauri.conf.json) and this builds the
-# Windows installer, signs the update package and publishes a release with latest.json.
+# Windows installer, signs the update package and creates a DRAFT release with latest.json.
+# Publishing the draft (after docs/RELEASE_CHECKLIST.md) is what makes installed copies offer the update.
 # Installed copies of ModForge read latest.json to offer the update.
 on:
   push:
@@ -33,6 +34,8 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ModForge ${{ github.ref_name }}
           releaseBody: "Install or update ModForge. Existing installs can update from Settings."
-          releaseDraft: false
+          # Draft: nothing reaches installed copies (latest.json is only served for published releases)
+          # until a person has run docs/RELEASE_CHECKLIST.md and clicked Publish.
+          releaseDraft: true
           prerelease: false
           includeUpdaterJson: true

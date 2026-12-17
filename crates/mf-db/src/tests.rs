@@ -11,10 +11,10 @@ fn migrations_apply_once() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("t.db");
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.schema_version().unwrap(), 2);
+    assert_eq!(db.schema_version().unwrap(), 6);
     drop(db);
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.applied_migrations().unwrap().len(), 2);
+    assert_eq!(db.applied_migrations().unwrap().len(), 6);
     assert_eq!(db.quick_check().unwrap(), "ok");
 }
 
@@ -145,4 +145,60 @@ fn mods_crud() {
     assert!(!db.get_mod("m1").unwrap().installed);
     db.delete_mod("m1").unwrap();
     assert!(db.get_mod("m1").is_err());
+}
+
+fn sample_save(id: &str, path: &str, platform: &str) -> crate::SaveRecord {
+    crate::SaveRecord {
+        id: id.into(), platform: platform.into(), game_id: "gta5-legacy".into(), adapter_id: "gta5-legacy-pc".into(),
+        name: "SGTA50000".into(), path: path.into(), origin: "scan".into(), imported_from: None, size: 100,
+        blake3: "aa".into(), modified: Some(5), identified: "matches".into(), note: String::new(), missing: false,
+        first_seen_at: String::new(), last_seen_at: String::new(),
+    }
+}
+
+#[test]
+fn saves_upsert_dedupes_by_path_ignoring_case() {
+    let db = Db::open_in_memory().unwrap();
+    let (a, new_a) = db.upsert_save(&sample_save("s1", r"C:\Saves\SGTA50000", "pc")).unwrap();
+    assert!(new_a);
+    let mut again = sample_save("s2", r"c:\saves\sgta50000", "pc");
+    again.size = 200;
+    let (b, new_b) = db.upsert_save(&again).unwrap();
+    assert!(!new_b);
+    assert_eq!(b.id, a.id);
+    assert_eq!(b.size, 200);
+    assert_eq!(db.list_saves().unwrap().len(), 1);
+}
+
+#[test]
+fn save_stats_count_real_rows_only() {
+    let db = Db::open_in_memory().unwrap();
+    assert_eq!(db.save_stats().unwrap(), crate::SaveStats::default());
+    db.upsert_save(&sample_save("s1", "/a", "pc")).unwrap();
+    db.upsert_save(&sample_save("s2", "/b", "ps5")).unwrap();
+    db.link_save_backup("s1", "b1").unwrap();
+    db.link_save_backup("s1", "b2").unwrap();
+    db.add_save_event(Some("s1"), "import", "x").unwrap();
+    db.set_save_missing("s2", true).unwrap();
+    let s = db.save_stats().unwrap();
+    assert_eq!((s.total, s.pc, s.ps5, s.missing, s.with_backup, s.backups, s.imports, s.exports), (2, 1, 1, 1, 1, 2, 1, 0));
+    assert!(s.latest_backup_at.is_some());
+    assert_eq!(db.backup_ids_for_save("s1").unwrap().len(), 2);
+    db.delete_save("s1").unwrap();
+    assert_eq!(db.backup_ids_for_save("s1").unwrap().len(), 0);
+    assert!(db.get_save("s1").is_err());
+}
+
+#[test]
+fn consoles_are_labels_that_link_to_saves_without_touching_them() {
+    let db = Db::open_in_memory().unwrap();
+    let c = db.add_console("Living room", "PS5", "").unwrap();
+    assert_eq!(db.list_consoles().unwrap().len(), 1);
+    db.update_console(&c.id, "Lounge", "PS5 Pro", "note").unwrap();
+    assert_eq!(db.list_consoles().unwrap()[0].label, "Lounge");
+    assert!(db.update_console("nope", "x", "y", "").is_err());
+    assert!(db.set_save_console("no-such-save", Some(&c.id)).is_err(), "cannot link to a save that is not there");
+    db.delete_console(&c.id).unwrap();
+    assert!(db.list_consoles().unwrap().is_empty());
+    assert!(db.save_console_links().unwrap().is_empty());
 }

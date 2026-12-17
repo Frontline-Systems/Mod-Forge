@@ -73,7 +73,7 @@ body {
   content: ""; position: absolute; left: -14px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ember);
 }
 .nav-note { margin-left: auto; font-size: 11.5px; color: var(--faint); }
-.rail-foot { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--line); color: var(--faint); font-size: 12.5px; }
+.rail-foot { margin-top: 12px; padding: 14px 10px 0; border-top: 1px solid var(--line); color: var(--faint); font-size: 12.5px; }
 
 .main { overflow-y: auto; position: relative; }
 .page { max-width: 1120px; margin: 0 auto; padding: 36px 40px 56px; }
