@@ -140,7 +140,7 @@ fn explorer_tags_managed_files() {
     let t = tempfile::tempdir().unwrap();
     let g = legacy(t.path());
     let mut l = explorer::list_dir(&g, "").unwrap();
-    let mut index = std::collections::HashMap::new();
+    let g = mf_core::safety::canonical(&g).unwrap(); let mut index = std::collections::HashMap::new();
     index.insert(explorer::norm_key(&g.join("x64a.rpf").to_string_lossy()), "Mods folder".to_string());
     index.insert(explorer::norm_key(&g.join("update/x64/dlcpacks/mpheist/dlc.rpf").to_string_lossy()), "Mod: Pack".to_string());
     explorer::tag_managed(&mut l.entries, &index);
