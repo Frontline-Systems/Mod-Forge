@@ -51,11 +51,8 @@ export function Ps5Settings() {
       <section className="ps5-hero">
         <span className="ps5-hero-icon"><Icon name="controller" size={54} /></span>
         <div><h2>PS5 &amp; Save Cloud</h2><p>Manage your PS5 console list and ModForge Save Cloud.</p></div>
-        <svg className="ps5-hero-art" viewBox="0 0 240 120" aria-hidden="true">
-          <path d="M60 30h120a40 40 0 0 1 39 31l8 38a22 22 0 0 1-38 18l-16-20H67l-16 20a22 22 0 0 1-38-18l8-38a40 40 0 0 1 39-31z" fill="none" stroke="rgba(120,170,255,.45)" strokeWidth="2.5" />
-          <circle cx="86" cy="68" r="12" fill="none" stroke="rgba(120,170,255,.35)" strokeWidth="2" />
-          <circle cx="154" cy="68" r="12" fill="none" stroke="rgba(120,170,255,.35)" strokeWidth="2" />
-          <path d="M120 48v20M110 58h20" stroke="rgba(120,170,255,.35)" strokeWidth="2" strokeLinecap="round" />
+        <svg className="ps5-hero-shapes" viewBox="0 0 220 40" aria-hidden="true" fill="none" stroke="#4aa3ff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6 34 32H6z" /><circle cx="84" cy="20" r="14" /><path d="M126 6l28 28M154 6l-28 28" /><rect x="178" y="6" width="28" height="28" rx="1.5" />
         </svg>
       </section>
       <div className="ps5-tabs" role="tablist" aria-label="PS5 and Save Cloud">
