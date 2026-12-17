@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Icon, type IconName } from "./Icon";
 
 export function Button({ variant = "default", small, className = "", ...p }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "default" | "primary" | "quiet" | "danger"; small?: boolean }) {
@@ -18,12 +19,12 @@ export function PageHead({ title, lede, actions }: { title: string; lede?: strin
   );
 }
 
-export function Panel({ title, aside, children }: { title?: string; aside?: ReactNode; children: ReactNode }) {
+export function Panel({ title, aside, icon, children }: { title?: string; aside?: ReactNode; icon?: IconName; children: ReactNode }) {
   return (
     <section className="panel">
       {title && (
         <div className="panel-head">
-          <h2 className="section-title">{title}</h2>
+          <h2 className="section-title" style={icon ? { display: "flex", alignItems: "center", gap: 12 } : undefined}>{icon && <span className="panel-icon"><Icon name={icon} size={26} /></span>}{title}</h2>
           {aside}
         </div>
       )}

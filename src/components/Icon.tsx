@@ -16,6 +16,8 @@ const paths = {
   up: "M12 19V5M6 11l6-6 6 6",
   saves: "M5 4h10l4 4v12H5zM8 12h8M8 16h5M14 4v4h4",
   external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
+  layers: "M12 3 3 8l9 5 9-5zM3 12.5l9 5 9-5M3 16.5l9 5 9-5",
+  wrench: "M14.5 6.5a4 4 0 0 0 4.9 5.2l-8.7 8.7a2 2 0 0 1-2.8-2.8l8.7-8.7a4 4 0 0 0-2.1-2.4zM8 17l.01 0",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0",
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
   terminal: "M4 6l6 6-6 6M12 18h8",

@@ -49,8 +49,14 @@ export function Ps5Settings() {
   return (
     <div className="stack" style={{ gap: 16 }}>
       <section className="ps5-hero">
-        <h2>PS5 &amp; Save Cloud</h2>
-        <p>Manage your PS5 console list and ModForge Save Cloud.</p>
+        <span className="ps5-hero-icon"><Icon name="controller" size={54} /></span>
+        <div><h2>PS5 &amp; Save Cloud</h2><p>Manage your PS5 console list and ModForge Save Cloud.</p></div>
+        <svg className="ps5-hero-art" viewBox="0 0 240 120" aria-hidden="true">
+          <path d="M60 30h120a40 40 0 0 1 39 31l8 38a22 22 0 0 1-38 18l-16-20H67l-16 20a22 22 0 0 1-38-18l8-38a40 40 0 0 1 39-31z" fill="none" stroke="rgba(120,170,255,.45)" strokeWidth="2.5" />
+          <circle cx="86" cy="68" r="12" fill="none" stroke="rgba(120,170,255,.35)" strokeWidth="2" />
+          <circle cx="154" cy="68" r="12" fill="none" stroke="rgba(120,170,255,.35)" strokeWidth="2" />
+          <path d="M120 48v20M110 58h20" stroke="rgba(120,170,255,.35)" strokeWidth="2" strokeLinecap="round" />
+        </svg>
       </section>
       <div className="ps5-tabs" role="tablist" aria-label="PS5 and Save Cloud">
         {([["console", "controller", "Console Connection"], ["cloud", "cloud", "Save Cloud"], ["tools", "sliders", "Settings & Tools"]] as const).map(([id, icon, label]) => (
@@ -60,7 +66,7 @@ export function Ps5Settings() {
 
       {tab === "console" && (
         <div className="ps5-2x2">
-          <Panel title="Console Connection" aside={<Pill>Not connected</Pill>}>
+          <Panel icon="controller" title="Console Connection" aside={<Pill>Not connected</Pill>}>
             <p className="muted small" style={{ marginTop: 0 }}>ModForge cannot connect to a console yet, so the address and connection options below are switched off. Keep a private list of your consoles to say which one a save came from.</p>
             <div className="stack ps5-form">
               <div><label htmlFor="ps5-nick">Console nickname</label><input id="ps5-nick" className="input" maxLength={60} placeholder="My PS5" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} /></div>
@@ -78,7 +84,7 @@ export function Ps5Settings() {
               </div>
             </div>
           </Panel>
-          <Panel title="Saved Consoles" aside={<span className="faint small">Your saved PS5 consoles</span>}>
+          <Panel icon="layers" title="Saved Consoles" aside={<span className="faint small">Your saved PS5 consoles</span>}>
             {list.length === 0 ? <Empty title="No consoles saved">Fill in a nickname and press Save Settings.</Empty> : (
               <ul className="list" style={{ margin: 0 }}>{list.map((c) => (
                 <li key={c.id} className="list-row row-between"><span><strong>{c.label}</strong><div className="faint small">{c.model}{c.note ? ` · ${c.note}` : ""}</div><div className="faint small">● Not connected</div></span>
@@ -87,7 +93,7 @@ export function Ps5Settings() {
             )}
             <div style={{ marginTop: 12 }}><Button onClick={() => document.getElementById("ps5-nick")?.focus()}><Icon name="plus" size={16} />Add Console</Button></div>
           </Panel>
-          <Panel title="ModForge Save Cloud" aside={<span className="faint small">Cloud processing for PS5 saves</span>}>
+          <Panel icon="cloud" title="ModForge Save Cloud" aside={<span className="faint small">Cloud processing for PS5 saves</span>}>
             <div className="list">
               <div className="list-row row-between"><span>API Status</span>{cs ? <CloudPill s={cs.state} /> : <span className="muted">Checking…</span>}</div>
               <div className="list-row row-between"><span>Processing Service</span>{cs?.status?.components?.processing ? <CloudPill s={cs.status.components.processing} /> : <span className="muted">Not reported</span>}</div>
@@ -96,7 +102,7 @@ export function Ps5Settings() {
             {cs?.message && <p className="muted small">{cs.message}</p>}
             <div style={{ marginTop: 10 }}><Button onClick={check}><Icon name="refresh" size={16} />Check Service Status</Button></div>
           </Panel>
-          <Panel title="Connection Management" aside={<span className="faint small">Diagnostics and other options</span>}>
+          <Panel icon="wrench" title="Connection Management" aside={<span className="faint small">Diagnostics and other options</span>}>
             <div className="ps5-links">
               <LinkRow icon="clock" label="Connection History" note="Not available yet" disabled onClick={() => {}} />
               <LinkRow icon="refresh" label="Connection Diagnostics" note="Not available yet" disabled onClick={() => {}} />
@@ -124,7 +130,7 @@ export function Ps5Settings() {
       )}
 
       {tab === "tools" && (
-        <Panel title="Connection Management">
+        <Panel icon="wrench" title="Connection Management">
           <div className="ps5-links">
             <LinkRow icon="saves" label="Open PS5 Save Manager" onClick={() => nav("/ps5")} />
             <LinkRow icon="clock" label="Transfer history" onClick={() => nav("/ps5")} />
