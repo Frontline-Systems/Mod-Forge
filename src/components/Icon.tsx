@@ -16,6 +16,16 @@ const paths = {
   up: "M12 19V5M6 11l6-6 6 6",
   saves: "M5 4h10l4 4v12H5zM8 12h8M8 16h5M14 4v4h4",
   external: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  terminal: "M4 6l6 6-6 6M12 18h8",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5",
+  palette: "M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.5-2-.6-1.2.2-2.5 1.6-2.5H17a4 4 0 0 0 4-4c0-5-4-9.5-9-9.5zM8 11h.01M11 7.5h.01M15 8h.01",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  cloud: "M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5 3.8 3.8 0 0 1 17.5 18z",
+  controller: "M7 8h10a4 4 0 0 1 3.9 3.2l.7 4a2.7 2.7 0 0 1-4.7 2.2L15 16H9l-1.9 1.4A2.7 2.7 0 0 1 2.4 15.2l.7-4A4 4 0 0 1 7 8zM8 10.5v3M6.5 12h3",
+  sliders: "M5 5v6M5 15v4M12 5v2M12 11v8M19 5v8M19 17v2M3 11h4M10 7h4M17 13h4",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
 } as const;
 
 /** Solid sidebar icons, drawn filled rather than as outlines. */
