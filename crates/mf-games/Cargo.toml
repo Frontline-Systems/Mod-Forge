@@ -1,0 +1,17 @@
+[package]
+name = "mf-games"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mf-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[dev-dependencies]
+tempfile.workspace = true

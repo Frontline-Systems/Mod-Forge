@@ -1,0 +1,355 @@
+//! Game File Studio commands. Each is narrow and validated; the UI never gets a
+//! general path-in, file-out interface. Installations are referenced by their
+//! database id, and every path is resolved against that installation's folder.
+
+use crate::state::AppState;
+use mf_backup::Progress;
+use mf_core::{Error, safety};
+use mf_db::{Installation, ModRecord, Operation};
+use mf_games::{adapter_for, GameInfo, Validation};
+use mf_studio::capabilities::{self, Capability};
+use mf_studio::explorer::{self, FileInfo, Listing, SearchResult};
+use mf_studio::journal::{self, RevertReport};
+use mf_studio::modsfolder::{self, ExecResult, PlanView, VerifyResult};
+use mf_studio::mods::{self, InstallResult, InstallView, UninstallPlan};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use tauri::{AppHandle, Emitter, State};
+
+type CmdResult<T> = Result<T, Error>;
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> CmdResult<T> + Send + 'static) -> CmdResult<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+fn progress_to(app: &AppHandle) -> impl FnMut(&Progress) + '_ {
+    move |p: &Progress| {
+        let _ = app.emit("backup-progress", p);
+    }
+}
+
+/// The installation and its folder, re-validated right now.
+fn installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf, Box<dyn mf_games::GameAdapter>, Validation)> {
+    let inst = st.0.db.get_installation(id)?;
+    let adapter = adapter_for(&inst.game_id).ok_or_else(|| Error::Invalid("Unknown game".into()))?;
+    let dir = PathBuf::from(&inst.path);
+    safety::require_clean_absolute(&dir, "The game folder")?;
+    if !dir.is_dir() {
+        return Err(Error::NotFound("That game folder no longer exists. Re-scan in the Game Library.".into()));
+    }
+    let v = adapter.validate(&dir);
+    Ok((inst, dir, adapter, v))
+}
+
+/// Same as `installation` but refuses folders that no longer validate.
+fn valid_installation(st: &AppState, id: i64) -> CmdResult<(Installation, PathBuf)> {
+    let (inst, dir, adapter, v) = installation(st, id)?;
+    if !v.valid {
+        return Err(Error::Blocked(format!("That folder no longer looks like {}. Re-check it in the Game Library.", adapter.info().name)));
+    }
+    Ok((inst, dir))
+}
+
+// ---------------------------------------------------------------- context
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioContext {
+    installation: Installation,
+    game: GameInfo,
+    validation: Validation,
+    capabilities: Vec<Capability>,
+    mods_folder: Option<modsfolder::Status>,
+}
+
+#[tauri::command]
+pub fn studio_context(state: State<'_, AppState>, installation_id: i64) -> CmdResult<StudioContext> {
+    let (inst, dir, adapter, validation) = installation(&state, installation_id)?;
+    let caps = capabilities::capabilities(&inst.game_id);
+    let mods_folder = if validation.valid && capabilities::enabled(&inst.game_id, capabilities::MODS_FOLDER) {
+        Some(modsfolder::status(&state.0.db, &dir)?)
+    } else {
+        None
+    };
+    Ok(StudioContext { game: adapter.info(), installation: inst, validation, capabilities: caps, mods_folder })
+}
+
+// --------------------------------------------------------------- explorer
+
+fn managed_labels(st: &AppState, game_id: &str) -> CmdResult<HashMap<String, String>> {
+    let names: HashMap<String, String> = st.0.db.list_mods()?.into_iter().map(|m| (m.id, m.name)).collect();
+    Ok(st
+        .0
+        .db
+        .managed_index(game_id)?
+        .into_iter()
+        .map(|(path, kind, owner)| {
+            let label = if kind == "mods_folder" { "Mods folder copy".to_string() } else { format!("Mod: {}", names.get(&owner).cloned().unwrap_or_else(|| "unknown".into())) };
+            (explorer::norm_key(&path), label)
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn studio_list_dir(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<Listing> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let mut l = explorer::list_dir(&dir, &rel)?;
+        explorer::tag_managed(&mut l.entries, &managed_labels(&st, &inst.game_id)?);
+        Ok(l)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn studio_search(state: State<'_, AppState>, installation_id: i64, query: String, exts: Vec<String>) -> CmdResult<SearchResult> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let exts: Vec<String> = exts.into_iter().map(|e| e.trim().trim_start_matches('.').to_lowercase()).filter(|e| !e.is_empty()).collect();
+        let mut r = explorer::search(&dir, &query, &exts)?;
+        explorer::tag_managed(&mut r.entries, &managed_labels(&st, &inst.game_id)?);
+        Ok(r)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn studio_file_info(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<FileInfo> {
+    let (inst, dir) = valid_installation(&state, installation_id)?;
+    let mut info = explorer::file_info(&dir, &rel)?;
+    if info.rpf.is_some() && !capabilities::enabled(&inst.game_id, capabilities::ARCHIVE_HEADER) {
+        info.rpf = None;
+    }
+    explorer::tag_managed(std::slice::from_mut(&mut info.entry), &managed_labels(&state, &inst.game_id)?);
+    Ok(info)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HashResult {
+    blake3: String,
+    size: u64,
+}
+
+#[tauri::command]
+pub async fn studio_file_hash(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<HashResult> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let (blake3, size) = explorer::file_hash(&dir, &rel)?;
+        Ok(HashResult { blake3, size })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn studio_export_file(state: State<'_, AppState>, installation_id: i64, rel: String, dest_dir: String) -> CmdResult<explorer::Exported> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let r = explorer::export_file(&dir, &rel, &PathBuf::from(dest_dir))?;
+        st.0.activity("info", "studio", &format!("Exported a file from {} (original untouched)", inst.game_id));
+        Ok(r)
+    })
+    .await
+}
+
+// ------------------------------------------------------------ mods folder
+
+#[tauri::command]
+pub async fn mods_folder_plan(state: State<'_, AppState>, installation_id: i64) -> CmdResult<PlanView> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let plan = modsfolder::plan(&inst.game_id, &dir)?;
+        let view = plan.view();
+        let mut plans = st.0.studio_plans.lock().map_err(|_| Error::Other("internal lock error".into()))?;
+        if plans.mods_folder.len() >= 10 {
+            plans.mods_folder.clear();
+        }
+        plans.mods_folder.insert(plan.id.clone(), plan);
+        Ok(view)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mods_folder_execute(app: AppHandle, state: State<'_, AppState>, plan_id: String, confirmed: bool) -> CmdResult<ExecResult> {
+    if !confirmed {
+        return Err(Error::Blocked("Preparing the mods folder needs explicit confirmation".into()));
+    }
+    let st = state.inner().clone();
+    let plan = st
+        .0
+        .studio_plans
+        .lock()
+        .map_err(|_| Error::Other("internal lock error".into()))?
+        .mods_folder
+        .remove(&plan_id)
+        .ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
+    blocking(move || {
+        let mut cb = progress_to(&app);
+        match modsfolder::execute(&st.0.db, &plan, true, &mut cb) {
+            Ok(r) => {
+                st.0.activity("info", "studio", &format!("Mods folder prepared: {} files copied and verified", r.copied));
+                Ok(r)
+            }
+            Err(e) => {
+                st.0.activity("error", "studio", &format!("Preparing the mods folder failed: {e}"));
+                Err(e)
+            }
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mods_folder_verify(app: AppHandle, state: State<'_, AppState>, installation_id: i64) -> CmdResult<VerifyResult> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let mut cb = progress_to(&app);
+        let r = modsfolder::verify(&st.0.db, &dir, &mut cb)?;
+        let level = if r.problems.is_empty() { "info" } else { "warn" };
+        st.0.activity(level, "studio", &format!("Mods folder check: {} files checked, {} problems", r.checked, r.problems.len()));
+        Ok(r)
+    })
+    .await
+}
+
+// -------------------------------------------------------------------- mods
+
+#[tauri::command]
+pub async fn mod_import(app: AppHandle, state: State<'_, AppState>, installation_id: i64, source: String) -> CmdResult<ModRecord> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, _) = valid_installation(&st, installation_id)?;
+        let mut cb = progress_to(&app);
+        let rec = mods::import(&st.0.db, &PathBuf::from(source), &inst.game_id, &st.0.library_root(), &mut cb)?;
+        st.0.activity("info", "studio", &format!("Imported mod \"{}\" into the library ({} files)", rec.name, rec.file_count));
+        Ok(rec)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn mod_list(state: State<'_, AppState>) -> CmdResult<Vec<ModRecord>> {
+    state.0.db.list_mods()
+}
+
+#[tauri::command]
+pub async fn mod_install_plan(state: State<'_, AppState>, mod_id: String, installation_id: i64) -> CmdResult<InstallView> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let plan = mods::plan_install(&st.0.db, &mod_id, &inst.game_id, &dir)?;
+        let view = plan.view();
+        let mut plans = st.0.studio_plans.lock().map_err(|_| Error::Other("internal lock error".into()))?;
+        if plans.install.len() >= 20 {
+            plans.install.clear();
+        }
+        plans.install.insert(plan.id.clone(), plan);
+        Ok(view)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_install_execute(app: AppHandle, state: State<'_, AppState>, plan_id: String, confirmed: bool) -> CmdResult<InstallResult> {
+    if !confirmed {
+        return Err(Error::Blocked("Installing a mod needs explicit confirmation".into()));
+    }
+    let st = state.inner().clone();
+    let plan = st
+        .0
+        .studio_plans
+        .lock()
+        .map_err(|_| Error::Other("internal lock error".into()))?
+        .install
+        .remove(&plan_id)
+        .ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
+    blocking(move || {
+        let mut cb = progress_to(&app);
+        match mods::execute_install(&st.0.db, &plan, &st.0.backup_root(), true, &mut cb) {
+            Ok(r) => {
+                st.0.activity("info", "studio", &format!("Installed \"{}\": {} created, {} replaced", plan.mod_name, r.created, r.replaced));
+                Ok(r)
+            }
+            Err(e) => {
+                st.0.activity("error", "studio", &format!("Installing \"{}\" failed: {e}", plan.mod_name));
+                Err(e)
+            }
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_uninstall_plan(state: State<'_, AppState>, mod_id: String) -> CmdResult<UninstallPlan> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let plan = mods::plan_uninstall(&st.0.db, &mod_id)?;
+        let mut plans = st.0.studio_plans.lock().map_err(|_| Error::Other("internal lock error".into()))?;
+        if plans.uninstall.len() >= 20 {
+            plans.uninstall.clear();
+        }
+        plans.uninstall.insert(plan.id.clone(), plan.clone());
+        Ok(plan)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_uninstall_execute(state: State<'_, AppState>, plan_id: String, confirmed: bool) -> CmdResult<RevertReport> {
+    if !confirmed {
+        return Err(Error::Blocked("Uninstalling a mod needs explicit confirmation".into()));
+    }
+    let st = state.inner().clone();
+    let plan = st
+        .0
+        .studio_plans
+        .lock()
+        .map_err(|_| Error::Other("internal lock error".into()))?
+        .uninstall
+        .remove(&plan_id)
+        .ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
+    blocking(move || {
+        let r = mods::execute_uninstall(&st.0.db, &plan, true)?;
+        st.0.activity(if r.failed.is_empty() { "info" } else { "warn" }, "studio", &format!("Uninstalled \"{}\": {}", plan.mod_name, r.summary()));
+        Ok(r)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn mod_remove(state: State<'_, AppState>, mod_id: String) -> CmdResult<()> {
+    let rec = state.0.db.get_mod(&mod_id)?;
+    mods::remove_from_library(&state.0.db, &mod_id, &state.0.library_root())?;
+    state.0.activity("info", "studio", &format!("Removed \"{}\" from the library", rec.name));
+    Ok(())
+}
+
+// ----------------------------------------------------------------- history
+
+#[tauri::command]
+pub fn operations_list(state: State<'_, AppState>, limit: Option<u32>) -> CmdResult<Vec<Operation>> {
+    state.0.db.list_operations(limit.unwrap_or(100).clamp(1, 500))
+}
+
+/// Roll back an interrupted or failed operation. Only recorded files are touched.
+#[tauri::command]
+pub async fn operation_recover(state: State<'_, AppState>, id: String, confirmed: bool) -> CmdResult<RevertReport> {
+    if !confirmed {
+        return Err(Error::Blocked("Recovery needs explicit confirmation".into()));
+    }
+    let st = state.inner().clone();
+    blocking(move || {
+        let r = journal::rollback_operation(&st.0.db, &id)?;
+        st.0.activity(if r.failed.is_empty() { "info" } else { "warn" }, "studio", &format!("Recovered an operation: {}", r.summary()));
+        Ok(r)
+    })
+    .await
+}

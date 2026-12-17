@@ -1,0 +1,148 @@
+use super::*;
+
+fn mem() -> Db {
+    let db = Db::open_in_memory().unwrap();
+    db.upsert_game("fivem", "FiveM").unwrap();
+    db
+}
+
+#[test]
+fn migrations_apply_once() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("t.db");
+    let db = Db::open(&p).unwrap();
+    assert_eq!(db.schema_version().unwrap(), 2);
+    drop(db);
+    let db = Db::open(&p).unwrap();
+    assert_eq!(db.applied_migrations().unwrap().len(), 2);
+    assert_eq!(db.quick_check().unwrap(), "ok");
+}
+
+#[test]
+fn settings_persist_across_reopen() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("t.db");
+    let db = Db::open(&p).unwrap();
+    db.set_setting("theme", "black").unwrap();
+    db.set_setting("theme", "charcoal").unwrap();
+    db.set_setting("density", "compact").unwrap();
+    drop(db);
+    let db = Db::open(&p).unwrap();
+    assert_eq!(db.get_setting("theme").unwrap().as_deref(), Some("charcoal"));
+    assert_eq!(db.all_settings().unwrap().len(), 2);
+    assert_eq!(db.get_setting("missing").unwrap(), None);
+}
+
+#[test]
+fn newer_schema_is_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("t.db");
+    drop(Db::open(&p).unwrap());
+    let c = rusqlite::Connection::open(&p).unwrap();
+    c.execute("INSERT INTO schema_migrations VALUES (99,'future','x')", []).unwrap();
+    drop(c);
+    assert!(Db::open(&p).is_err());
+}
+
+#[test]
+fn installations_upsert_and_manual_wins() {
+    let db = mem();
+    let n = |source| NewInstallation { game_id: "fivem", path: "C:\\FiveM", source, origin: "x", validated: true };
+    let a = db.upsert_installation(&n("manual")).unwrap();
+    let b = db.upsert_installation(&n("auto")).unwrap();
+    assert_eq!(a.id, b.id);
+    assert_eq!(b.source, "manual");
+    assert_eq!(db.list_installations().unwrap().len(), 1);
+    db.set_installation_validated(a.id, false).unwrap();
+    let after = db.list_installations().unwrap();
+    assert!(!after[0].validated);
+    assert_eq!(after[0].last_seen_at, a.last_seen_at);
+    db.remove_installation(a.id).unwrap();
+    assert!(db.remove_installation(a.id).is_err());
+}
+
+#[test]
+fn unknown_game_rejected_by_foreign_key() {
+    let db = mem();
+    let r = db.upsert_installation(&NewInstallation { game_id: "nope", path: "p", source: "auto", origin: "o", validated: false });
+    assert!(r.is_err());
+}
+
+#[test]
+fn profiles_crud_and_validation() {
+    let db = mem();
+    let p = db.create_profile("  Main  ", Some("fivem")).unwrap();
+    assert_eq!(p.name, "Main");
+    assert!(db.create_profile("main", None).is_err());
+    assert!(db.create_profile("  ", None).is_err());
+    assert!(db.create_profile("x", Some("unknown")).is_err());
+    db.delete_profile(p.id).unwrap();
+    assert!(db.delete_profile(p.id).is_err());
+}
+
+#[test]
+fn backups_activity_and_stats() {
+    let db = mem();
+    assert!(db.stats().unwrap().last_backup_at.is_none());
+    let rec = BackupRecord {
+        id: "abc".into(), label: "l".into(), kind: "backup".into(), dest_path: "d".into(),
+        sources: vec!["s".into()], file_count: 2, total_bytes: 10, verified: true,
+        created_at: "2026-01-01T00:00:00Z".into(), last_verified_at: None,
+    };
+    db.insert_backup(&rec).unwrap();
+    assert_eq!(db.get_backup("abc").unwrap(), rec);
+    db.mark_backup_verified("abc", false).unwrap();
+    let s = db.stats().unwrap();
+    assert_eq!((s.backups, s.last_backup_verified), (1, Some(false)));
+    db.log_activity("info", "test", "one", None).unwrap();
+    db.log_activity("error", "test", "two", Some("{}")).unwrap();
+    let a = db.recent_activity(1).unwrap();
+    assert_eq!(a[0].message, "two");
+    db.set_module_config("m", "k", "v").unwrap();
+    assert_eq!(db.get_module_config("m", "k").unwrap().as_deref(), Some("v"));
+}
+
+#[test]
+fn operation_journal_and_interruption() {
+    let db = mem();
+    db.begin_operation("op1", "mods_folder_prepare", "gta5-legacy", "Prepare", None).unwrap();
+    db.begin_operation("op2", "mod_install", "gta5-legacy", "Install", None).unwrap();
+    db.finish_operation("op2", "succeeded", 3, "not needed").unwrap();
+    assert_eq!(db.mark_interrupted().unwrap(), 1);
+    let ops = db.list_operations(10).unwrap();
+    assert_eq!(db.get_operation("op1").unwrap().status, "interrupted");
+    assert_eq!(db.get_operation("op1").unwrap().recovery, "needs recovery");
+    assert_eq!(db.get_operation("op2").unwrap().status, "succeeded");
+    assert_eq!(ops.len(), 2);
+    assert!(db.begin_operation("op1", "x", "g", "dup", None).is_err());
+}
+
+#[test]
+fn managed_files_lifecycle() {
+    let db = mem();
+    let n = |path: &'static str| NewManaged { owner_kind: "mod", owner_id: "m1", operation_id: "op1", game_id: "gta5-legacy", path, rel: "a", size: 3, blake3: "h", replaced_backup_id: None };
+    let a = db.add_managed(&n("C:\\g\\mods\\a")).unwrap();
+    db.add_managed(&n("C:\\g\\mods\\b")).unwrap();
+    assert!(db.managed_index("gta5-legacy").unwrap().is_empty(), "pending files are not yet managed");
+    db.set_managed_state(a, "done").unwrap();
+    assert_eq!(db.managed_index("gta5-legacy").unwrap().len(), 1);
+    assert_eq!(db.managed_for_owner("mod", "m1").unwrap().len(), 2);
+    assert_eq!(db.managed_for_operation("op1").unwrap().len(), 2);
+    assert!(db.managed_by_path("C:\\g\\mods\\a").unwrap().is_some());
+    db.set_managed_state(a, "removed").unwrap();
+    assert!(db.managed_by_path("C:\\g\\mods\\a").unwrap().is_none());
+}
+
+#[test]
+fn mods_crud() {
+    let db = mem();
+    let m = ModRecord { id: "m1".into(), name: "Pack".into(), version: Some("1.0".into()), game_id: "fivem".into(), library_path: "p".into(), file_count: 1, total_bytes: 2, imported_at: "t".into(), installed: false, install_root: None, installed_at: None };
+    db.insert_mod(&m).unwrap();
+    db.set_mod_installed("m1", true, Some("root")).unwrap();
+    let got = db.get_mod("m1").unwrap();
+    assert!(got.installed && got.install_root.as_deref() == Some("root") && got.installed_at.is_some());
+    db.set_mod_installed("m1", false, None).unwrap();
+    assert!(!db.get_mod("m1").unwrap().installed);
+    db.delete_mod("m1").unwrap();
+    assert!(db.get_mod("m1").is_err());
+}

@@ -1,0 +1,12 @@
+[package]
+name = "mf-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
