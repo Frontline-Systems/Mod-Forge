@@ -23,7 +23,7 @@ export function Shell() {
             ))}
           </div>
         ))}
-        <div className="rail-foot">Alpha {info.version}</div>
+        <div className="rail-foot">Alpha {info.version}<div>Fully free</div></div>
       </nav>
       <main className="main">
         <Outlet />
