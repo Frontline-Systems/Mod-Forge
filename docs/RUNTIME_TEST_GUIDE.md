@@ -38,3 +38,5 @@ Runtime Centre → **Uninstall Runtime** (game closed). Backups are kept under `
 
 ## Why this run matters
 This is baseline M0 for the planned ModForge Loader (see `docs/LOADER_SCOPE.md`, `docs/LOADER_TEST_PLAN.md`). Please note your Windows version, launcher (Steam/Rockstar/Epic), roughly how long Connected took, and whether you ran any other mods. Optional: for one launch, `DebugLog=1` in the loader's own `global.ini` makes it log what started plugin loading, which answers an open design question.
+
+The full list of remaining baseline runs, with what to record, is in `docs/BASELINE_REPORT.md`. If Install says Windows denied permission, use **Restart as administrator** in the review panel (it shows the normal Windows prompt). **Export diagnostics** writes a text report (personal folder/user names replaced) that you can send instead of screenshots.

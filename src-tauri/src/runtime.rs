@@ -34,6 +34,8 @@ pub struct RuntimeStatus {
     inspection: Option<Inspection>,
     /// Bundled runtime differs from what ModForge installed earlier.
     update_available: bool,
+    /// ModForge itself is running with administrator rights.
+    elevated: bool,
 }
 
 #[derive(Serialize)]
@@ -105,12 +107,14 @@ pub async fn runtime_status(app: AppHandle, state: State<'_, AppState>) -> CmdRe
     tauri::async_runtime::spawn_blocking(move || {
         let mut r = RuntimeStatus { app_runtime_version: env!("CARGO_PKG_VERSION").into(), log_path: runtime_dir().join("runtime.log").display().to_string(), ..Default::default() };
         r.log_tail = tail(&runtime_dir().join("runtime.log"), 40);
+        r.elevated = is_elevated();
         match &bundle {
             Ok(b) => r.bundle = Some(BundleInfo { version: b.manifest.runtime_version.clone(), asi_sha256: b.manifest.asi.sha256.clone(), loader_bundled: b.loader.is_some(), loader_version: b.manifest.loader.as_ref().map(|l| l.version.clone()), loader_licence: b.manifest.loader.as_ref().map(|l| l.licence.clone()), loader_sha256: b.manifest.loader.as_ref().map(|l| l.file.sha256.clone()), native_access: b.manifest.compat.native_access, editions: b.manifest.compat.editions.clone(), known_builds: b.manifest.compat.known_builds.len(), commit: b.manifest.commit.clone() }),
             Err(e) => r.bundle_error = Some(e.clone()),
         }
         if let (Some(f), Ok(b)) = (&folder, &bundle) {
-            let ins = installer::inspect(f, b, &runtime_dir());
+            // No write probe here: this runs every few seconds and must not create files in the game folder. Writability is checked when a plan is made.
+            let ins = installer::inspect_with(f, b, &runtime_dir(), &|_| Ok(()));
             r.update_available = ins.runtime == installer::FileState::OlderOurs;
             r.inspection = Some(ins);
         }
@@ -171,6 +175,108 @@ pub async fn runtime_verify(app: AppHandle, state: State<'_, AppState>) -> CmdRe
 pub fn runtime_notices(app: AppHandle) -> CmdResult<String> {
     let b = load_bundle(&app).map_err(Error::Invalid)?;
     b.notices.ok_or_else(|| Error::Invalid("This build does not bundle a third-party component.".into()))
+}
+
+/// Whether ModForge is running as administrator (High integrity level). Computed once.
+fn is_elevated() -> bool {
+    static E: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *E.get_or_init(|| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            std::process::Command::new("whoami").arg("/groups").creation_flags(0x0800_0000).output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).contains("S-1-16-12288")).unwrap_or(false)
+        }
+        #[cfg(not(windows))]
+        { false }
+    })
+}
+
+/// Restart ModForge with administrator rights (Windows shows its own permission prompt). Only exits this copy if the prompt was accepted.
+#[tauri::command]
+pub async fn runtime_restart_elevated(app: AppHandle) -> CmdResult<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let exe = std::env::current_exe().map_err(|e| Error::Io { context: "Could not find ModForge's own program".into(), source: e })?;
+        let path = exe.display().to_string().replace('\'', "''");
+        let ok = tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("powershell").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Start-Process -FilePath '{path}' -Verb RunAs")]).creation_flags(0x0800_0000).status().map(|s| s.success()).unwrap_or(false)
+        }).await.map_err(|e| Error::Other(e.to_string()))?;
+        if !ok { return Err(Error::Blocked("Windows did not start ModForge as administrator (the permission prompt was declined or could not be shown). Nothing was changed.".into())); }
+        app.exit(0);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    { let _ = app; Err(Error::Other("Restarting as administrator is only available on Windows.".into())) }
+}
+
+fn redact(s: &str) -> String {
+    let mut out = s.to_string();
+    for var in ["USERPROFILE", "LOCALAPPDATA"] {
+        if let Some(v) = std::env::var_os(var) { let v = v.to_string_lossy().to_string(); if v.len() > 3 { out = out.replace(&v, &format!("%{var}%")); } }
+    }
+    if let Some(u) = std::env::var_os("USERNAME") { let u = u.to_string_lossy().to_string(); if u.len() > 2 { out = out.replace(&u, "<user>"); } }
+    out
+}
+
+/// Write a plain-text diagnostics report (versions, hashes, state, recent log) next to the runtime log and show it in Explorer.
+/// Personal folder and user names are replaced with placeholders. Nothing is sent anywhere.
+#[tauri::command]
+pub async fn runtime_export_diagnostics(app: AppHandle, state: State<'_, AppState>) -> CmdResult<String> {
+    let folder = legacy_folder(&state);
+    let bundle = load_bundle(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut t = String::new();
+        let mut line = |s: String| { t.push_str(&s); t.push('\n'); };
+        line(format!("ModForge runtime diagnostics, app {APP_VERSION}"));
+        line(format!("Windows: {}", windows_version()));
+        line(format!("ModForge running as administrator: {}", is_elevated()));
+        line(format!("GTA V process: {}", running_processes().into_iter().find(|p| p.eq_ignore_ascii_case("GTA5.exe") || p.eq_ignore_ascii_case("GTA5_Enhanced.exe")).unwrap_or_else(|| "not running".into())));
+        match &bundle {
+            Ok(b) => {
+                line(format!("Bundled runtime {} (protocol {}), asi sha256 {}", b.manifest.runtime_version, b.manifest.protocol, b.manifest.asi.sha256));
+                match &b.manifest.loader { Some(l) => line(format!("Bundled loader: Ultimate ASI Loader {} ({}), sha256 {}", l.version, l.licence, l.file.sha256)), None => line("Bundled loader: none".into()) }
+                line(format!("Compat: editions {:?}, verified builds {}, native access {}", b.manifest.compat.editions, b.manifest.compat.known_builds.len(), b.manifest.compat.native_access));
+                if let Some(f) = &folder {
+                    line(format!("Game folder: {}", f.display()));
+                    let ins = installer::inspect(f, b, &runtime_dir());
+                    line(format!("Inspection: {}", serde_json::to_string(&ins).unwrap_or_default()));
+                    for v in installer::verify(f, b) { line(format!("Verify {}: {} ({})", v.name, v.status, v.detail)); }
+                } else { line("Game folder: not found".into()); }
+            }
+            Err(e) => line(format!("Bundle problem: {e}")),
+        }
+        match talk(None) {
+            Ok((s, d)) => { line(format!("Runtime status: {s}")); for l in d { line(format!("  runtime note: {l}")); } }
+            Err(e) => line(format!("Runtime not reachable: {e}")),
+        }
+        line("---- runtime.log (last 300 lines) ----".into());
+        for l in tail(&runtime_dir().join("runtime.log"), 300) { line(l); }
+        let dir = runtime_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| Error::Io { context: "Could not create the folder".into(), source: e })?;
+        let name = format!("diagnostics-{}.txt", chrono_stamp());
+        let path = dir.join(&name);
+        std::fs::write(&path, redact(&t)).map_err(|e| Error::Io { context: "Could not write the diagnostics file".into(), source: e })?;
+        #[cfg(windows)]
+        { let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn(); }
+        Ok(redact(&path.display().to_string()))
+    }).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+fn chrono_stamp() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    format!("{secs}")
+}
+
+fn windows_version() -> String {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        return std::process::Command::new("cmd").args(["/C", "ver"]).creation_flags(0x0800_0000).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_else(|_| "unknown".into());
+    }
+    #[cfg(not(windows))]
+    { "not Windows".into() }
 }
 
 /// Open the runtime log folder in Explorer.

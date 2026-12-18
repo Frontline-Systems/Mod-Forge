@@ -5,8 +5,11 @@ use crate::events::EventBus;
 use crate::plugin::PluginHost;
 use crate::protocol::{Request, Response, PROTOCOL_VERSION};
 use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 const LOG_CAP: usize = 200;
+/// A reconnect within this long of the previous client leaving is treated as the same client session (the desktop app polls every few seconds) and is not logged again.
+const QUIET_GAP: Duration = Duration::from_secs(60);
 
 pub struct Runtime<B: GameBackend> {
     pub backend: B,
@@ -14,15 +17,34 @@ pub struct Runtime<B: GameBackend> {
     pub plugins: PluginHost,
     pub events: EventBus,
     log: VecDeque<String>,
+    noted: u64,
+    persisted: u64,
+    connections: u64,
+    last_client_end: Option<Instant>,
+    quiet_gap: Duration,
 }
 
 fn err(code: &str, m: impl Into<String>) -> Response { Response::Error { code: code.into(), message: m.into() } }
 
 impl<B: GameBackend> Runtime<B> {
     pub fn new(backend: B, registry: BuildRegistry) -> Self {
-        Self { backend, registry, plugins: PluginHost::default(), events: EventBus::default(), log: VecDeque::new() }
+        Self { backend, registry, plugins: PluginHost::default(), events: EventBus::default(), log: VecDeque::new(), noted: 0, persisted: 0, connections: 0, last_client_end: None, quiet_gap: QUIET_GAP }
     }
-    fn note(&mut self, s: impl Into<String>) { if self.log.len() == LOG_CAP { self.log.pop_front(); } self.log.push_back(s.into()); }
+    fn note(&mut self, s: impl Into<String>) { if self.log.len() == LOG_CAP { self.log.pop_front(); } self.log.push_back(s.into()); self.noted += 1; }
+
+    /// Lines noted since the last call, oldest first, each returned exactly once (for writing to the log file).
+    /// If more than the ring holds arrived in between, the oldest are gone and only what remains is returned.
+    pub fn take_unpersisted(&mut self) -> Vec<String> {
+        let first_held = self.noted - self.log.len() as u64;
+        let from = self.persisted.max(first_held);
+        let skip = (from - first_held) as usize;
+        let out: Vec<String> = self.log.iter().skip(skip).cloned().collect();
+        self.persisted = self.noted;
+        out
+    }
+
+    #[cfg(test)]
+    fn set_quiet_gap(&mut self, d: Duration) { self.quiet_gap = d; }
 
     pub fn handle(&mut self, req: Request) -> Response {
         match req {
@@ -71,19 +93,23 @@ impl<B: GameBackend> Runtime<B> {
     /// Any other first message, a wrong token or a protocol mismatch ends the connection.
     pub fn serve<S: std::io::Read + std::io::Write>(&mut self, s: &mut S, token: &str) -> mf_core::Result<()> {
         use crate::protocol::{read_message, write_message};
-        match read_message::<Request, _>(s)? {
+        let logged = match read_message::<Request, _>(s)? {
             Some(Request::Hello { protocol, token: t }) if t == token && protocol == PROTOCOL_VERSION => {
                 write_message(s, &Response::Hello { protocol })?;
-                self.note("client connected");
+                self.connections += 1;
+                let logged = self.last_client_end.map(|t| t.elapsed() >= self.quiet_gap).unwrap_or(true);
+                if logged { self.note(format!("client connected (connection {} since the game started)", self.connections)); }
+                logged
             }
             Some(_) => { self.note("connection refused: bad hello or token"); write_message(s, &err("auth", "Hello with the correct token is required first."))?; return Ok(()); }
             None => return Ok(()),
-        }
+        };
         while let Some(req) = read_message::<Request, _>(s)? {
             let resp = self.handle(req);
             write_message(s, &resp)?;
         }
-        self.note("client disconnected");
+        self.last_client_end = Some(Instant::now());
+        if logged { self.note("client disconnected"); }
         Ok(())
     }
 }
@@ -219,5 +245,37 @@ mod serve_tests {
         let r = replies(&d);
         assert_eq!(r.len(), 3);
         assert!(matches!(r[0], Response::Hello { .. }) && matches!(r[1], Response::Status { .. }) && matches!(r[2], Response::Diagnostics { .. }));
+    }
+
+    #[test]
+    fn frequent_short_connections_are_logged_once_not_every_time() {
+        let mut rt = Runtime::new(MockBackend::new(), BuildRegistry::default());
+        for _ in 0..20 { let mut d = script(&[Request::Hello { protocol: 1, token: "t".into() }, Request::Status]); rt.serve(&mut d, "t").unwrap(); }
+        let lines = rt.take_unpersisted();
+        assert_eq!(lines.iter().filter(|l| l.starts_with("client connected")).count(), 1, "{lines:?}");
+        assert_eq!(lines.iter().filter(|l| *l == "client disconnected").count(), 1, "{lines:?}");
+        assert!(rt.take_unpersisted().is_empty(), "lines must be returned only once");
+    }
+
+    #[test]
+    fn a_client_returning_after_the_quiet_gap_is_logged_again() {
+        let mut rt = Runtime::new(MockBackend::new(), BuildRegistry::default());
+        rt.set_quiet_gap(Duration::ZERO);
+        for _ in 0..3 { let mut d = script(&[Request::Hello { protocol: 1, token: "t".into() }]); rt.serve(&mut d, "t").unwrap(); }
+        assert_eq!(rt.take_unpersisted().iter().filter(|l| l.starts_with("client connected")).count(), 3);
+    }
+
+    #[test]
+    fn unpersisted_lines_come_out_in_order_once_and_survive_ring_overflow() {
+        let mut rt = Runtime::new(MockBackend::new(), BuildRegistry::default());
+        rt.log_line("a"); rt.log_line("b");
+        assert_eq!(rt.take_unpersisted(), vec!["a", "b"]);
+        rt.log_line("c");
+        assert_eq!(rt.take_unpersisted(), vec!["c"]);
+        for i in 0..(LOG_CAP + 10) { rt.log_line(format!("n{i}")); }
+        let out = rt.take_unpersisted();
+        assert_eq!(out.len(), LOG_CAP);
+        assert_eq!(out.first().unwrap(), "n10");
+        assert_eq!(out.last().unwrap(), &format!("n{}", LOG_CAP + 9));
     }
 }

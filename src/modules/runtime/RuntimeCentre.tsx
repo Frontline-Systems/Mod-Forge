@@ -66,6 +66,8 @@ export function RuntimeCentre() {
       <Panel title="Game and installation">
         <Row k="GTA V Legacy folder">{s.gameFolder ?? "Not found. Add it under Games."}</Row>
         <Row k="Game process">{s.gameRunning ?? "Not running"}</Row>
+        <Row k="ModForge permissions">{s.elevated ? "Running as administrator" : "Standard permissions (asks for administrator only if the game folder needs it)"}</Row>
+        {ins && ins.staleTempFiles.length > 0 && <Row k="Leftover install files">{ins.staleTempFiles.join(", ")} (removed on the next install, update or repair)</Row>}
         {ins && <>
           <Row k="Runtime in game folder">{FILE_STATE[ins.runtime]}{ins.installedVersion ? ` (v${ins.installedVersion})` : ""}</Row>
           <Row k="ASI loader (dinput8.dll)">{ins.loader === "missing" ? (b?.loaderBundled ? "Not present: ModForge will add its bundled loader when you approve" : "Missing: a separate prerequisite") : ins.loader === "bundled" ? "ModForge's bundled loader" : "Present (not ours, left untouched)"}</Row>
@@ -88,6 +90,7 @@ export function RuntimeCentre() {
           {(["install", "update", "repair", "uninstall"] as RuntimeAction[]).map((a) => <Button key={a} variant={a === "install" || a === "update" ? "primary" : "default"} disabled={!can(a)} onClick={() => ask(a)}>{LABEL[a]} Runtime</Button>)}
           <Button disabled={busy || !s.gameFolder || !b} onClick={verify}>Verify Installation</Button>
           <Button onClick={() => runtime.openLogs().catch((e) => notify("error", msg(e)))}>Open Runtime Logs</Button>
+          <Button onClick={() => wrap(async () => { const p = await runtime.exportDiagnostics(); notify("ok", `Diagnostics saved: ${p}`); })}>Export diagnostics</Button>
           <Button disabled={busy || s.connection !== "connected"} onClick={() => wrap(async () => { await runtime.safeMode(!st?.safeMode); await refresh(); })}>{st?.safeMode ? "Disable Safe Mode" : "Enable Safe Mode"}</Button>
         </div>
         {running && <p className="faint small" style={{ marginTop: 8 }}>GTA V is running. Install, update, repair and uninstall are unavailable until it is closed.</p>}
@@ -99,13 +102,19 @@ export function RuntimeCentre() {
 
       {plan && (
         <Panel title={`${LABEL[plan.action]} Runtime: review`} aside={plan.blocked ? <Pill tone="bad">Cannot proceed</Pill> : <Pill tone="warn">Needs your approval</Pill>}>
-          {plan.blocked ? <p>{plan.blocked}</p> : <>
+          {plan.blocked ? <>
+            <p>{plan.blocked}</p>
+            {plan.needsAdmin && <p className="small faint">{s.elevated
+              ? "ModForge is already running as administrator, so something else is blocking this folder (Windows or another program). Nothing was changed. Use Export diagnostics and send it to us."
+              : "This folder needs administrator permission. Restarting ModForge as administrator shows a standard Windows permission prompt. Nothing has been changed."}</p>}
+          </> : <>
             <p className="faint small">ModForge will:</p>
             <ul>{plan.steps.map((x) => <li key={x}>{x}</li>)}</ul>
             {plan.backups.length > 0 && <p className="small">Backed up first: {plan.backups.join(", ")}</p>}
           </>}
           {plan.warnings.length > 0 && <ul className="small" style={{ color: "var(--warn, #e0a030)" }}>{plan.warnings.map((x) => <li key={x}>{x}</li>)}</ul>}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            {plan.blocked && plan.needsAdmin && !s.elevated && <Button variant="primary" disabled={busy} onClick={() => wrap(async () => { await runtime.restartElevated(); })}>Restart as administrator</Button>}
             {!plan.blocked && <Button variant="primary" disabled={busy} onClick={approve}>Approve and {LABEL[plan.action].toLowerCase()}</Button>}
             <Button onClick={() => setPlan(null)}>{plan.blocked ? "Close" : "Cancel"}</Button>
           </div>

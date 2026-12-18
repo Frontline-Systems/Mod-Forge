@@ -323,12 +323,13 @@ export type RuntimeAction = "install" | "update" | "repair" | "uninstall";
 export interface RuntimeInspection {
   folder: string; edition: string | null; runtime: "missing" | "current" | "olderOurs" | "modified" | "foreign";
   loader: "missing" | "bundled" | "other"; otherProxies: string[]; existingMods: string[]; otherAsiFiles: string[]; installedVersion: string | null;
+  writable: boolean; writeProblem: string | null; writeDenied: boolean; staleTempFiles: string[];
 }
-export interface RuntimePlan { action: RuntimeAction; steps: string[]; backups: string[]; warnings: string[]; blocked: string | null; inspection: RuntimeInspection }
+export interface RuntimePlan { action: RuntimeAction; steps: string[]; backups: string[]; warnings: string[]; blocked: string | null; needsAdmin: boolean; inspection: RuntimeInspection }
 export interface RuntimeVerifyItem { name: string; status: "ok" | "missing" | "mismatch" | "other"; detail: string }
 export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderBundled: boolean; loaderVersion: string | null; loaderLicence: string | null; loaderSha256: string | null; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
 export interface RuntimeStatus {
-  gameFolder: string | null; gameRunning: string | null; asiLoaderPresent: boolean; runtimeInstalled: boolean;
+  gameFolder: string | null; gameRunning: string | null; elevated: boolean; asiLoaderPresent: boolean; runtimeInstalled: boolean;
   installedHash: string | null; appRuntimeVersion: string;
   connection: "gameNotRunning" | "noRuntime" | "connected" | "error"; connectionDetail: string;
   status: null | { type: "status"; info: { game: string; edition: string; online: boolean; battleyeActive: boolean; buildHash: string; synthetic: boolean; storyVerified: boolean; nativesAvailable: boolean };
@@ -343,6 +344,8 @@ export const runtime = {
   verify: () => call<RuntimeVerifyItem[]>("runtime_verify"),
   openLogs: () => call<void>("runtime_open_logs"),
   notices: () => call<string>("runtime_notices"),
+  restartElevated: () => call<void>("runtime_restart_elevated"),
+  exportDiagnostics: () => call<string>("runtime_export_diagnostics"),
   safeMode: (on: boolean) => call<void>("runtime_safe_mode", { on }),
 };
 

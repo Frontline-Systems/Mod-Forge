@@ -46,6 +46,14 @@ pub struct Inspection {
     pub existing_mods: Vec<String>,
     pub other_asi_files: Vec<String>,
     pub installed_version: Option<String>,
+    /// Whether ModForge can create files in the game folder right now (checked with a throw-away file).
+    pub writable: bool,
+    /// Why not, in plain words, when it cannot.
+    pub write_problem: Option<String>,
+    /// The write problem is specifically "access denied".
+    pub write_denied: bool,
+    /// Leftover temporary files from an interrupted install (ours only).
+    pub stale_temp_files: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -57,6 +65,8 @@ pub struct Plan {
     pub warnings: Vec<String>,
     /// Set when the action cannot proceed; the text says why.
     pub blocked: Option<String>,
+    /// True when the only obstacle is that Windows denied write access: running ModForge as administrator may fix it.
+    pub needs_admin: bool,
     pub inspection: Inspection,
 }
 
@@ -68,7 +78,36 @@ fn list_ci(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir).map(|r| r.filter_map(|e| e.ok()).filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default()
 }
 
-pub fn inspect(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> Inspection {
+/// Probe: try to create and delete a small file in the folder. Nothing is left behind.
+pub fn write_probe(dir: &Path) -> std::io::Result<()> {
+    let p = dir.join(format!(".modforge-write-test-{}", std::process::id()));
+    std::fs::write(&p, b"x")?;
+    std::fs::remove_file(&p)
+}
+
+/// Plain-language reading of the Windows errors people actually hit when writing into a game folder.
+pub fn explain_io(e: &std::io::Error) -> String {
+    match e.raw_os_error() {
+        Some(5) => "Windows denied permission to write to this folder (error 5). Restarting ModForge as administrator usually fixes this.".into(),
+        Some(32) | Some(33) => "A file is in use by another program (error 32/33). Close GTA V, the Rockstar launcher and any mod tools, then try again.".into(),
+        Some(112) => "There is not enough free disk space (error 112).".into(),
+        Some(3) | Some(2) => "A folder or file was not found (error 2/3). Check that the game folder still exists.".into(),
+        Some(code) => format!("Windows reported error {code}: {e}."),
+        None if e.kind() == std::io::ErrorKind::PermissionDenied => "Permission to write to this folder was denied.".into(),
+        None => format!("{e}."),
+    }
+}
+
+fn is_access_denied(e: &std::io::Error) -> bool { e.raw_os_error() == Some(5) || (e.raw_os_error().is_none() && e.kind() == std::io::ErrorKind::PermissionDenied) }
+
+/// Names of the temporary files write_verified creates. Only these exact names are ever cleaned up.
+const TEMP_NAMES: [&str; 2] = ["modforge_runtime.mf-new", "dinput8.mf-new"];
+
+fn stale_temp(game_dir: &Path) -> Vec<String> { TEMP_NAMES.iter().filter(|n| game_dir.join(n).is_file()).map(|s| s.to_string()).collect() }
+
+pub fn inspect(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> Inspection { inspect_with(game_dir, bundle, data_root, &write_probe) }
+
+pub fn inspect_with(game_dir: &Path, bundle: &Bundle, data_root: &Path, probe: &dyn Fn(&Path) -> std::io::Result<()>) -> Inspection {
     let files = list_ci(game_dir);
     let has = |n: &str| files.iter().any(|f| f.eq_ignore_ascii_case(n));
     let edition = if has("GTA5.exe") { Some("legacy".to_string()) } else if has("GTA5_Enhanced.exe") { Some("enhanced".to_string()) } else { None };
@@ -83,18 +122,25 @@ pub fn inspect(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> Inspection
         Some(h) if bundle.manifest.loader.as_ref().map(|l| l.file.sha256 == h).unwrap_or(false) => LoaderState::Bundled,
         Some(_) => LoaderState::Other,
     };
+    let write_result = probe(game_dir);
     Inspection {
         folder: game_dir.display().to_string(), edition, runtime, loader,
         other_proxies: OTHER_PROXIES.iter().filter(|n| has(n)).map(|s| s.to_string()).collect(),
         existing_mods: KNOWN_MODS.iter().filter(|n| has(n)).map(|s| s.to_string()).collect(),
         other_asi_files: files.iter().filter(|f| f.to_ascii_lowercase().ends_with(".asi") && !f.eq_ignore_ascii_case(ASI_NAME)).cloned().collect(),
         installed_version: rec.map(|r| r.version),
+        writable: write_result.is_ok(),
+        write_problem: write_result.as_ref().err().map(explain_io),
+        write_denied: write_result.as_ref().err().map(is_access_denied).unwrap_or(false),
+        stale_temp_files: stale_temp(game_dir),
     }
 }
 
-pub fn plan(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool) -> Plan {
-    let ins = inspect(game_dir, bundle, data_root);
-    let mut p = Plan { action, steps: vec![], backups: vec![], warnings: vec![], blocked: None, inspection: ins.clone() };
+pub fn plan(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool) -> Plan { plan_with(action, game_dir, bundle, data_root, game_running, &write_probe) }
+
+pub fn plan_with(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, probe: &dyn Fn(&Path) -> std::io::Result<()>) -> Plan {
+    let ins = inspect_with(game_dir, bundle, data_root, probe);
+    let mut p = Plan { action, steps: vec![], backups: vec![], warnings: vec![], blocked: None, needs_admin: false, inspection: ins.clone() };
     let block = |p: &mut Plan, m: &str| p.blocked = Some(m.into());
     if game_running { block(&mut p, "Close GTA V first. Nothing is installed, replaced or removed while the game runs."); return p; }
     match ins.edition.as_deref() {
@@ -102,6 +148,13 @@ pub fn plan(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &Path, 
         Some(_) => { block(&mut p, "Only GTA V Legacy is supported at present."); return p; }
         None => { block(&mut p, "This folder does not contain GTA5.exe."); return p; }
     }
+    if !ins.writable {
+        p.needs_admin = ins.write_denied;
+        let why = ins.write_problem.clone().unwrap_or_else(|| "ModForge cannot write to the game folder.".into());
+        block(&mut p, &format!("{why} Nothing was changed."));
+        return p;
+    }
+    if !ins.stale_temp_files.is_empty() { p.steps.push(format!("Remove leftover temporary files from an interrupted install ({})", ins.stale_temp_files.join(", "))); }
     use FileState::*;
     match (action, ins.runtime) {
         (Action::Install, Missing) | (Action::Repair, Missing) => p.steps.push(format!("Copy {ASI_NAME} into the game folder")),
@@ -150,7 +203,7 @@ fn stamp() -> String { std::time::SystemTime::now().duration_since(std::time::UN
 
 fn write_verified(dest: &Path, bytes: &[u8], after: AfterWrite) -> Result<()> {
     let tmp = dest.with_extension("mf-new");
-    std::fs::write(&tmp, bytes).map_err(|e| io("Could not write into the game folder", e))?;
+    std::fs::write(&tmp, bytes).map_err(|e| { let _ = std::fs::remove_file(&tmp); io("Could not write into the game folder", e) })?;
     if std::fs::read(&tmp).map(|b| sha256_hex(&b)).ok().as_deref() != Some(&sha256_hex(bytes)) { let _ = std::fs::remove_file(&tmp); return Err(Error::Other("The written file did not verify.".into())); }
     std::fs::rename(&tmp, dest).map_err(|e| { let _ = std::fs::remove_file(&tmp); io("Could not put the file in place", e) })?;
     after(dest)
@@ -158,9 +211,25 @@ fn write_verified(dest: &Path, bytes: &[u8], after: AfterWrite) -> Result<()> {
 
 /// Apply an approved action. Re-plans first so a stale approval cannot act on a changed folder.
 pub fn apply(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, after: AfterWrite) -> Result<Applied> {
+    apply_with(action, approved, game_dir, bundle, data_root, game_running, after, &write_probe)
+}
+
+/// What the person sees when something fails: Windows errors in plain words, never a bare "os error 5".
+fn explain_error(e: Error) -> Error {
+    match e { Error::Io { context, source } => Error::Other(format!("{context}: {}", explain_io(&source))), other => other }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_with(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, after: AfterWrite, probe: &dyn Fn(&Path) -> std::io::Result<()>) -> Result<Applied> {
+    apply_inner(action, approved, game_dir, bundle, data_root, game_running, after, probe).map_err(explain_error)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, after: AfterWrite, probe: &dyn Fn(&Path) -> std::io::Result<()>) -> Result<Applied> {
     if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
-    let pl = plan(action, game_dir, bundle, data_root, game_running);
+    let pl = plan_with(action, game_dir, bundle, data_root, game_running, probe);
     if let Some(b) = pl.blocked { return Err(Error::Blocked(b)); }
+    for n in stale_temp(game_dir) { let _ = std::fs::remove_file(game_dir.join(n)); }
     std::fs::create_dir_all(data_root).map_err(|e| io("Could not create the ModForge runtime folder", e))?;
     let bdir = data_root.join("backups").join(stamp());
     std::fs::create_dir_all(&bdir).map_err(|e| io("Could not create the backup folder", e))?;
@@ -198,7 +267,8 @@ pub fn apply(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle, d
         // roll back to exactly what was there before
         match &prior_bytes { Some(b) => { let _ = std::fs::write(&asi_path, b); } None => { let _ = std::fs::remove_file(&asi_path); } }
         if wrote_loader { let _ = std::fs::remove_file(&loader_path); }
-        return Err(Error::Other(format!("{e} Everything was rolled back; your files are as they were.")));
+        let shown = match &e { Error::Io { context, source } => format!("{context}: {}", explain_io(source)), other => other.to_string() };
+        return Err(Error::Other(format!("{shown} Everything was rolled back; your files are as they were.")));
     }
 
     // 2. verify and record
@@ -432,5 +502,57 @@ mod tests {
             assert!(n.contains("MIT License") && n.contains("Copyright (c) 2023 ThirteenAG"), "ThirteenAG licence missing from notices");
             for lib in ["MinHook", "SafetyHook", "Zydis", "Hooking.Patterns", "miniz", "injector"] { assert!(n.contains(lib), "notices lack {lib}"); }
         }
+    }
+
+    fn denied(_: &Path) -> std::io::Result<()> { Err(std::io::Error::from_raw_os_error(5)) }
+
+    #[test]
+    fn access_denied_is_caught_before_anything_changes_and_asks_for_administrator() {
+        let e = env(); let b = bundle(b"asi", Some(b"ldr"));
+        let p = plan_with(Action::Install, e.game.path(), &b, e.data.path(), false, &denied);
+        assert!(p.needs_admin && p.blocked.as_deref().unwrap().contains("administrator"), "{:?}", p.blocked);
+        assert!(!p.inspection.writable && p.inspection.write_denied);
+        let r = apply_with(Action::Install, true, e.game.path(), &b, e.data.path(), false, &ok, &denied);
+        assert!(r.is_err());
+        assert!(!e.game.path().join(ASI_NAME).exists() && !e.game.path().join(LOADER_NAME).exists());
+        assert!(!e.data.path().join("backups").exists(), "no backup folder should be made for a blocked action");
+    }
+
+    #[test]
+    fn other_write_failures_are_blocked_with_a_plain_reason_and_do_not_ask_for_admin() {
+        let e = env(); let b = bundle(b"asi", None);
+        let full = |_: &Path| -> std::io::Result<()> { Err(std::io::Error::from_raw_os_error(112)) };
+        let p = plan_with(Action::Install, e.game.path(), &b, e.data.path(), false, &full);
+        assert!(!p.needs_admin && p.blocked.as_deref().unwrap().contains("disk space"));
+    }
+
+    #[test]
+    fn windows_errors_are_explained_in_words() {
+        for (code, word) in [(5, "administrator"), (32, "in use"), (33, "in use"), (112, "disk space"), (3, "not found")] {
+            let s = explain_io(&std::io::Error::from_raw_os_error(code));
+            assert!(s.contains(word), "{code}: {s}");
+        }
+        assert!(!explain_io(&std::io::Error::from_raw_os_error(5)).to_lowercase().contains("antivirus"));
+    }
+
+    #[test]
+    fn leftover_temp_files_are_reported_and_cleaned_but_nothing_else_is_touched() {
+        let e = env(); let b = bundle(b"asi", None);
+        std::fs::write(e.game.path().join("modforge_runtime.mf-new"), b"half").unwrap();
+        std::fs::write(e.game.path().join("someone-elses.mf-new"), b"keep").unwrap();
+        let p = plan(Action::Install, e.game.path(), &b, e.data.path(), false);
+        assert_eq!(p.inspection.stale_temp_files, vec!["modforge_runtime.mf-new"]);
+        assert!(p.steps.iter().any(|s| s.contains("leftover")));
+        run(Action::Install, &e, &b).unwrap();
+        assert!(!e.game.path().join("modforge_runtime.mf-new").exists());
+        assert!(e.game.path().join("someone-elses.mf-new").exists());
+    }
+
+    #[test]
+    fn probe_leaves_nothing_behind() {
+        let e = env();
+        write_probe(e.game.path()).unwrap();
+        let names: Vec<_> = std::fs::read_dir(e.game.path()).unwrap().map(|x| x.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["GTA5.exe"]);
     }
 }

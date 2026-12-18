@@ -17,9 +17,17 @@ fn data_dir() -> PathBuf {
     base.join("ModForge").join("runtime")
 }
 
+/// The log is kept small: past this size the current file becomes runtime.log.1 (replacing the previous one) and a new one starts.
+const LOG_MAX_BYTES: u64 = 512 * 1024;
+
 fn log(line: &str) {
     let _ = std::fs::create_dir_all(data_dir());
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("runtime.log")) {
+    let path = data_dir().join("runtime.log");
+    if std::fs::metadata(&path).map(|m| m.len() > LOG_MAX_BYTES).unwrap_or(false) {
+        let _ = std::fs::remove_file(data_dir().join("runtime.log.1"));
+        let _ = std::fs::rename(&path, data_dir().join("runtime.log.1"));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "{line}");
     }
 }
@@ -94,6 +102,7 @@ fn run() {
     let Some(token) = make_token() else { log("could not create the connection token; runtime will not start"); return; };
     let mut rt = Runtime::new(IngameBackend { snap: Snapshot { exe_name, exe_size: size, build_hash: hash, modules } }, BuildRegistry::default());
     rt.log_line(format!("runtime {RUNTIME_VERSION} started; native access unavailable in this build"));
+    for l in drain(&mut rt) { log(&l); }
 
     let wide: Vec<u16> = PIPE_NAME.encode_utf16().chain(std::iter::once(0)).collect();
     loop {
@@ -111,9 +120,8 @@ fn run() {
     }
 }
 
-fn drain(rt: &mut Runtime<IngameBackend>) -> Vec<String> {
-    match rt.handle(mf_runtime::protocol::Request::Diagnostics) { mf_runtime::protocol::Response::Diagnostics { lines } => lines.into_iter().rev().take(5).collect(), _ => vec![] }
-}
+/// New runtime log lines since the last call, oldest first, each exactly once.
+fn drain(rt: &mut Runtime<IngameBackend>) -> Vec<String> { rt.take_unpersisted() }
 
 /// Entry point called by the ASI loader after the library is loaded, outside the loader lock.
 #[no_mangle]
