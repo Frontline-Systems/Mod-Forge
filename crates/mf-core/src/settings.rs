@@ -54,6 +54,9 @@ pub const DEFS: &[Def] = &[
     Def { key: "backup_root", default: "", kind: Kind::Folder },
     // Save Studio (PC): scan on open, user-chosen save folders per game, default export folder.
     Def { key: "ss_autoscan", default: "true", kind: Kind::Bool },
+    Def { key: "ss_bg_refresh", default: "true", kind: Kind::Bool },
+    Def { key: "ss_last_game", default: "", kind: Kind::Text(40) },
+    Def { key: "ss_last_save", default: "", kind: Kind::Text(80) },
     Def { key: "ss_dir_gta5-legacy", default: "", kind: Kind::Folder },
     Def { key: "ss_dir_gta5-enhanced", default: "", kind: Kind::Folder },
     Def { key: "ss_dir_rdr2", default: "", kind: Kind::Folder },

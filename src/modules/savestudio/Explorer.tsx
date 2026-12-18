@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { saves as api, type HexView, type SaveInspection, type SaveRecord } from "../../lib/api";
 import { bytes } from "../../lib/format";
 import { Button, Empty, Pill } from "../../components/ui";
-import { gameTitle, integrity, msg, useStudio } from "./ctx";
+import { integrity, msg, useStudio } from "./ctx";
+import { SelectorBar } from "./Selector";
 
 const STATUS: Record<string, "ok" | "warn" | "bad" | "plain"> = { readable: "ok", editable: "ok", "read-only": "plain", protected: "warn", unsupported: "bad" };
 
 export function Explorer() {
-  const { saves, selected, select } = useStudio();
+  const { selected } = useStudio();
   const [data, setData] = useState<{ record: SaveRecord; inspection: SaveInspection } | null>(null);
   const [hex, setHex] = useState<HexView | null>(null);
   const [offset, setOffset] = useState(0);
@@ -25,8 +26,7 @@ export function Explorer() {
   return (
     <div className="ss-page">
       <div className="ss-head"><h2>Save Explorer</h2><Pill>Read-only</Pill></div>
-      <select className="select" aria-label="Save to inspect" value={selected ?? ""} onChange={(e) => select(e.target.value || null)} style={{ minWidth: 320 }}>
-        <option value="">Choose a save…</option>{saves.filter((s) => !s.missing).map((s) => <option key={s.id} value={s.id}>{s.name} — {gameTitle(s.gameId)}</option>)}</select>
+      <SelectorBar />
       {err && <div className="banner" role="alert">{err}</div>}
       {!selected && <Empty title="Choose a save to inspect">The Explorer only reads. It never changes the file.</Empty>}
       {data && (

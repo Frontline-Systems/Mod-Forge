@@ -13,12 +13,15 @@ export interface StudioCtx {
   caps: GameCapabilities[];
   loaded: boolean;
   reload: () => Promise<void>;
-  scan: (gameId?: string) => Promise<void>;
+  scan: (gameId?: string, silent?: boolean) => Promise<void>;
   scanning: boolean;
   selected: string | null;
   select: (id: string | null) => void;
   /** Bumps whenever the user opens a save, so lists of recently opened saves refresh. */
   openedTick: number;
+  /** Changes staged but not yet written, per save id. Kept when switching workspaces. Empty until a game's format can be edited. */
+  pending: Record<string, { field: string; value: string }[]>;
+  setPending: (saveId: string, changes: { field: string; value: string }[]) => void;
   go: (s: Section) => void;
 }
 export const Ctx = createContext<StudioCtx | null>(null);
@@ -56,4 +59,12 @@ export function integrity(s: SaveRecord): { tone: "ok" | "warn" | "bad"; label: 
   if (s.identified === "matches") return { tone: "ok", label: "Layout consistent" };
   if (s.identified === "unverified") return { tone: "warn", label: "Unverified" };
   return { tone: "bad", label: "Not recognised" };
+}
+
+/** Profile = the folder the save sits in (Rockstar names it by account/profile id). Shown as-is, not interpreted. */
+export const profileOf = (path: string) => { const p = path.split(/[\\/]/).filter(Boolean); return p.length >= 2 ? p[p.length - 2] : ""; };
+/** Newest-modified save that is present and recognised, for a "suggested" pick. Never selected automatically. */
+export function suggestSave(saves: SaveRecord[], gameId?: string): SaveRecord | null {
+  const ok = saves.filter((s) => !s.missing && s.identified !== "no_match" && (!gameId || s.gameId === gameId));
+  return ok.sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))[0] ?? null;
 }

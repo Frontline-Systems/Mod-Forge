@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { saves as api, type BackupRecord, type SaveComparison } from "../../lib/api";
 import { bytes, when } from "../../lib/format";
 import { Button, Pill } from "../../components/ui";
-import { backupsFor, gameTitle, msg, useStudio } from "./ctx";
+import { backupsFor, msg, useStudio } from "./ctx";
+import { SelectorBar } from "./Selector";
 
 export function Compare() {
   const { saves, backups, selected } = useStudio();
-  const [a, setA] = useState<string>(selected ?? "");
+  const a = selected ?? "";
   const [b, setB] = useState<string>("");
   const [r, setR] = useState<SaveComparison | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -14,6 +15,7 @@ export function Compare() {
   const sa = saves.find((s) => s.id === a);
   const bks: BackupRecord[] = a ? backupsFor(backups, a) : [];
   useEffect(() => { setR(null); setErr(null); }, [a, b]);
+  useEffect(() => { setB(""); }, [a]);
 
   async function run() {
     setErr(null); setR(null);
@@ -22,10 +24,10 @@ export function Compare() {
   return (
     <div className="ss-page">
       <div className="ss-head"><h2>Save Comparison</h2></div>
+      <SelectorBar />
       <div className="ss-box">
+        <p className="muted small" style={{ marginBottom: 8 }}>Save A is the save chosen above.</p>
         <div className="ss-compare-pick">
-          <label>Save A<select className="select" value={a} onChange={(e) => { setA(e.target.value); setB(""); }}><option value="">Choose a save…</option>
-            {live.map((s) => <option key={s.id} value={s.id}>{s.name} — {gameTitle(s.gameId)}{s.origin === "import" ? " (copy)" : ""}</option>)}</select></label>
           <label>Compare with<select className="select" value={b} onChange={(e) => setB(e.target.value)} disabled={!a}><option value="">Choose…</option>
             <optgroup label="Other saves of the same game">{live.filter((s) => s.id !== a && sa && s.adapterId === sa.adapterId).map((s) => <option key={s.id} value={s.id}>{s.name}{s.origin === "import" ? " (copy)" : ""}</option>)}</optgroup>
             <optgroup label="Backups of save A">{bks.map((k) => <option key={k.id} value={`bk:${k.id}`}>Backup {when(k.createdAt)}</option>)}</optgroup></select></label>

@@ -4,6 +4,7 @@ import { Art } from "../games/shared";
 import { Scene } from "../overview/Scenes";
 import { useApp } from "../../app/AppContext";
 import { PC_GAMES, artName, gameTitle, useStudio } from "./ctx";
+import { SelectorBar } from "./Selector";
 
 const TABS: { id: string; label: string; icon: IconName; what: string }[] = [
   { id: "selection", label: "Character Selection", icon: "profiles", what: "Choose a game and one of its characters." },
@@ -51,6 +52,8 @@ export function CharacterStudio() {
         <div className="cs-badges"><span className="ss2-pill ok"><i />Supported Games: {supported}</span><Dot>Not available yet</Dot></div>
       </section>
 
+      <SelectorBar showCapability="edit" />
+
       <div className="cs-tabs" role="tablist" aria-label="Character Studio sections">
         {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}><Icon name={t.icon} size={22} />{t.label}</button>)}
       </div>
@@ -60,9 +63,9 @@ export function CharacterStudio() {
           <section className="ss2-panel">
             <div className="ss2-head"><span><Icon name="file" size={22} /></span><h3>{tab === "selection" ? "Game & Character" : cur.label}</h3></div>
             {tab === "selection" ? (<>
-              <label className="cs-field">Select Game<select className="select" disabled aria-label="Select game"><option>Choose a supported game…</option></select></label>
-              <label className="cs-field">Select Character<select className="select" disabled aria-label="Select character"><option>Choose a character…</option></select></label>
-              <p className="faint small" style={{ marginTop: 8 }}>No game is supported yet, so nothing can be chosen.</p>
+              <p className="muted small">The game and save are chosen in the bar above and kept while you move between workspaces.</p>
+              <label className="cs-field">Select Character<select className="select" disabled aria-label="Select character"><option>Characters are read from the save (not available yet)</option></select></label>
+              <p className="faint small" style={{ marginTop: 8 }}>No game's character data is validated yet, so no character can be chosen.</p>
             </>) : <p className="muted">{cur.what} This section is not available yet: it needs a validated save format for the game first.</p>}
           </section>
           <section className="ss2-panel">
