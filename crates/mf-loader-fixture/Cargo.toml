@@ -1,0 +1,17 @@
+[package]
+name = "mf-loader-fixture"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Test-only fixtures for mf-loader: a fake ASI plugin and a host executable. Never shipped."
+
+[lib]
+name = "fixture_plugin"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "loader_host"
+path = "src/bin/loader_host.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }

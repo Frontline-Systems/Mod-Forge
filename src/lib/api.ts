@@ -410,6 +410,23 @@ export interface RuntimeStatus {
   diagnostics: string[]; logTail: string[]; logPath: string;
   bundle: RuntimeBundleInfo | null; bundleError: string | null; inspection: RuntimeInspection | null; updateAvailable: boolean;
 }
+export type LoaderKind = "missing" | "ultimate" | "modforge" | "other";
+export type LoaderTarget = "ultimate" | "modforge";
+export interface LoaderSwitchRecord { from: LoaderKind; to: LoaderKind; backup: string | null; backupSha256: string | null; installedSha256: string; at: number }
+export interface LoaderInfo {
+  status: null | { current: LoaderKind; currentSha256: string | null; modforgeLoaderAvailable: boolean; modforgeLoaderVersion: string | null; ultimateAvailable: boolean; lastSwitch: LoaderSwitchRecord | null };
+  folder: string | null; gameRunning: boolean; safeFlag: string | null; lastRun: LoaderLastRun | null; logTail: string[]; loaderDir: string; bundleError: string | null;
+}
+export interface LoaderLastRun { schema: number; loaderVersion: string; mode: string; modeReason: string; battleye: boolean; forwarded: boolean; forwardError: string; plugins: { folder: string; file: string; outcome: string; detail: string; sha256: string; size: number; millis: number }[] }
+export interface LoaderSwitchPlan { target: LoaderTarget; steps: string[]; warnings: string[]; blocked: string | null; needsConfirmation: boolean; confirmWord: string; needsAdmin: boolean }
+export const loader = {
+  status: () => call<LoaderInfo>("loader_status"),
+  plan: (target: LoaderTarget) => call<LoaderSwitchPlan>("loader_switch_plan", { target }),
+  apply: (target: LoaderTarget, typed: string) => call<string>("loader_switch_apply", { target, approved: true, typed }),
+  restore: () => call<string>("loader_restore"),
+  setSafeMode: (mode: string | null) => call<void>("loader_set_safe_mode", { mode }),
+  resetCrashHistory: () => call<number>("loader_reset_crash_history"),
+};
 export const runtime = {
   status: () => call<RuntimeStatus>("runtime_status"),
   plan: (action: RuntimeAction) => call<RuntimePlan>("runtime_plan", { action }),

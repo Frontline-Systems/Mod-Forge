@@ -1,6 +1,6 @@
 # ModForge Loader: development scope
 
-Status: **scope APPROVED by Joe (2026-12-18) with the amendments below. No loader code exists yet and none starts until the baseline test (M0) has been run and reviewed.** Nothing here has been built or tested.
+Status: **scope APPROVED by Joe (2026-12-18). Implementation of `crates/mf-loader` and its automated Windows tests was approved to start in v0.4.23 while the manual baseline tests (B2, B3a/b, B4, P1, D1) are still outstanding. Those baseline tests remain required before Ultimate ASI Loader is replaced as the default or the ModForge Loader is approved for public use.** See `crates/mf-loader/CHANGELOG.md` for what exists and `docs/LOADER_TEST_PLAN.md` §E for results, labelled simulated vs real.
 
 ## 0. Approved decisions (these override anything later in this document)
 1. **v1 supports our own ModForge Runtime reliably, and nothing else.** Third-party ASI loading is deferred until the foundation is proven; it is a later, separately approved phase (sections 4.4, 4.8 and the third-party rows of the test plan describe that later phase).

@@ -25,7 +25,7 @@ const dynamicCrt = (b) => /vcruntime\d*\.dll|api-ms-win-crt-/i.test(b.toString("
 if (process.argv.includes("--verify")) {
   const m = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
   if (m.runtimeVersion !== version) die(`bundle is runtime ${m.runtimeVersion}, app is ${version}`);
-  const files = [m.asi, ...(m.loader ? [m.loader] : [])];
+  const files = [m.asi, ...(m.loader ? [m.loader] : []), ...(m.modforgeLoader ? [m.modforgeLoader] : [])];
   for (const f of files) {
     const b = readFileSync(join(out, f.name));
     if (b.length !== f.size || sha(b) !== f.sha256) die(`${f.name} does not match the manifest`);
@@ -33,8 +33,10 @@ if (process.argv.includes("--verify")) {
   if (m.loader && !existsSync(join(out, m.loader.licenceFile))) die("bundled loader has no notices file");
   if (m.loader && !existsSync(join(out, "LICENSE-loader.txt"))) die("bundled loader has no licence text");
   if (process.argv.includes("--require-static-crt") && dynamicCrt(readFileSync(join(out, m.asi.name)))) die("the bundled runtime depends on the dynamic Visual C++ runtime");
+  if (process.argv.includes("--require-own-loader") && !m.modforgeLoader) die("the ModForge Loader is required in this build but is not bundled");
+  if (m.modforgeLoader && process.argv.includes("--require-static-crt") && dynamicCrt(readFileSync(join(out, m.modforgeLoader.name)))) die("the ModForge Loader depends on the dynamic Visual C++ runtime");
   if (process.argv.includes("--require-loader") && !m.loader) die("the loader is required in this build but is not bundled");
-  console.log(`runtime bundle OK: v${m.runtimeVersion}, asi ${m.asi.sha256.slice(0, 12)}…, loader ${m.loader ? "bundled" : "NOT bundled (separate prerequisite)"}`);
+  console.log(`runtime bundle OK: v${m.runtimeVersion}, asi ${m.asi.sha256.slice(0, 12)}…, loader ${m.loader ? "bundled" : "NOT bundled (separate prerequisite)"}, ModForge Loader ${m.modforgeLoader ? "bundled (experimental)" : "not bundled"}`);
   process.exit(0);
 }
 
@@ -61,9 +63,13 @@ if (msvc) {
 execFileSync("cargo", args, { cwd: root, stdio: "inherit", env });
 const dll = join(tdir, process.env.RUNTIME_TARGET ?? "", "release", "modforge_runtime.dll");
 if (!existsSync(dll)) die("compiled library not found at " + dll);
+// The experimental ModForge Loader (crates/mf-loader, built as dinput8.dll). Same static-CRT rule: it runs inside someone else's process.
+execFileSync("cargo", ["build", "--release", "-p", "mf-loader", "--locked", ...(process.env.RUNTIME_TARGET ? ["--target", process.env.RUNTIME_TARGET] : [])], { cwd: root, stdio: "inherit", env });
+const ownDll = join(tdir, process.env.RUNTIME_TARGET ?? "", "release", "dinput8.dll");
+if (!existsSync(ownDll)) die("compiled ModForge Loader not found at " + ownDll);
 
 mkdirSync(out, { recursive: true });
-for (const f of ["modforge_runtime.asi", "dinput8.dll", "manifest.json", "LICENSE-loader.txt", "THIRD_PARTY_NOTICES.txt"]) rmSync(join(out, f), { force: true });
+for (const f of ["modforge_runtime.asi", "dinput8.dll", "modforge-loader.dll", "manifest.json", "LICENSE-loader.txt", "THIRD_PARTY_NOTICES.txt"]) rmSync(join(out, f), { force: true });
 copyFileSync(dll, join(out, "modforge_runtime.asi"));
 const asiBytes = readFileSync(join(out, "modforge_runtime.asi"));
 if (dynamicCrt(asiBytes)) {
@@ -103,12 +109,21 @@ if (lock?.redistributionVerified === true) {
   console.log("build-runtime: ASI loader NOT bundled (redistribution not verified). It stays a separate prerequisite.");
 }
 
+copyFileSync(ownDll, join(out, "modforge-loader.dll"));
+const ownBytes = readFileSync(join(out, "modforge-loader.dll"));
+if (dynamicCrt(ownBytes)) {
+  const m = "the ModForge Loader imports the dynamic Visual C++ / UCRT libraries";
+  if (process.argv.includes("--require-static-crt")) die(m); else console.warn("build-runtime: WARNING: " + m);
+}
+const modforgeLoader = { name: "modforge-loader.dll", sha256: sha(ownBytes), size: ownBytes.length, version };
+
 const manifest = {
   schema: 1,
   runtimeVersion: version,
   protocol: 1,
   asi: { name: "modforge_runtime.asi", sha256: sha(asiBytes), size: asiBytes.length },
   ...(loader ? { loader } : {}),
+  modforgeLoader,
   compat: { game: "gta5", editions: ["legacy"], knownBuilds: [], nativeAccess: false, requiresLoader: true },
   commit: process.env.GITHUB_SHA ?? null,
 };

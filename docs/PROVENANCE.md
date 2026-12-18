@@ -34,3 +34,9 @@ The hash and cipher algorithms are standard published algorithms (one-at-a-time 
 
 ## Sources
 GTASnP help (save names/paths) · rkzofficial/gta5-save-converter RESEARCH.md and README (facts only) · nikankad/GtaVEditor (read for feasibility; Apache-2.0; not used as a source for implementation) · owner-supplied saves `SGTA50000`, `SGTA50015` (copies, read-only; not in the repository).
+
+## ModForge Loader (`crates/mf-loader`), v0.4.23
+- **Method:** written from Microsoft's public documentation (`LoadLibraryExW`, `GetProcAddress`, `GetSystemDirectoryW`, `DirectInput8Create`, the PE format) and the behaviour spec in `docs/LOADER_SCOPE.md`. No third-party loader code, no hooking library, no code copied.
+- **Disclosure:** during the licence review (`docs/LOADER_REVIEW.md`) the author (Claude) read Ultimate ASI Loader's build file, its release packaging script and its readme. The source tree was then deleted from the workspace and was **not opened again** while `mf-loader` was written. What the loader takes from that exposure is limited to the public fact that a proxy `dinput8.dll` forwards DirectInput exports and loads `.asi` files from the game folder, `scripts` and `plugins`.
+- The PE reader (`pe.rs`) is our own, written from the published PE/COFF specification.
+- `tests/denylist.rs` fails the build if the loader source names memory-patching, hooking, module-hiding or anti-cheat-interference APIs.

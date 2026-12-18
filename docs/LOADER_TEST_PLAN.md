@@ -58,3 +58,16 @@ Commit hash, CI run link, hashes of tested binaries, machine/launcher/build deta
 
 ## D. What remains unverifiable from the build environment
 Everything in section B, antivirus and SmartScreen behaviour, GTA V's use of DirectInput timing, and interaction with plugins we do not have. Section A runs on real Windows in CI but still never touches the game.
+
+## E. Results so far (v0.4.23). SIMULATED = a host executable on a build machine, not GTA V.
+| Test | Where | Result |
+|---|---|---|
+| Pure logic: PE reader (incl. fuzz-style truncation), plugin order/plan, safe-mode state machine, report JSON | Linux, every push | 15 unit tests pass (SIMULATED) |
+| A1 export names equal `System32\dinput8.dll` | Windows CI, live file | Test written; **result is read from the CI run**, not claimed here. Locally the cross-built DLL exports exactly the six documented names and no `DllMain` |
+| A2 same HRESULT as the system library (valid and invalid calls) | Windows CI, host exe | Test written; CI result (SIMULATED) |
+| A3 runtime loaded once across many calls; A4 only our runtime loads; A5 pass-through / bad flag / crash loop; A6 damaged runtime fails open; A7 no runtime; A8 spaces, non-ASCII, long paths; A9 unwritable data folder | Windows CI, host exe + fake plugin | Tests written; CI result (SIMULATED) |
+| A15 static denylist of memory-patching / hooking / anti-cheat APIs; no `DllMain`; exactly six exports | every push | pass |
+| Switch engine: backup+restore test, typed confirmation for foreign loaders, rollback on failure, undo, damaged backup refused | Linux, every push | 8 tests pass (SIMULATED) |
+| **B-series in-game** (B10+: launch GTA V Legacy with our loader, runtime connects) | Joe's PC | **NOT RUN** |
+
+Not covered by automation, stated plainly: a native crash or hang inside a plugin cannot be caught by the loader (Rust `catch_unwind` handles panics only; there is no SEH wrapper and no hang watchdog yet). Recovery from those rests on crash-loop detection (launch markers), safe mode and the Runtime Centre undo. Whether GTA V calls `DirectInput8Create` early enough for the runtime to start is **unverified** until the in-game run.

@@ -98,7 +98,7 @@ pub fn explain_io(e: &std::io::Error) -> String {
     }
 }
 
-fn is_access_denied(e: &std::io::Error) -> bool { e.raw_os_error() == Some(5) || (e.raw_os_error().is_none() && e.kind() == std::io::ErrorKind::PermissionDenied) }
+pub fn is_access_denied(e: &std::io::Error) -> bool { e.raw_os_error() == Some(5) || (e.raw_os_error().is_none() && e.kind() == std::io::ErrorKind::PermissionDenied) }
 
 /// Names of the temporary files write_verified creates. Only these exact names are ever cleaned up.
 const TEMP_NAMES: [&str; 2] = ["modforge_runtime.mf-new", "dinput8.mf-new"];
@@ -201,7 +201,7 @@ pub struct Applied { pub message: String, pub backup_dir: Option<PathBuf> }
 
 fn stamp() -> String { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| format!("{}-{:09}", d.as_secs(), d.subsec_nanos())).unwrap_or_else(|_| "0".into()) }
 
-fn write_verified(dest: &Path, bytes: &[u8], after: AfterWrite) -> Result<()> {
+pub(crate) fn write_verified(dest: &Path, bytes: &[u8], after: AfterWrite) -> Result<()> {
     let tmp = dest.with_extension("mf-new");
     std::fs::write(&tmp, bytes).map_err(|e| { let _ = std::fs::remove_file(&tmp); io("Could not write into the game folder", e) })?;
     if std::fs::read(&tmp).map(|b| sha256_hex(&b)).ok().as_deref() != Some(&sha256_hex(bytes)) { let _ = std::fs::remove_file(&tmp); return Err(Error::Other("The written file did not verify.".into())); }
@@ -321,10 +321,10 @@ mod tests {
             asi: FileEntry { name: ASI_NAME.into(), sha256: sha256_hex(asi), size: asi.len() as u64 },
             loader: loader.map(|l| LoaderEntry { file: FileEntry { name: LOADER_NAME.into(), sha256: sha256_hex(l), size: l.len() as u64 }, version: "t".into(), licence: "MIT".into(), licence_file: "LICENSE-loader.txt".into() }),
             compat: Compat { game: "gta5".into(), editions: vec!["legacy".into()], known_builds: vec![], native_access: false, requires_loader: true },
-            commit: None,
+            modforge_loader: None, commit: None,
         }
     }
-    fn bundle(asi: &[u8], loader: Option<&[u8]>) -> Bundle { Bundle { manifest: manifest(asi, loader), asi: asi.to_vec(), loader: loader.map(|l| l.to_vec()), notices: loader.map(|_| "notices".to_string()) } }
+    fn bundle(asi: &[u8], loader: Option<&[u8]>) -> Bundle { Bundle { manifest: manifest(asi, loader), asi: asi.to_vec(), loader: loader.map(|l| l.to_vec()), modforge_loader: None, notices: loader.map(|_| "notices".to_string()) } }
     struct Env { game: tempfile::TempDir, data: tempfile::TempDir }
     fn env() -> Env { let e = Env { game: tempfile::tempdir().unwrap(), data: tempfile::tempdir().unwrap() }; std::fs::write(e.game.path().join("GTA5.exe"), b"MZ").unwrap(); e }
     fn ok(_: &Path) -> Result<()> { Ok(()) }

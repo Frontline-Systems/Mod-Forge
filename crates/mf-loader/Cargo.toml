@@ -1,0 +1,20 @@
+[package]
+name = "mf-loader"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "ModForge Loader (experimental): an independent dinput8.dll proxy that loads the ModForge Runtime"
+
+[lib]
+# Built as dinput8.dll. The rlib is what the unit tests link.
+name = "dinput8"
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(windows)'.dependencies]
+sha2.workspace = true
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_SystemInformation",
+  "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse" ] }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -25,6 +25,15 @@ pub struct LoaderEntry {
     pub licence_file: String,
 }
 
+/// ModForge's own experimental loader (crates/mf-loader). Shipped as `modforge-loader.dll`, installed as `dinput8.dll` only on request.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnLoaderEntry {
+    #[serde(flatten)]
+    pub file: FileEntry,
+    pub version: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Compat {
@@ -45,13 +54,15 @@ pub struct BundleManifest {
     pub asi: FileEntry,
     #[serde(default)]
     pub loader: Option<LoaderEntry>,
+    #[serde(default)]
+    pub modforge_loader: Option<OwnLoaderEntry>,
     pub compat: Compat,
     #[serde(default)]
     pub commit: Option<String>,
 }
 
 #[derive(Debug, Clone)]
-pub struct Bundle { pub manifest: BundleManifest, pub asi: Vec<u8>, pub loader: Option<Vec<u8>>, /** Licence and attribution text for the bundled loader (shown in Runtime Centre). */ pub notices: Option<String> }
+pub struct Bundle { pub manifest: BundleManifest, pub asi: Vec<u8>, pub loader: Option<Vec<u8>>, pub modforge_loader: Option<Vec<u8>>, /** Licence and attribution text for the bundled loader (shown in Runtime Centre). */ pub notices: Option<String> }
 
 impl Bundle {
     /// Load and verify a bundle directory. `app_version` must equal the runtime version (versions travel together).
@@ -77,6 +88,7 @@ impl Bundle {
             }
             None => (None, None),
         };
-        Ok(Bundle { manifest, asi, loader, notices })
+        let modforge_loader = match &manifest.modforge_loader { Some(l) => Some(check(&l.file)?), None => None };
+        Ok(Bundle { manifest, asi, loader, modforge_loader, notices })
     }
 }

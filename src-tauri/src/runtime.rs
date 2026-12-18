@@ -293,3 +293,86 @@ pub fn runtime_open_logs() -> CmdResult<()> {
     #[cfg(not(windows))]
     { let _ = dir; Err(Error::Other("Opening folders is only supported on Windows".into())) }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Loader choice (experimental ModForge Loader vs Ultimate ASI Loader). Engine: mf_runtime::loader_switch.
+// ---------------------------------------------------------------------------------------------------------------------
+use mf_runtime::loader_switch::{self, Status as LoaderStatus, SwitchPlan, Target as LoaderTarget};
+
+fn loader_dir() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    base.join("ModForge").join("loader")
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoaderInfo {
+    status: Option<LoaderStatus>,
+    folder: Option<String>,
+    game_running: bool,
+    /// "" (normal) | "modforge-only" | "pass-through" when safe.flag exists.
+    safe_flag: Option<String>,
+    /// Raw last-run.json written by the loader, if it has run.
+    last_run: Option<serde_json::Value>,
+    log_tail: Vec<String>,
+    loader_dir: String,
+    bundle_error: Option<String>,
+}
+
+#[tauri::command]
+pub async fn loader_status(app: AppHandle, state: State<'_, AppState>) -> CmdResult<LoaderInfo> {
+    let folder = legacy_folder(&state);
+    let bundle = load_bundle(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        let ld = loader_dir();
+        let (status, bundle_error) = match (&folder, &bundle) {
+            (Some(f), Ok(b)) => (Some(loader_switch::status(f, b, &runtime_dir())), None),
+            (_, Err(e)) => (None, Some(e.clone())),
+            _ => (None, None),
+        };
+        Ok(LoaderInfo {
+            status, folder: folder.map(|f| f.display().to_string()), game_running: game_running(), safe_flag: loader_switch::read_safe_flag(&ld),
+            last_run: loader_switch::read_last_run(&ld).and_then(|s| serde_json::from_str(&s).ok()), log_tail: loader_switch::read_log_tail(&ld, 40), loader_dir: ld.display().to_string(), bundle_error,
+        })
+    }).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn loader_switch_plan(app: AppHandle, state: State<'_, AppState>, target: LoaderTarget) -> CmdResult<SwitchPlan> {
+    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
+    tauri::async_runtime::spawn_blocking(move || Ok(loader_switch::plan(target, &folder, &bundle, &runtime_dir(), game_running()))).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn loader_switch_apply(app: AppHandle, state: State<'_, AppState>, target: LoaderTarget, approved: bool, typed: String) -> CmdResult<String> {
+    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
+        match loader_switch::apply(target, approved, &typed, &folder, &bundle, &runtime_dir(), game_running(), &noop) {
+            Ok(m) => { st.0.activity("info", "runtime", &format!("Loader switch to {target:?}: {m}")); Ok(m) }
+            Err(e) => { st.0.activity("warn", "runtime", &format!("Loader switch to {target:?} did not complete: {e}")); Err(e) }
+        }
+    }).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn loader_restore(state: State<'_, AppState>) -> CmdResult<String> {
+    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found.".into()))?;
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = loader_switch::restore_previous(&folder, &runtime_dir(), game_running());
+        match &r { Ok(m) => st.0.activity("info", "runtime", &format!("Loader restore: {m}")), Err(e) => st.0.activity("warn", "runtime", &format!("Loader restore did not complete: {e}")) }
+        r
+    }).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// Set (or clear, with `mode = null`) the loader's safe mode: "normal" | "modforge-only" | "pass-through". Takes effect on the next game start.
+#[tauri::command]
+pub fn loader_set_safe_mode(mode: Option<String>) -> CmdResult<()> { loader_switch::set_safe_mode(&loader_dir(), mode.as_deref()) }
+
+/// Forget earlier unclean launches after a crash loop has been dealt with.
+#[tauri::command]
+pub fn loader_reset_crash_history() -> CmdResult<usize> { Ok(loader_switch::reset_crash_markers(&loader_dir())) }

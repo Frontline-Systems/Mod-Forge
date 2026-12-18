@@ -7,6 +7,7 @@
 pub mod backend;
 pub mod bundle;
 pub mod installer;
+pub mod loader_switch;
 pub mod compat;
 pub mod events;
 pub mod plugin;
