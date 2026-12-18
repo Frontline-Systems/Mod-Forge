@@ -13,8 +13,11 @@ The shared edit engine exists and is tested, but **no real GTA V Legacy save val
 | Character Studio / Vehicle Studio / World & Progression writing | Locked, awaiting the above |
 | Clothing, wardrobe, vehicle customisation, Send to Garage | Research required; not started because they depend on reading the payload |
 
+### Real-save analysis (2 owner-supplied GTA V Legacy PC saves)
+Header version/title offsets and 16-byte payload alignment confirmed; header check now returns "Matches" on both. Payload is block-encrypted (repeated identical blocks, identical across both saves). No values readable. Details: `SAVE_FORMAT_RESEARCH.md` §3a. Fixed a bug found by this: the header version was read little-endian (showed 16,777,216); it is now read big-endian (1).
+
 ### What unblocks it
-1. Attach a **copy** of one GTA V Legacy PC save (a single `SGTA5xxxx` file) to this chat. I will analyse it read-only: header, sizes, entropy, whether the payload is plainly structured or encrypted.
+1. ~~Real sample~~ Done. Result: encrypted payload.
 2. Decide the payload route if it is encrypted (see `SAVE_FORMAT_RESEARCH.md` §3). ModForge will not extract keys from the game executable or port GPL code.
 3. Then, one field at a time: confirm on a copy → register a format → enable that single field.
 

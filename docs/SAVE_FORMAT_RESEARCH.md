@@ -31,6 +31,24 @@ The profile folder is shown exactly as named on disk; ModForge does not interpre
 - Because the payload cannot be read, no value (money, health, weapons, skills, progress, clothing, vehicles) can be displayed or edited. All such controls are locked.
 - **Research required:** whether a lawful, documented route to read the payload exists. Candidate routes, each needing the owner's decision: (a) an official/permissive-licence specification from Rockstar or a licensor; (b) clean-room analysis of the owner's own saves; (c) a licensing enquiry to the authors of existing GPL tools (the owner decided not to port GPL code).
 
+### 3a. Findings from two real GTA V Legacy PC saves (owner-supplied copies, analysed read-only)
+Files: `SGTA50000` (566,968 bytes) and `SGTA50015` (566,328 bytes). The files themselves are not stored in the repository.
+
+| Observation | Result | Status |
+|---|---|---|
+| Bytes 0–3 | `00 00 00 01` in both (value 1 if big-endian; the earlier little-endian reading, 16,777,216, was wrong) | **Tested** on 2 files |
+| Bytes 4–0x103 | UTF-16LE save title, zero-padded (e.g. "The Last One (100.0%) - 07/27/24 17:42:15"; the autosave adds an "(Autosave)" prefix) | **Tested** on 2 files |
+| Bytes 0x104–0x107 | 4-byte value that differs per save; meaning unknown (labelled "Title hash" in the UI is a guess from third-party notes) | Research required |
+| Payload from 0x108 | Length is a multiple of 16 in both (35,419 and 35,379 blocks) | **Tested** on 2 files |
+| Payload structure | 20,019 of 35,419 (and 20,725 of 35,379) 16-byte blocks are exact repeats; the single most common block (11,421 / 13,252 times) is **identical in both saves** | **Tested** |
+| Payload tail | The final ~30% of the file is uniformly random-looking (entropy 7.99 bits/byte); the earlier part is 4–7 bits/byte | **Tested** |
+
+What this means: repeated identical blocks that also match across two different saves is the signature of a block cipher used without chaining (each 16-byte block encrypted independently with one key shared by both files), so the payload is encrypted, not merely compressed. This agrees with community descriptions. It does **not** reveal any value, and it does not give the key. ModForge will not extract a key from the game executable.
+
+The header check now passes on both real files ("Matches"). Everything beyond the header remains unreadable, so editing remains unavailable.
+
+Decision for the owner: without a lawful key source there is no way to read values. Options: (a) Rockstar or another licensor provides a specification or permissive-licence library; (b) a licensing enquiry to the authors of existing GPL tools; (c) leave ModForge as a verified backup/compare/restore manager for these saves (fully working today) and drop value editing.
+
 ## 4. Clothing / wardrobe (GTA V: Michael, Franklin, Trevor)
 
 - Wardrobe state is part of the encrypted save payload. No official documentation exists. **Research required.**

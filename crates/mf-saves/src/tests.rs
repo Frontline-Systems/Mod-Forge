@@ -15,7 +15,7 @@ fn noise(n: usize, seed: &str) -> Vec<u8> {
 
 fn gta_bytes(title: &str, payload: &[u8]) -> Vec<u8> {
     let mut v = vec![0u8; 0x108];
-    v[0..4].copy_from_slice(&2u32.to_le_bytes());
+    v[0..4].copy_from_slice(&1u32.to_be_bytes());
     for (i, u) in title.encode_utf16().enumerate() {
         v[4 + i * 2..6 + i * 2].copy_from_slice(&u.to_le_bytes());
     }
@@ -392,7 +392,7 @@ fn hex_view_is_bounded_aligned_and_read_only() {
     let before = fs::read(&f).unwrap();
     let v = hex_view(&e.db, &id, 0, 64).unwrap();
     assert_eq!((v.offset, v.rows.len(), v.file_size), (0, 4, before.len() as u64));
-    assert_eq!(&v.rows[0].hex[..11], "02 00 00 00"); // version field written by the fixture
+    assert_eq!(&v.rows[0].hex[..11], "00 00 00 01"); // version field written by the fixture
     let v = hex_view(&e.db, &id, 37, 10_000_000).unwrap();
     assert_eq!(v.offset, 32, "aligned to a row");
     assert!(v.rows.len() * 16 <= HEX_MAX_BYTES, "length is capped");
@@ -441,4 +441,20 @@ fn a_save_can_be_compared_with_its_backup() {
     write(&f, &gta_bytes("Backed", &noise(64, "two")));
     let c = compare_with_backup(&e.db, &id, &r.dest_dir).unwrap();
     assert!(!c.identical && c.payload.differing_bytes > 0);
+}
+
+/// Reads real saves from a folder you point at with MODFORGE_SAMPLE_DIR (never committed). Run with:
+/// MODFORGE_SAMPLE_DIR=/path cargo test -p mf-saves real_sample -- --ignored --nocapture
+#[test]
+#[ignore]
+fn real_sample_smoke() {
+    let Ok(dir) = std::env::var("MODFORGE_SAMPLE_DIR") else { return };
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if !p.to_string_lossy().contains("SGTA5") { continue; }
+        use crate::adapters::SaveAdapter as _;
+        let r = crate::adapters::GtaVPc { enhanced: false }.inspect(&p).unwrap();
+        println!("{} -> {:?}: {}", p.display(), r.identified, r.reason);
+        for s in r.sections.iter().filter(|s| s.group == "header") { println!("   {} = {:?}", s.label, s.value); }
+    }
 }

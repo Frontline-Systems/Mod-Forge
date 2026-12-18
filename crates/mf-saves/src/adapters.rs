@@ -101,11 +101,12 @@ impl SaveAdapter for GtaVPc {
         if head.len() < GTA_HEADER_LEN {
             return Ok(mk(Identified::NoMatch, "The file is shorter than the 264-byte header reported for this format.", sections));
         }
-        let version = u32::from_le_bytes(head[0..4].try_into().unwrap());
+        // Two real PC saves both start 00 00 00 01, i.e. 1 when read big-endian (read little-endian it would be 16,777,216).
+        let version = u32::from_be_bytes(head[0..4].try_into().unwrap());
         let hash = u32::from_le_bytes(head[GTA_HASH_OFF..GTA_HASH_OFF + 4].try_into().unwrap());
         let title = decode_title(&head[GTA_TITLE_OFF..GTA_TITLE_OFF + GTA_TITLE_BYTES]);
-        let hdr_note = "Layout reported by third-party tools; not confirmed by Rockstar.";
-        sections.push(Section::new("header", "Header version", DataStatus::ReadOnly, Some(version.to_string()), Some(hdr_note)));
+        let hdr_note = "Layout reported by third-party tools; version and title offsets match 2 real PC saves. Not confirmed by Rockstar.";
+        sections.push(Section::new("header", "Header version", DataStatus::ReadOnly, Some(format!("{version} (big-endian)")), Some(hdr_note)));
         sections.push(match &title {
             Some(t) => Section::new("header", "Save title", DataStatus::ReadOnly, Some(t.clone()), Some(hdr_note)),
             None => Section::new("header", "Save title", DataStatus::Unsupported, None, Some("The title field is not readable text, so the layout may differ.")),
