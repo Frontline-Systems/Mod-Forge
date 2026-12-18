@@ -84,7 +84,7 @@ export function Overview() {
           <div className="ov2-hero-text">
             <svg className="ov2-hero-logo" viewBox="0 0 64 56" aria-hidden="true" fill="none" strokeLinejoin="round">
               <path d="M4 52 14 6l18 22L50 6l10 46" stroke="#f2f2f2" strokeWidth="5" />
-              <path d="M16 52 22 30l10 12 10-12 6 22" stroke="#E51E35" strokeWidth="5" />
+              <path d="M16 52 22 30l10 12 10-12 6 22" stroke="var(--ember)" strokeWidth="5" />
             </svg>
             <div>
               <div className="ov2-welcome">Welcome to</div>

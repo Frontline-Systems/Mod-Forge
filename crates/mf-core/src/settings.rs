@@ -18,7 +18,7 @@ pub struct Def {
 }
 
 pub const DEFS: &[Def] = &[
-    Def { key: "theme", default: "charcoal", kind: Kind::Enum(&["charcoal", "black"]) },
+    Def { key: "theme", default: "forge", kind: Kind::Enum(&["forge", "blue", "green", "black", "charcoal"]) },
     Def { key: "density", default: "comfortable", kind: Kind::Enum(&["comfortable", "compact"]) },
     Def { key: "reduce_motion", default: "false", kind: Kind::Bool },
     Def { key: "start_page", default: "overview", kind: Kind::Enum(&["overview", "library"]) },
@@ -72,6 +72,8 @@ mod tests {
     #[test]
     fn validates_values() {
         assert!(validate("theme", "black").is_ok());
+        assert!(validate("theme", "blue").is_ok());
+        assert!(validate("theme", "green").is_ok());
         assert!(validate("theme", "neon").is_err());
         assert!(validate("reduce_motion", "yes").is_err());
         assert!(validate("nope", "x").is_err());

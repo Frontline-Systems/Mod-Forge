@@ -23,6 +23,13 @@ function Row({ title, hint, children }: { title: string; hint?: ReactNode; child
 
 const Note = ({ title, children }: { title: string; children: ReactNode }) => <Panel title={title}><p className="muted" style={{ margin: 0, maxWidth: "70ch" }}>{children}</p></Panel>;
 
+const THEMES = [
+  { id: "forge", label: "Forge Red (default)", bg: "#101014", surface: "#19191F", accent: "#E51E35", hot: "#FF6875" },
+  { id: "blue", label: "Electric Blue", bg: "#081525", surface: "#101D30", accent: "#008FFF", hot: "#65D7FF" },
+  { id: "green", label: "Emerald Green", bg: "#091B15", surface: "#14251E", accent: "#00BD68", hot: "#73FFAC" },
+  { id: "black", label: "True Black", bg: "#000000", surface: "#0A0A0B", accent: "#E51E35", hot: "#FF6875" },
+];
+
 export function Settings() {
   const { info, settings, setSetting, refreshInfo, notify } = useApp();
   const nav = useNavigate();
@@ -52,9 +59,18 @@ export function Settings() {
     appearance: (
       <Panel title="Appearance">
         <div className="list">
-          <Row title="Theme" hint="Both themes are dark. Black uses true black surfaces.">
-            <Segmented label="Theme" value={settings.theme as "charcoal" | "black"} onChange={(v) => setSetting("theme", v)}
-              options={[{ value: "charcoal", label: "Charcoal" }, { value: "black", label: "Black" }]} />
+          <Row title="Theme" hint="Pick a colour scheme. Changes apply straight away.">
+            <div className="theme-picks" role="group" aria-label="Theme">
+              {THEMES.map((th) => {
+                const on = (settings.theme === "charcoal" ? "forge" : settings.theme) === th.id;
+                return (
+                  <button key={th.id} type="button" className={`theme-pick ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setSetting("theme", th.id)}>
+                    <span className="theme-sw" style={{ background: th.bg }}><i style={{ background: th.surface }} /><i style={{ background: th.accent }} /><i style={{ background: th.hot }} /></span>
+                    <strong>{th.label}</strong>
+                  </button>
+                );
+              })}
+            </div>
           </Row>
           <Row title="Density" hint="Compact fits more on screen.">
             <Segmented label="Density" value={settings.density as "comfortable" | "compact"} onChange={(v) => setSetting("density", v)}

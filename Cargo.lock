@@ -1871,7 +1871,7 @@ dependencies = [
 
 [[package]]
 name = "mf-artwork"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "blake3",
  "serde",
@@ -1881,7 +1881,7 @@ dependencies = [
 
 [[package]]
 name = "mf-backup"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "blake3",
  "mf-core",
@@ -1894,7 +1894,7 @@ dependencies = [
 
 [[package]]
 name = "mf-core"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "blake3",
  "serde",
@@ -1903,7 +1903,7 @@ dependencies = [
 
 [[package]]
 name = "mf-db"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "mf-core",
  "rusqlite",
@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "mf-games"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "mf-core",
  "serde",
@@ -1926,7 +1926,7 @@ dependencies = [
 
 [[package]]
 name = "mf-installer"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "blake3",
  "mf-backup",
@@ -1944,7 +1944,7 @@ dependencies = [
 
 [[package]]
 name = "mf-log"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "mf-core",
  "serde",
@@ -1956,7 +1956,7 @@ dependencies = [
 
 [[package]]
 name = "mf-manage"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "mf-backup",
  "mf-core",
@@ -1974,7 +1974,7 @@ dependencies = [
 
 [[package]]
 name = "mf-saves"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "blake3",
  "mf-backup",
@@ -1987,7 +1987,7 @@ dependencies = [
 
 [[package]]
 name = "mf-studio"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "blake3",
  "fs4",
