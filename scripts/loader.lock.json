@@ -1,0 +1,10 @@
+{
+  "redistributionVerified": false,
+  "note": "Flip to true only after: (1) the loader's LICENSE text and copyright line are read and saved under third_party/, (2) the licences of every library compiled into the release DLL are reviewed, (3) a VERSIONED release asset (not a rolling *-latest tag) is chosen and its SHA-256 recorded below.",
+  "version": "",
+  "url": "",
+  "zipSha256": "",
+  "innerPath": "",
+  "licence": "MIT",
+  "licenceFile": "third_party/ultimate-asi-loader/LICENSE"
+}

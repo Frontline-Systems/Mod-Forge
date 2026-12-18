@@ -9,13 +9,16 @@ Synthetic tests (already passing in CI/dev): protocol, token handshake, guards, 
 - Back up nothing special: the test adds one file and never touches saves. You can remove it from the Runtime Centre.
 - Use **one** ASI loader. If Script Hook V's `dinput8.dll` is already in the game folder, that is a loader; do not add a second.
 
-## Steps
-1. Close GTA V. In the Rockstar Games Launcher → Settings → Grand Theft Auto V, untick **BattlEye** (Rockstar's own Story Mode option). ModForge will not change this for you.
-2. Get an ASI loader if the game folder has no `dinput8.dll`: download **Ultimate ASI Loader** (dinput8 build, x64) from its GitHub releases page (ThirteenAG/Ultimate-ASI-Loader) and put `dinput8.dll` beside `GTA5.exe`. (MIT licensed; ModForge does not bundle it yet.)
-3. Install ModForge (Windows test build), open **Runtime Centre**. Check "GTA V Legacy folder" and "ASI loader" read correctly.
-4. Click **Install runtime from file…** and choose `modforge_runtime.asi`.
+## Steps (one download: the ModForge installer already contains the runtime)
+1. Close GTA V. In the Rockstar Games Launcher → Settings → Grand Theft Auto V, untick **BattlEye** (Rockstar's own Story Mode option). ModForge never changes this.
+2. Install ModForge (the Windows test build) and open **Runtime Centre**. "Runtime package" should show the bundled version (matching the app) and a hash.
+3. ASI loader: if "ASI loader (dinput8.dll)" says Missing, you still need one (separate prerequisite for now): Ultimate ASI Loader, x64 `dinput8.dll`, placed beside `GTA5.exe`. If a `dinput8.dll` is already there (e.g. Script Hook V's), leave it: ModForge will not touch it.
+4. Click **Install Runtime**, read the plan (what will be copied, what is backed up, any warnings), then **Approve and install**. Click **Verify Installation**: both lines should read ok/other.
 5. Start GTA V from the Rockstar launcher (not elevated), load Story Mode, wait until you are in the world.
-6. Alt-tab to ModForge → Runtime Centre. Within ~5 seconds it should say **Connected**.
+6. Alt-tab to Runtime Centre. Within ~5 seconds it should say **Connected**.
+
+Also worth trying (game closed): **Repair** after you rename or edit the installed `modforge_runtime.asi` (it should offer to restore it, with a backup); **Uninstall Runtime** (the file is moved out, a copy kept; your loader and other mods stay).
+When GTA V is running, Install/Update/Repair/Uninstall are greyed out by design.
 
 ## What good looks like
 - Connection: Connected; Edition: legacy; a build fingerprint is shown.
@@ -27,7 +30,7 @@ Runtime Centre says: "Runtime not installed" / "No runtime is listening" / "toke
 Send me the file `%LOCALAPPDATA%\ModForge\runtime\runtime.log` (it lists the process image, every loaded module name, whether an anti-cheat module was seen, and the exe fingerprint). Nothing in it is personal beyond your Windows user folder paths.
 
 ## Remove
-Runtime Centre → **Remove runtime** (game closed). The file is moved to `%LOCALAPPDATA%\ModForge\runtime\removed`.
+Runtime Centre → **Uninstall Runtime** (game closed). Backups are kept under `%LOCALAPPDATA%\ModForge\runtime\backups`.
 
 ## Honest limits
 - The anti-cheat check is a name heuristic. The log lets us check it against your real module list.

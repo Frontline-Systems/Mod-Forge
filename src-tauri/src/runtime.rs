@@ -2,13 +2,16 @@
 //! Nothing here touches game memory. The only contact with a running game is the local named pipe.
 use crate::state::AppState;
 use mf_core::Error;
+use mf_runtime::bundle::Bundle;
+use mf_runtime::installer::{self, Action, Inspection, Plan, VerifyItem};
 use mf_runtime::protocol::{call, Request, Response, PIPE_NAME, PROTOCOL_VERSION};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 type CmdResult<T> = Result<T, Error>;
-const ASI_NAME: &str = "modforge_runtime.asi";
+const ASI_NAME: &str = installer::ASI_NAME;
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -26,7 +29,16 @@ pub struct RuntimeStatus {
     diagnostics: Vec<String>,
     log_tail: Vec<String>,
     log_path: String,
+    bundle: Option<BundleInfo>,
+    bundle_error: Option<String>,
+    inspection: Option<Inspection>,
+    /// Bundled runtime differs from what ModForge installed earlier.
+    update_available: bool,
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BundleInfo { version: String, asi_sha256: String, loader_bundled: bool, native_access: bool, editions: Vec<String>, known_builds: usize, commit: Option<String> }
 
 fn runtime_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -54,6 +66,16 @@ fn legacy_folder(st: &AppState) -> Option<PathBuf> {
     st.0.db.list_installations().ok()?.into_iter().find(|i| i.game_id == "gta5-legacy" && i.validated).map(|i| PathBuf::from(i.path))
 }
 
+/// The runtime bundle inside the installed app (or the source tree in development).
+fn load_bundle(app: &AppHandle) -> std::result::Result<Bundle, String> {
+    let dir = app.path().resolve("resources/runtime", tauri::path::BaseDirectory::Resource).ok().filter(|d| d.join("manifest.json").is_file())
+        .or_else(|| Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/runtime"))).filter(|d| d.join("manifest.json").is_file()))
+        .ok_or_else(|| "This build of ModForge does not include the runtime.".to_string())?;
+    Bundle::load(&dir, APP_VERSION).map_err(|e| e.to_string())
+}
+
+fn game_running() -> bool { running_processes().iter().any(|p| p.eq_ignore_ascii_case("GTA5.exe") || p.eq_ignore_ascii_case("GTA5_Enhanced.exe")) }
+
 fn file_hash(p: &Path) -> Option<String> { std::fs::read(p).ok().map(|b| blake3::hash(&b).to_hex().to_string()) }
 
 /// One short conversation with the in-game runtime. Returns the status JSON and diagnostics.
@@ -77,16 +99,26 @@ fn tail(p: &Path, n: usize) -> Vec<String> {
 }
 
 #[tauri::command]
-pub async fn runtime_status(state: State<'_, AppState>) -> CmdResult<RuntimeStatus> {
+pub async fn runtime_status(app: AppHandle, state: State<'_, AppState>) -> CmdResult<RuntimeStatus> {
     let folder = legacy_folder(&state);
+    let bundle = load_bundle(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let mut r = RuntimeStatus { app_runtime_version: env!("CARGO_PKG_VERSION").into(), log_path: runtime_dir().join("runtime.log").display().to_string(), ..Default::default() };
         r.log_tail = tail(&runtime_dir().join("runtime.log"), 40);
+        match &bundle {
+            Ok(b) => r.bundle = Some(BundleInfo { version: b.manifest.runtime_version.clone(), asi_sha256: b.manifest.asi.sha256.clone(), loader_bundled: b.loader.is_some(), native_access: b.manifest.compat.native_access, editions: b.manifest.compat.editions.clone(), known_builds: b.manifest.compat.known_builds.len(), commit: b.manifest.commit.clone() }),
+            Err(e) => r.bundle_error = Some(e.clone()),
+        }
+        if let (Some(f), Ok(b)) = (&folder, &bundle) {
+            let ins = installer::inspect(f, b, &runtime_dir());
+            r.update_available = ins.runtime == installer::FileState::OlderOurs;
+            r.inspection = Some(ins);
+        }
         if let Some(f) = &folder {
             r.game_folder = Some(f.display().to_string());
             r.asi_loader_present = f.join("dinput8.dll").is_file();
             r.runtime_installed = f.join(ASI_NAME).is_file();
-            r.installed_hash = file_hash(&f.join(ASI_NAME));
+            r.installed_hash = file_hash(&f.join(ASI_NAME)).map(|h| h.chars().take(24).collect());
         }
         r.game_running = running_processes().into_iter().find(|p| p.eq_ignore_ascii_case("GTA5.exe") || p.eq_ignore_ascii_case("GTA5_Enhanced.exe"));
         if r.game_running.is_none() { r.connection = "gameNotRunning".into(); r.connection_detail = "GTA V is not running.".into(); return Ok(r); }
@@ -104,39 +136,43 @@ pub async fn runtime_safe_mode(on: bool) -> CmdResult<()> {
     tauri::async_runtime::spawn_blocking(move || talk(Some(on)).map(|_| ()).map_err(Error::Other)).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
-/// Copy a runtime file you point at into the game folder. Refuses while the game runs; keeps any previous file.
+/// What an action would do, shown to the user before anything is changed.
 #[tauri::command]
-pub async fn runtime_install(state: State<'_, AppState>, source: String) -> CmdResult<String> {
+pub async fn runtime_plan(app: AppHandle, state: State<'_, AppState>, action: Action) -> CmdResult<Plan> {
     let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
+    tauri::async_runtime::spawn_blocking(move || Ok(installer::plan(action, &folder, &bundle, &runtime_dir(), game_running()))).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// Apply an action the user has approved. Re-plans, backs up, verifies and rolls back on failure.
+#[tauri::command]
+pub async fn runtime_apply(app: AppHandle, state: State<'_, AppState>, action: Action, approved: bool) -> CmdResult<String> {
+    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if running_processes().iter().any(|p| p.eq_ignore_ascii_case("GTA5.exe")) { return Err(Error::Blocked("Close GTA V first.".into())); }
-        let src = PathBuf::from(&source);
-        if src.extension().map(|e| !e.eq_ignore_ascii_case("asi")).unwrap_or(true) { return Err(Error::Invalid("Choose the modforge_runtime.asi file.".into())); }
-        let bytes = std::fs::read(&src).map_err(|e| Error::Io { context: "Could not read that file".into(), source: e })?;
-        if bytes.len() < 1024 || &bytes[..2] != b"MZ" { return Err(Error::Invalid("That does not look like a Windows library.".into())); }
-        let dest = folder.join(ASI_NAME);
-        if dest.is_file() { let _ = std::fs::copy(&dest, folder.join(format!("{ASI_NAME}.previous"))); }
-        std::fs::write(&dest, &bytes).map_err(|e| Error::Io { context: "Could not write into the game folder".into(), source: e })?;
-        st.0.activity("info", "runtime", "ModForge runtime file installed");
-        let note = if folder.join("dinput8.dll").is_file() { "Installed." } else { "Installed, but no ASI loader (dinput8.dll) was found in the game folder, so GTA V will not load it yet." };
-        Ok(note.to_string())
+        let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
+        match installer::apply(action, approved, &folder, &bundle, &runtime_dir(), game_running(), &noop) {
+            Ok(a) => { st.0.activity("info", "runtime", &format!("Runtime {action:?}: {}", a.message)); Ok(a.message) }
+            Err(e) => { st.0.activity("warn", "runtime", &format!("Runtime {action:?} did not complete: {e}")); Err(e) }
+        }
     }).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
-/// Move the runtime file out of the game folder (kept in the ModForge data folder, not deleted).
 #[tauri::command]
-pub async fn runtime_remove(state: State<'_, AppState>) -> CmdResult<String> {
+pub async fn runtime_verify(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Vec<VerifyItem>> {
     let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found.".into()))?;
-    let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        if running_processes().iter().any(|p| p.eq_ignore_ascii_case("GTA5.exe")) { return Err(Error::Blocked("Close GTA V first.".into())); }
-        let f = folder.join(ASI_NAME);
-        if !f.is_file() { return Ok("The runtime is not installed.".into()); }
-        let keep = runtime_dir().join("removed"); std::fs::create_dir_all(&keep).map_err(|e| Error::Io { context: "Could not create the keep folder".into(), source: e })?;
-        let to = keep.join(format!("{}-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), ASI_NAME));
-        std::fs::copy(&f, &to).and_then(|_| std::fs::remove_file(&f)).map_err(|e| Error::Io { context: "Could not move the runtime file".into(), source: e })?;
-        st.0.activity("info", "runtime", "ModForge runtime file removed");
-        Ok(format!("Removed. A copy is kept at {}.", to.display()))
-    }).await.map_err(|e| Error::Other(e.to_string()))?
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
+    tauri::async_runtime::spawn_blocking(move || Ok(installer::verify(&folder, &bundle))).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// Open the runtime log folder in Explorer.
+#[tauri::command]
+pub fn runtime_open_logs() -> CmdResult<()> {
+    let dir = runtime_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| Error::Io { context: "Could not create the folder".into(), source: e })?;
+    #[cfg(windows)]
+    { std::process::Command::new("explorer").arg(&dir).spawn().map_err(|e| Error::Io { context: "Could not open Explorer".into(), source: e })?; Ok(()) }
+    #[cfg(not(windows))]
+    { let _ = dir; Err(Error::Other("Opening folders is only supported on Windows".into())) }
 }

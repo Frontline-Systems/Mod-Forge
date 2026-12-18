@@ -22,15 +22,20 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: cargo test --workspace --exclude modforge
+      - name: Build runtime bundle (ASI + manifest) and check versions match
+        run: node scripts/build-runtime.mjs
       - uses: tauri-apps/tauri-action@v0
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Verify the runtime travelled with the app
+        run: node scripts/build-runtime.mjs --verify
       - uses: actions/upload-artifact@v4
         with:
           name: ModForge-windows-test-build
           path: |
             target/release/bundle/nsis/*.exe
             target/release/bundle/msi/*.msi
+            src-tauri/resources/runtime/manifest.json
           retention-days: 14
           if-no-files-found: error

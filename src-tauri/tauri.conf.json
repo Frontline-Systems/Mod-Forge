@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "node scripts/build-runtime.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -29,6 +29,7 @@
   },
   "bundle": {
     "active": true,
+    "resources": ["resources/runtime/*"],
     "targets": [
       "nsis"
     ],

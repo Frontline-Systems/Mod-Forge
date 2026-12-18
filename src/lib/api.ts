@@ -319,6 +319,14 @@ export const saves = {
 };
 
 
+export type RuntimeAction = "install" | "update" | "repair" | "uninstall";
+export interface RuntimeInspection {
+  folder: string; edition: string | null; runtime: "missing" | "current" | "olderOurs" | "modified" | "foreign";
+  loader: "missing" | "bundled" | "other"; otherProxies: string[]; existingMods: string[]; otherAsiFiles: string[]; installedVersion: string | null;
+}
+export interface RuntimePlan { action: RuntimeAction; steps: string[]; backups: string[]; warnings: string[]; blocked: string | null; inspection: RuntimeInspection }
+export interface RuntimeVerifyItem { name: string; status: "ok" | "missing" | "mismatch" | "other"; detail: string }
+export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderBundled: boolean; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
 export interface RuntimeStatus {
   gameFolder: string | null; gameRunning: string | null; asiLoaderPresent: boolean; runtimeInstalled: boolean;
   installedHash: string | null; appRuntimeVersion: string;
@@ -326,11 +334,14 @@ export interface RuntimeStatus {
   status: null | { type: "status"; info: { game: string; edition: string; online: boolean; battleyeActive: boolean; buildHash: string; synthetic: boolean; storyVerified: boolean; nativesAvailable: boolean };
     verdict: { kind: "supported" | "unknownBuild" | "blocked"; reason?: string }; safeMode: boolean };
   diagnostics: string[]; logTail: string[]; logPath: string;
+  bundle: RuntimeBundleInfo | null; bundleError: string | null; inspection: RuntimeInspection | null; updateAvailable: boolean;
 }
 export const runtime = {
   status: () => call<RuntimeStatus>("runtime_status"),
-  install: (source: string) => call<string>("runtime_install", { source }),
-  remove: () => call<string>("runtime_remove"),
+  plan: (action: RuntimeAction) => call<RuntimePlan>("runtime_plan", { action }),
+  apply: (action: RuntimeAction) => call<string>("runtime_apply", { action, approved: true }),
+  verify: () => call<RuntimeVerifyItem[]>("runtime_verify"),
+  openLogs: () => call<void>("runtime_open_logs"),
   safeMode: (on: boolean) => call<void>("runtime_safe_mode", { on }),
 };
 

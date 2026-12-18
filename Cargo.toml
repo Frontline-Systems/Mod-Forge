@@ -16,6 +16,7 @@ blake3 = "1"
 aes = "0.8"
 walkdir = "2"
 tempfile = "3"
+sha2 = "0.10"
 mf-core = { path = "crates/mf-core" }
 mf-db = { path = "crates/mf-db" }
 mf-log = { path = "crates/mf-log" }

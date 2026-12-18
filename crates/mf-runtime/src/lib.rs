@@ -5,6 +5,8 @@
 //! The game is reached only through [`backend::GameBackend`], so a first-party in-game
 //! component can replace any temporary dependency without touching the rest.
 pub mod backend;
+pub mod bundle;
+pub mod installer;
 pub mod compat;
 pub mod events;
 pub mod plugin;
