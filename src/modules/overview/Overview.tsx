@@ -5,7 +5,7 @@ import { bytes, plural, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
 import { Icon, type IconName } from "../../components/Icon";
-import { ErrorBanner, Pill } from "../../components/ui";
+import { ErrorBanner } from "../../components/ui";
 import { Art } from "../games/shared";
 import { pick, useArtwork } from "../../lib/artwork";
 
@@ -39,7 +39,8 @@ function Tile({ icon, title, sub, onClick }: { icon: IconName; title: string; su
   return (
     <button className="ov2-tile" onClick={onClick}>
       <span className="ov2-tile-icon"><Icon name={icon} size={26} /></span>
-      <span><strong>{title}</strong><small>{sub}</small></span>
+      <span style={{ flex: 1 }}><strong>{title}</strong><small>{sub}</small></span>
+      <span className="ov2-tile-arrow">→</span>
     </button>
   );
 }
@@ -81,9 +82,9 @@ export function Overview() {
         <section className="ov2-hero">
           <div className="ov2-hero-art" aria-hidden="true">{heroes.map((src) => <img key={src} src={src} alt="" />)}</div>
           <div className="ov2-hero-text">
-            <svg className="ov2-hero-logo" viewBox="0 0 48 36" aria-hidden="true">
-              <defs><linearGradient id="mfg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff4a3d" /><stop offset="1" stopColor="#a30f16" /></linearGradient></defs>
-              <path fill="url(#mfg2)" d="M2 34 13 2l11 17L35 2l11 32h-8.5L33 17l-9 15-9-15-4.5 17z" />
+            <svg className="ov2-hero-logo" viewBox="0 0 64 56" aria-hidden="true" fill="none" strokeLinejoin="round">
+              <path d="M4 52 14 6l18 22L50 6l10 46" stroke="#f2f2f2" strokeWidth="5" />
+              <path d="M16 52 22 30l10 12 10-12 6 22" stroke="#E51E35" strokeWidth="5" />
             </svg>
             <div>
               <div className="ov2-welcome">Welcome to</div>
@@ -104,7 +105,7 @@ export function Overview() {
         </section>
 
         <section className="ov2-quick">
-          <div className="ov2-quick-title"><Icon name="plus" size={26} /><div><strong>Quick Actions</strong><small>Common tasks and tools</small></div></div>
+          <div className="ov2-quick-title"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg><div><strong>Quick Actions</strong><small>Common tasks and tools</small></div></div>
           <button className="ov2-qa primary" onClick={() => nav("/library")}><Icon name="plus" size={16} />Add Game</button>
           <button className="ov2-qa" onClick={scan} disabled={scanning}><Icon name="search" size={16} />{scanning ? "Scanning…" : "Scan for Games"}</button>
           <button className="ov2-qa" onClick={() => nav("/installer")}><Icon name="layers" size={16} />Install Mod</button>
@@ -119,10 +120,10 @@ export function Overview() {
               const n = liveSaves.filter((s) => s.gameId === g.id).length;
               return (
                 <article className="ov2-game" key={g.id + i.id}>
-                  <Art gameId={g.id} name={g.name.replace("Grand Theft Auto", "GTA")} />
+                  <div className="ov2-art"><Art gameId={g.id} name={g.name.replace("Grand Theft Auto", "GTA")} /><button className="ov2-gear" aria-label={`Manage ${g.name}`} onClick={() => nav("/library")}><Icon name="gear" size={15} /></button></div>
                   <div className="ov2-game-body">
-                    <div>{i.valid ? <Pill tone="ok">Installed</Pill> : <Pill tone="bad">{i.folderExists ? "Folder invalid" : "Folder missing"}</Pill>}</div>
-                    <div className="ov2-game-meta">{plural(i.installedMods, "Mod")} · {plural(n, "Save")}</div>
+                    <div className={`ov2-installed ${i.valid ? "ok" : "bad"}`}><Icon name={i.valid ? "check" : "x"} size={14} />{i.valid ? "Installed" : i.folderExists ? "Folder invalid" : "Folder missing"}</div>
+                    <div className="ov2-game-meta">{plural(i.installedMods, "Mod")} • {plural(n, "Save")}</div>
                     <button className="ov2-manage" onClick={() => nav("/library")}>Manage Game →</button>
                   </div>
                 </article>
@@ -154,12 +155,13 @@ export function Overview() {
 
       <aside className="ov2-side">
         <section className="ov2-panel">
-          <Head icon="check" title="System Status" sub={attention || warnSaves ? "Some items need attention." : "Everything ModForge can check looks fine."} />
+          <Head icon="check" title="System Status" sub={attention || warnSaves ? "Some items need attention." : "All systems ready."} />
           <div className="ov2-status">
-            <div><span>Game folders</span>{installs.length === 0 ? <Pill>None recorded</Pill> : attention ? <Pill tone="warn">{attention} need attention</Pill> : <Pill tone="ok">All valid</Pill>}</div>
-            <div><span>Backups</span>{ov.stats.backups === 0 ? <Pill>None yet</Pill> : ov.stats.lastBackupVerified ? <Pill tone="ok">Last one verified</Pill> : <Pill tone="bad">Needs checking</Pill>}</div>
-            <div><span>Save integrity</span>{saves.length === 0 ? <Pill>No saves</Pill> : warnSaves ? <Pill tone="warn">{warnSaves} to check</Pill> : <Pill tone="ok">Consistent</Pill>}</div>
-            <div><span>Last backup</span><small>{ov.stats.lastBackupAt ? when(ov.stats.lastBackupAt) : "None yet"}</small></div>
+            <div><i className={`ov2-dot ${attention ? "warn" : ""}`}><Icon name={attention ? "info" : "check"} size={12} /></i><span>Game Detection</span><b className={attention ? "warn" : ""}>{attention ? `${attention} to check` : "Ready"}</b></div>
+            <div><i className="ov2-dot"><Icon name="check" size={12} /></i><span>Mod Installer</span><b>Ready</b></div>
+            <div><i className={`ov2-dot ${warnSaves ? "warn" : ""}`}><Icon name={warnSaves ? "info" : "check"} size={12} /></i><span>Save Studio</span><b className={warnSaves ? "warn" : ""}>{warnSaves ? `${warnSaves} to check` : "Ready"}</b></div>
+            <div><i className="ov2-dot"><Icon name="check" size={12} /></i><span>Repair Centre</span><b>Ready</b></div>
+            <div><i className={`ov2-dot ${ov.stats.backups && !ov.stats.lastBackupVerified ? "warn" : ""}`}><Icon name="check" size={12} /></i><span>Backups</span><b>{ov.stats.lastBackupAt ? `Last ${when(ov.stats.lastBackupAt)}` : "None yet"}</b></div>
           </div>
         </section>
         <section className="ov2-panel">

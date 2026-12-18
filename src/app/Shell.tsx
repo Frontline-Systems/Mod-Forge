@@ -22,14 +22,14 @@ const NAV: { title: string | null; items: NavItem[] }[] = [
     { label: "Save Studio", to: "/saves", icon: "grid", match: at("/saves") },
     { label: "Downloads", to: "/downloads", icon: "tray", match: at("/downloads") },
   ] },
-  { title: "Tools", items: [
+  { title: null, items: [
     { label: "Game File Studio", to: "/studio", icon: "studio", match: at("/studio") },
     { label: "Mod Installer", to: "/installer", icon: "plus", match: at("/installer") },
     { label: "Installed Mods", to: "/installer", icon: "layers", match: () => false },
     { label: "Repair Centre", to: "/repair", icon: "wrench", match: at("/repair") },
     { label: "Backups", to: "/backups", icon: "backups", match: at("/backups") },
   ] },
-  { title: "Coming soon", items: [
+  { title: null, items: [
     { label: "FiveM Centre", icon: "terminal", note: "Soon", match: () => false },
     { label: "Audio Studio", icon: "sliders", note: "Soon", match: () => false },
     { label: "ModForge Store", icon: "tray", note: "Soon", match: () => false },
@@ -103,7 +103,7 @@ export function Shell() {
       <nav className="rail" aria-label="Main">
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 48 36" aria-hidden="true">
-            <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff4a3d" /><stop offset="1" stopColor="#a30f16" /></linearGradient></defs>
+            <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#FF6875" /><stop offset="1" stopColor="#E51E35" /></linearGradient></defs>
             <path fill="url(#mfg)" d="M2 34 13 2l11 17L35 2l11 32h-8.5L33 17l-9 15-9-15-4.5 17z" />
           </svg>
           <div className="wordmark">MODFORGE</div>
