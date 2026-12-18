@@ -182,7 +182,9 @@ export function useMenuController(prefs: Prefs, update: (f: (p: Prefs) => Prefs)
     let raf = 0;
     const held = new Map<ActionId, { since: number; fired: number }>();
     const loop = () => {
-      const gp = navigator.getGamepads?.().find((g) => g && g.connected) ?? null;
+      // Some hosts (a sandboxed preview frame, for one) forbid the Gamepad API and throw. Treat that as "no controller" and stop polling.
+      let gp: Gamepad | null = null;
+      try { gp = navigator.getGamepads?.().find((g) => g && g.connected) ?? null; } catch { setPad(false); return; }
       setPad((was) => (was !== !!gp ? !!gp : was));
       if (gp) {
         const down = new Set<string>();
