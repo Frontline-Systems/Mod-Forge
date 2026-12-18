@@ -69,6 +69,7 @@ fn a2_same_result_as_system_library() {
         let ours = g.run(mode, 1);
         let sys = system_result(mode);
         assert_eq!(ours.lines().next(), sys.lines().next(), "{mode}: proxy result must equal the system library's");
+        if mode == "invalid" { assert!(!ours.contains("HRESULT=0x00000000"), "sanity: the invalid call must fail on this machine: {ours}"); }
     }
     assert!(system_result("valid").contains("HRESULT=0x00000000"), "sanity: the valid call succeeds on this machine");
 }
@@ -150,7 +151,7 @@ fn a7_no_runtime_present_is_fine() {
 
 #[test]
 fn a8_paths_with_spaces_and_non_ascii() {
-    for name in ["Grand Theft Auto V", "Jeu — été ✓", &"long ".repeat(20)] {
+    for name in ["Grand Theft Auto V", "Jeu — été ✓", &format!("{}end", "long folder ".repeat(10))] {
         let g = game(name);
         g.plugin("modforge_runtime.asi");
         g.run("valid", 1);
@@ -173,7 +174,8 @@ fn a9_unwritable_data_folder_does_not_break_the_game() {
 fn imports_contain_no_process_manipulation_apis() {
     let b = std::fs::read(loader_dll()).unwrap();
     let text = String::from_utf8_lossy(&b).to_lowercase();
-    for bad in ["virtualprotect", "writeprocessmemory", "createremotethread", "setwindowshookex", "ntunmapviewofsection", "minhook", "detours"] {
+    // VirtualProtect is deliberately not listed: the statically linked MSVC C runtime contains it. Our own source is checked for it in tests/denylist.rs.
+    for bad in ["writeprocessmemory", "readprocessmemory", "createremotethread", "setwindowshookex", "ntunmapviewofsection", "minhook", "detours"] {
         assert!(!text.contains(bad), "binary mentions {bad}");
     }
 }

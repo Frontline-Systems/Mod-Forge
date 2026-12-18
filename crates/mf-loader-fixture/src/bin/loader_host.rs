@@ -1,5 +1,5 @@
 //! Test host standing in for the game: loads a dinput8.dll by absolute path, calls `DirectInput8Create` and prints the
-//! result as `HRESULT=0x........`. Modes: `valid` (a real, well-formed call) and `invalid` (null arguments).
+//! result as `HRESULT=0x........`. Modes: `valid` (a real, well-formed call) and `invalid` (an unsupported version number, with valid pointers: the real library returns an error HRESULT rather than crashing).
 #[cfg(windows)]
 fn main() {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
@@ -17,7 +17,7 @@ fn main() {
     let calls: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1);
     for _ in 0..calls {
         let mut out: *mut core::ffi::c_void = std::ptr::null_mut();
-        let hr = if args[2] == "valid" { unsafe { f(GetModuleHandleW(std::ptr::null()) as *mut _, 0x0800, &iid, &mut out, std::ptr::null_mut()) } } else { unsafe { f(std::ptr::null_mut(), 0, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut()) } };
+        let hr = if args[2] == "valid" { unsafe { f(GetModuleHandleW(std::ptr::null()) as *mut _, 0x0800, &iid, &mut out, std::ptr::null_mut()) } } else { unsafe { f(GetModuleHandleW(std::ptr::null()) as *mut _, 0x1234, &iid, &mut out, std::ptr::null_mut()) } };
         println!("HRESULT=0x{:08X} out_null={}", hr as u32, out.is_null());
         if !out.is_null() { unsafe { let vt = *(out as *const *const usize); let release: unsafe extern "system" fn(*mut core::ffi::c_void) -> u32 = std::mem::transmute(*vt.add(2)); release(out); } }
     }
