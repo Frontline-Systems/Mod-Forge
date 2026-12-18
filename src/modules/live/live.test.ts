@@ -128,5 +128,5 @@ test("crates/mf-live/data/menu.json matches the Desktop menu model (set UPDATE_L
   const path = (process.env.MF_ROOT ?? process.cwd()) + "/crates/mf-live/data/menu.json";
   void file;
   if (process.env.UPDATE_LIVE_MENU) writeFileSync(path, text);
-  assert.equal(readFileSync(path, "utf8"), text);
+  assert.equal(readFileSync(path, "utf8").split("\r\n").join("\n"), text);
 });
