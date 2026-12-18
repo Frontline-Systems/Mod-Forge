@@ -64,6 +64,21 @@ pub struct GtaVPc {
     pub enhanced: bool,
 }
 
+/// Jenkins one-at-a-time hash with a seed, used for the header's title hash. Public algorithm; this is our own implementation.
+pub(crate) fn joaat_seeded(data: &[u8], seed: u32) -> u32 {
+    let mut h = seed;
+    for &b in data {
+        h = h.wrapping_add(b as i8 as i32 as u32);
+        h = h.wrapping_add(h << 10);
+        h ^= h >> 6;
+    }
+    h = h.wrapping_add(h << 3);
+    h ^= h >> 11;
+    h.wrapping_add(h << 15)
+}
+/// Seed observed to reproduce the stored value on 2 real GTA V Legacy PC saves (see docs/SAVE_FORMAT_RESEARCH.md).
+pub(crate) const GTA_TITLE_HASH_SEED: u32 = 0x009D_BEE6;
+
 fn decode_title(bytes: &[u8]) -> Option<String> {
     let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
     let s = String::from_utf16(&units).ok()?;
@@ -103,7 +118,8 @@ impl SaveAdapter for GtaVPc {
         }
         // Two real PC saves both start 00 00 00 01, i.e. 1 when read big-endian (read little-endian it would be 16,777,216).
         let version = u32::from_be_bytes(head[0..4].try_into().unwrap());
-        let hash = u32::from_le_bytes(head[GTA_HASH_OFF..GTA_HASH_OFF + 4].try_into().unwrap());
+        let hash = u32::from_be_bytes(head[GTA_HASH_OFF..GTA_HASH_OFF + 4].try_into().unwrap());
+        let hash_ok = hash == joaat_seeded(&head[GTA_TITLE_OFF..GTA_TITLE_OFF + GTA_TITLE_BYTES], GTA_TITLE_HASH_SEED);
         let title = decode_title(&head[GTA_TITLE_OFF..GTA_TITLE_OFF + GTA_TITLE_BYTES]);
         let hdr_note = "Layout reported by third-party tools; version and title offsets match 2 real PC saves. Not confirmed by Rockstar.";
         sections.push(Section::new("header", "Header version", DataStatus::ReadOnly, Some(format!("{version} (big-endian)")), Some(hdr_note)));
@@ -111,7 +127,11 @@ impl SaveAdapter for GtaVPc {
             Some(t) => Section::new("header", "Save title", DataStatus::ReadOnly, Some(t.clone()), Some(hdr_note)),
             None => Section::new("header", "Save title", DataStatus::Unsupported, None, Some("The title field is not readable text, so the layout may differ.")),
         });
-        sections.push(Section::new("header", "Title hash", DataStatus::ReadOnly, Some(format!("0x{hash:08X}")), Some(hdr_note)));
+        sections.push(Section::new(
+            "header", "Title hash", DataStatus::ReadOnly,
+            Some(format!("0x{hash:08X} ({})", if hash_ok { "matches the title" } else { "does NOT match the title" })),
+            Some("Big-endian. The value is a hash of the 256-byte title field; it was reproduced on 2 real saves."),
+        ));
         let payload = size - GTA_HEADER_LEN as u64;
         sections.push(Section::new(
             "payload", "Game data", DataStatus::Protected, Some(format!("{payload} bytes, encrypted")),

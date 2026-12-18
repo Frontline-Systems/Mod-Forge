@@ -38,7 +38,7 @@ Files: `SGTA50000` (566,968 bytes) and `SGTA50015` (566,328 bytes). The files th
 |---|---|---|
 | Bytes 0–3 | `00 00 00 01` in both (value 1 if big-endian; the earlier little-endian reading, 16,777,216, was wrong) | **Tested** on 2 files |
 | Bytes 4–0x103 | UTF-16LE save title, zero-padded (e.g. "The Last One (100.0%) - 07/27/24 17:42:15"; the autosave adds an "(Autosave)" prefix) | **Tested** on 2 files |
-| Bytes 0x104–0x107 | 4-byte value that differs per save; meaning unknown (labelled "Title hash" in the UI is a guess from third-party notes) | Research required |
+| Bytes 0x104–0x107 | Big-endian Jenkins one-at-a-time hash of the 256-byte title field, seed 0x9DBEE6 (algorithm from public research, reproduced independently on both saves; ModForge now verifies it) | **Tested** on 2 files |
 | Payload from 0x108 | Length is a multiple of 16 in both (35,419 and 35,379 blocks) | **Tested** on 2 files |
 | Payload structure | 20,019 of 35,419 (and 20,725 of 35,379) 16-byte blocks are exact repeats; the single most common block (11,421 / 13,252 times) is **identical in both saves** | **Tested** |
 | Payload tail | The final ~30% of the file is uniformly random-looking (entropy 7.99 bits/byte); the earlier part is 4–7 bits/byte | **Tested** |

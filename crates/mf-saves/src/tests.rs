@@ -19,7 +19,8 @@ fn gta_bytes(title: &str, payload: &[u8]) -> Vec<u8> {
     for (i, u) in title.encode_utf16().enumerate() {
         v[4 + i * 2..6 + i * 2].copy_from_slice(&u.to_le_bytes());
     }
-    v[0x104..0x108].copy_from_slice(&0xABCD1234u32.to_le_bytes());
+    let h = adapters::joaat_seeded(&v[4..0x104], adapters::GTA_TITLE_HASH_SEED);
+    v[0x104..0x108].copy_from_slice(&h.to_be_bytes());
     v.extend_from_slice(payload);
     v
 }
@@ -457,4 +458,25 @@ fn real_sample_smoke() {
         println!("{} -> {:?}: {}", p.display(), r.identified, r.reason);
         for s in r.sections.iter().filter(|s| s.group == "header") { println!("   {} = {:?}", s.label, s.value); }
     }
+}
+
+#[test]
+fn title_hash_matches_values_seen_on_real_saves_and_detects_tampering() {
+    use crate::adapters::SaveAdapter as _;
+    // Title strings and stored values observed on two real GTA V Legacy PC saves (no game data involved).
+    for (title, stored) in [("The Last One (100.0%) - 07/27/24 17:42:15", 0x6d6f8e10u32), ("(Autosave) The Last One (100.0%) - 10/19/26 21:48:28", 0x928a8ce9)] {
+        let mut v = vec![0u8; 0x100];
+        for (i, u) in title.encode_utf16().enumerate() { v[i * 2..i * 2 + 2].copy_from_slice(&u.to_le_bytes()); }
+        assert_eq!(adapters::joaat_seeded(&v, adapters::GTA_TITLE_HASH_SEED), stored, "{title}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("SGTA50000");
+    let mut bytes = gta_bytes("A Title", &[0u8; 32]);
+    fs::write(&p, &bytes).unwrap();
+    let ok = adapters::GtaVPc { enhanced: false }.inspect(&p).unwrap();
+    assert!(ok.sections.iter().any(|s| s.label == "Title hash" && s.value.as_deref().unwrap_or("").contains("matches the title")));
+    bytes[4] ^= 0x01; // change the title without fixing the hash
+    fs::write(&p, &bytes).unwrap();
+    let bad = adapters::GtaVPc { enhanced: false }.inspect(&p).unwrap();
+    assert!(bad.sections.iter().any(|s| s.label == "Title hash" && s.value.as_deref().unwrap_or("").contains("does NOT")));
 }
