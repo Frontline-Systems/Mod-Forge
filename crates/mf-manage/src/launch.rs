@@ -24,6 +24,32 @@ pub fn exe_candidates(game_id: &str) -> &'static [&'static str] {
     }
 }
 
+/// Names from `tasklist /FO CSV /NH` output (first column) that match any of `exes`, case-insensitively.
+pub fn match_tasklist(output: &str, exes: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in output.lines() {
+        let name = line.trim().trim_start_matches('"').split('"').next().unwrap_or("");
+        if exes.iter().any(|e| e.eq_ignore_ascii_case(name)) && !found.iter().any(|f: &String| f.eq_ignore_ascii_case(name)) { found.push(name.to_string()); }
+    }
+    found
+}
+
+/// Game processes currently running, by executable name. Windows only (uses the built-in `tasklist`); other systems report none, and
+/// callers must say "could not check" rather than "not running" there.
+pub fn running_game_processes(game_id: &str) -> Option<Vec<String>> {
+    let exes = exe_candidates(game_id);
+    if exes.is_empty() { return Some(vec![]); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("tasklist").args(["/FO", "CSV", "/NH"]).creation_flags(0x0800_0000).output().ok()?;
+        if !out.status.success() { return None; }
+        Some(match_tasklist(&String::from_utf8_lossy(&out.stdout), exes))
+    }
+    #[cfg(not(windows))]
+    { None }
+}
+
 /// Arguments the user may enable. Anything not listed is refused. Empty means none are supported.
 pub fn options(game_id: &str) -> Vec<LaunchOption> {
     match game_id {
@@ -122,5 +148,17 @@ pub fn launch(db: &Db, inst: &Installation) -> Result<LaunchResult> {
             log("failed", None, &e.to_string());
             Err(Error::Other(format!("{} could not be started: {e}", cfg.exe)))
         }
+    }
+}
+
+#[cfg(test)]
+mod proc_tests {
+    use super::*;
+    #[test]
+    fn tasklist_matching() {
+        let out = "\"System\",\"4\",\"Services\",\"0\",\"1,000 K\"\r\n\"gta5.exe\",\"123\",\"Console\",\"1\",\"2,000,000 K\"\r\n\"notepad.exe\",\"9\",\"Console\",\"1\",\"5 K\"\r\n";
+        assert_eq!(match_tasklist(out, exe_candidates("gta5-legacy")), vec!["gta5.exe".to_string()]);
+        assert!(match_tasklist(out, exe_candidates("rdr2")).is_empty());
+        assert!(match_tasklist("", &["GTA5.exe"]).is_empty());
     }
 }

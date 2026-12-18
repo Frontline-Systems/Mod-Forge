@@ -1,5 +1,5 @@
 //! Persistence for mod profiles (migration 0008).
-use crate::{dberr, Db, ModProfile, ModProfileItem};
+use crate::{dberr, Db, ModProfile, ModProfileItem, ProfileTxn};
 use mf_core::{Error, Result};
 use rusqlite::params;
 
@@ -88,5 +88,45 @@ impl Db {
     pub fn conn_mark_automatic(&self, id: &str) -> Result<()> {
         self.conn()?.execute("UPDATE mod_profiles SET automatic=1 WHERE id=?1", [id]).map_err(dberr)?;
         Ok(())
+    }
+
+    // ----- transactions (migration 0009) -----
+    pub fn insert_profile_txn(&self, x: &ProfileTxn) -> Result<()> {
+        self.conn()?.execute(
+            "INSERT INTO profile_transactions(id,game_id,profile_id,profile_name,previous_profile_id,previous_mods,target_mods,state,steps,detail,started_at,finished_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+            params![x.id, x.game_id, x.profile_id, x.profile_name, x.previous_profile_id, serde_json::to_string(&x.previous_mods).unwrap_or_default(),
+                serde_json::to_string(&x.target_mods).unwrap_or_default(), x.state, x.steps, x.detail, x.started_at, x.finished_at],
+        ).map_err(dberr)?;
+        Ok(())
+    }
+
+    pub fn update_profile_txn(&self, id: &str, state: &str, steps: &str, detail: &str, finished_at: Option<&str>) -> Result<()> {
+        self.conn()?.execute("UPDATE profile_transactions SET state=?2, steps=?3, detail=?4, finished_at=?5 WHERE id=?1", params![id, state, steps, detail, finished_at]).map_err(dberr)?;
+        Ok(())
+    }
+
+    fn txn_row(r: &rusqlite::Row) -> rusqlite::Result<ProfileTxn> {
+        let list = |s: String| serde_json::from_str::<Vec<String>>(&s).unwrap_or_default();
+        Ok(ProfileTxn { id: r.get(0)?, game_id: r.get(1)?, profile_id: r.get(2)?, profile_name: r.get(3)?, previous_profile_id: r.get(4)?,
+            previous_mods: list(r.get(5)?), target_mods: list(r.get(6)?), state: r.get(7)?, steps: r.get(8)?, detail: r.get(9)?, started_at: r.get(10)?, finished_at: r.get(11)? })
+    }
+    const TXN_COLS: &'static str = "id,game_id,profile_id,profile_name,previous_profile_id,previous_mods,target_mods,state,steps,detail,started_at,finished_at";
+
+    pub fn list_profile_txns(&self, game_id: Option<&str>, only_running: bool, limit: u32) -> Result<Vec<ProfileTxn>> {
+        let c = self.conn()?;
+        let sql = format!("SELECT {} FROM profile_transactions WHERE (?1 IS NULL OR game_id=?1) AND (?2=0 OR state='running') ORDER BY started_at DESC, rowid DESC LIMIT ?3", Self::TXN_COLS);
+        let mut st = c.prepare(&sql).map_err(dberr)?;
+        let rows = st.query_map(params![game_id, only_running as i64, limit], Self::txn_row).map_err(dberr)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(dberr)
+    }
+
+    pub fn set_active_profile(&self, game_id: &str, profile_id: &str, at: &str) -> Result<()> {
+        self.conn()?.execute("INSERT INTO active_profiles(game_id,profile_id,set_at) VALUES (?1,?2,?3) ON CONFLICT(game_id) DO UPDATE SET profile_id=?2, set_at=?3", params![game_id, profile_id, at]).map_err(dberr)?;
+        Ok(())
+    }
+
+    pub fn get_active_profile(&self, game_id: &str) -> Result<Option<String>> {
+        use rusqlite::OptionalExtension;
+        self.conn()?.query_row("SELECT profile_id FROM active_profiles WHERE game_id=?1", [game_id], |r| r.get(0)).optional().map_err(dberr)
     }
 }

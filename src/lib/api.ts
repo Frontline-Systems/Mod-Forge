@@ -204,8 +204,13 @@ export interface AdapterInfo { gameId: string; name: string; status: "experiment
 export interface ProfileMember { modId: string; name: string; version: string | null; state: "installed" | "in-library" | "missing" }
 export interface ProfileView { id: string; name: string; note: string; automatic: boolean; createdAt: string; lastAppliedAt: string | null; mods: ProfileMember[]; active: boolean }
 export interface ProfileStep { kind: "install" | "uninstall"; modId: string; name: string; version: string | null }
-export interface ProfilePlan { planId: string; id: string; profileId: string; profileName: string; gameId: string; steps: ProfileStep[]; missing: string[]; unchanged: number; blockers: string[] }
-export interface ProfileApplied { completed: boolean; steps: { kind: string; name: string; outcome: "done" | "failed" | "skipped"; detail: string }[]; backupProfile: string | null; message: string }
+export interface ProfilePlan { planId: string; id: string; profileId: string; profileName: string; gameId: string; steps: ProfileStep[]; missing: string[]; unchanged: number; blockers: string[]; checks: { name: string; ok: boolean; detail: string }[]; requiredBytes: number; freeBytes: number | null }
+export interface ProfileApplied {
+  transactionId: string; completed: boolean; rolledBack: boolean; recoveryComplete: boolean;
+  steps: { kind: string; name: string; outcome: "done" | "failed" | "skipped" | "rolled_back" | "rollback_failed"; detail: string }[];
+  verification: string[]; backupProfile: string | null; message: string;
+}
+export interface ProfileTxn { id: string; gameId: string; profileId: string; profileName: string; state: "running" | "committed" | "rolled_back" | "rollback_incomplete"; detail: string; startedAt: string; finishedAt: string | null }
 
 export const installer = {
   suggest: (installationId: number, source: string) => call<Suggestion>("pkg_suggest", { installationId, source }),
@@ -215,7 +220,9 @@ export const installer = {
   profileCreate: (installationId: number, name: string, note: string, modIds: string[], fromInstalled: boolean) => call<void>("mod_profile_create", { installationId, name, note, modIds, fromInstalled }),
   profileEdit: (profileId: string, name: string, note: string, modIds: string[]) => call<void>("mod_profile_edit", { profileId, name, note, modIds }),
   profileDelete: (profileId: string) => call<void>("mod_profile_delete", { profileId }),
-  profilePlan: (profileId: string) => call<ProfilePlan>("mod_profile_plan", { profileId }),
+  profilePlan: (installationId: number, profileId: string) => call<ProfilePlan>("mod_profile_plan", { installationId, profileId }),
+  profileTxns: (installationId: number) => call<ProfileTxn[]>("profile_txn_list", { installationId }),
+  gameRunning: (installationId: number) => call<[boolean, string | null]>("game_running_check", { installationId }),
   profileApply: (installationId: number, planId: string) => call<ProfileApplied>("mod_profile_apply", { installationId, planId, confirmed: true }),
   inspect: (source: string) => call<PackageReport>("pkg_inspect", { source }),
   importPackage: (installationId: number, source: string) => call<{ record: ModRecord; report: PackageReport }>("pkg_import", { installationId, source }),

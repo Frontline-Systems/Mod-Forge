@@ -76,6 +76,16 @@ fn main() {
                 Ok(n) => inner.activity("warn", "studio", &format!("{n} unfinished operation(s) from the last session need recovery. Open Game File Studio, History.")),
                 Err(e) => tracing::error!(error = %e, "could not check for interrupted operations"),
             }
+            // A profile switch that was running when ModForge stopped is rolled back and verified now, before anything else can change mods.
+            {
+                let dirs: Vec<(String, std::path::PathBuf)> = inner.db.list_installations().unwrap_or_default().into_iter()
+                    .filter(|i| i.validated).map(|i| (i.game_id, std::path::PathBuf::from(i.path))).collect();
+                let dir_for = |g: &str| dirs.iter().find(|(id, _)| id == g).map(|(_, p)| p.clone());
+                match mf_installer::switch::recover_open(&inner.db, &inner.backup_root(), &dir_for) {
+                    Ok(rs) => for r in rs { inner.activity(if r.complete { "info" } else { "warn" }, "installer", &format!("Profile switch to \"{}\": {}", r.profile_name, r.detail)); },
+                    Err(e) => tracing::error!(error = %e, "could not recover profile switches"),
+                }
+            }
             app.manage(AppState(Arc::new(inner)));
             // Fetch any missing game artwork in the background; the UI is told as images arrive.
             artwork::kick(app.handle(), app.state::<AppState>().inner().clone());
@@ -182,6 +192,8 @@ fn main() {
             installer::repair_recover,
             installer::repair_revalidate,
             installer::repair_log,
+            installer::profile_txn_list,
+            installer::game_running_check,
             installer::pkg_suggest,
             installer::pkg_import_at,
             installer::game_adapters,

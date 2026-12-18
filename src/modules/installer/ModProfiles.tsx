@@ -16,6 +16,7 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
   const id = ctx.installation.id;
   const profiles = useLoad(() => installer.profiles(id));
   const mods = useLoad(studio.modList);
+  const txns = useLoad(() => installer.profileTxns(id));
   const [edit, setEdit] = useState<{ profile: ProfileView | null; preset?: string } | null>(null);
   const [tool, setTool] = useState<{ kind: "export"; v: ProfileView } | { kind: "import" } | { kind: "compare" } | null>(null);
   const [plan, setPlan] = useState<{ view: ProfileView; plan: ProfilePlan } | null>(null);
@@ -28,10 +29,10 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
   const all = profiles.data ?? [];
   const manual = all.filter((x) => !x.automatic), auto = all.filter((x) => x.automatic);
 
-  async function reload() { await profiles.reload(); await mods.reload(); await refresh(); }
+  async function reload() { await profiles.reload(); await mods.reload(); await txns.reload(); await refresh(); }
   async function preview(v: ProfileView) {
     setAck(false); setResult(null);
-    try { setPlan({ view: v, plan: await installer.profilePlan(v.id) }); } catch (e) { notify("error", msg(e)); }
+    try { setPlan({ view: v, plan: await installer.profilePlan(id, v.id) }); } catch (e) { notify("error", msg(e)); }
   }
   async function apply() {
     if (!plan) return;
@@ -79,6 +80,16 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
           {["Vanilla", "British Police", "American Police", "Realistic Graphics", "Vehicle Packs", "Emergency Response"].map((n) => <Button key={n} small variant="quiet" onClick={() => setEdit({ profile: null, preset: n })}>{n}</Button>)}</div>
         {manual.length === 0 ? <Empty title="No profiles yet">Create one from what is installed now, or pick mods from your library.</Empty> : <div className="list">{manual.map(row)}</div>}
       </Panel>
+      {(txns.data ?? []).some((x) => x.state === "rollback_incomplete") && <div className="banner warn"><b>A previous switch could not be fully undone.</b> Review installed mods under Dependencies and the Repair Centre.</div>}
+      {(txns.data ?? []).length > 0 && (
+        <Panel title="Recent switches">
+          <div className="list">{(txns.data ?? []).slice(0, 6).map((x) => (
+            <div key={x.id} className="row" style={{ justifyContent: "space-between" }}>
+              <span>{x.profileName}<span className="faint small"> · {x.startedAt.replace("T", " ").slice(0, 16)}</span></span>
+              <Pill tone={x.state === "committed" ? "ok" : x.state === "rolled_back" ? "plain" : "bad"}>{({ running: "Interrupted", committed: "Completed", rolled_back: "Rolled back", rollback_incomplete: "Recovery incomplete" } as Record<string, string>)[x.state]}</Pill>
+            </div>))}</div>
+        </Panel>
+      )}
       {auto.length > 0 && <Panel title="Saved before switching"><div className="list">{auto.map(row)}</div></Panel>}
       {tool && <ProfileTools ctx={ctx} tool={tool} profiles={manual} library={library} onClose={() => setTool(null)} onImported={async () => { setTool(null); await reload(); }} />}
       {edit && <ProfileEditor ctx={ctx} profile={edit.profile} preset={edit.preset} library={library} onClose={() => setEdit(null)} onSaved={async () => { setEdit(null); await reload(); }} />}
@@ -89,6 +100,9 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
           <div className="stack" style={{ gap: 12 }}>
             {!result && (
               <>
+                <table className="files"><tbody>{plan.plan.checks.map((c) => (
+                  <tr key={c.name}><td style={{ width: 70 }}><Pill tone={c.ok ? "ok" : "bad"}>{c.ok ? "Pass" : "Blocked"}</Pill></td>
+                    <td style={{ textAlign: "left", color: "var(--text)" }}>{c.name}<div className="faint small">{c.detail}</div></td></tr>))}</tbody></table>
                 {plan.plan.blockers.map((b, i) => <div key={i} className="banner warn">{b}</div>)}
                 {plan.plan.steps.length === 0 ? <div className="muted">Nothing to change: the installed mods already match this profile.</div> : (
                   <table className="files"><tbody>{plan.plan.steps.map((s) => (
@@ -96,7 +110,7 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
                       <td style={{ textAlign: "left", color: "var(--text)" }}>{s.name}{s.version ? ` ${s.version}` : ""}</td></tr>))}</tbody></table>
                 )}
                 {plan.plan.unchanged > 0 && <div className="faint small">{plural(plan.plan.unchanged, "mod")} already installed and kept.</div>}
-                <div className="faint small">Each install is checked again when it runs (compatibility, requirements, conflicts, free space). Uninstalls put original files back. The current set is saved first as an automatic profile.</div>
+                <div className="faint small">The switch is all or nothing. ModForge records the current set first, applies the changes, then verifies the result. If any step fails it undoes everything it changed and verifies that too. The active profile only changes after the whole switch has succeeded. The current set is also saved as an automatic profile.</div>
                 <label className="row" style={{ cursor: "pointer" }}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>I have reviewed this and want to switch.</span></label>
                 {busy && p && <Bar done={p.doneBytes} total={p.totalBytes} />}
               </>
@@ -104,8 +118,10 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
             {result && (
               <>
                 <div className={`banner ${result.completed ? "" : "warn"}`}>{result.message}</div>
+                {!result.completed && !result.recoveryComplete && <div className="banner warn"><b>Recovery is incomplete.</b> Some changes could not be undone. Open Mod Dependencies / Repair and review what is installed before launching the game.</div>}
+                {result.verification.length > 0 && <ul className="small faint">{result.verification.map((v, i) => <li key={i}>{v}</li>)}</ul>}
                 <table className="files"><tbody>{result.steps.map((s, i) => (
-                  <tr key={i}><td style={{ width: 90 }}><Pill tone={s.outcome === "done" ? "ok" : s.outcome === "failed" ? "bad" : "plain"}>{s.outcome === "done" ? "Done" : s.outcome === "failed" ? "Failed" : "Skipped"}</Pill></td>
+                  <tr key={i}><td style={{ width: 90 }}><Pill tone={s.outcome === "done" ? "ok" : s.outcome === "failed" || s.outcome === "rollback_failed" ? "bad" : "plain"}>{({ done: "Done", failed: "Failed", skipped: "Skipped", rolled_back: "Undone", rollback_failed: "Not undone" } as Record<string, string>)[s.outcome]}</Pill></td>
                     <td style={{ textAlign: "left", color: "var(--text)" }}>{s.kind === "install" ? "Install" : "Uninstall"} {s.name}<div className="faint small">{s.detail}</div></td></tr>))}</tbody></table>
               </>
             )}

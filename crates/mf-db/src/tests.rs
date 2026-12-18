@@ -11,10 +11,10 @@ fn migrations_apply_once() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("t.db");
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.schema_version().unwrap(), 8);
+    assert_eq!(db.schema_version().unwrap(), 9);
     drop(db);
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.applied_migrations().unwrap().len(), 8);
+    assert_eq!(db.applied_migrations().unwrap().len(), 9);
     assert_eq!(db.quick_check().unwrap(), "ok");
 }
 

@@ -13,3 +13,4 @@ pub mod lock;
 pub mod package;
 pub mod profiles;
 pub mod suggest;
+pub mod switch;

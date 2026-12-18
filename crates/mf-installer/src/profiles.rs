@@ -1,18 +1,12 @@
 //! Mod profiles: named sets of library mods for one game ("Vanilla", "Police pack", ...).
 //!
-//! Switching a profile uses the same install and uninstall engine as everything else, one mod at a time. Each step has its own preview
-//! rules, backup, journal entry and rollback. A switch is NOT one big transaction: if a step fails, the steps already finished stay
-//! finished, the failed step is rolled back by the engine, and the rest are skipped. Before any switch ModForge saves the current
-//! set as an automatic profile, so going back is one more switch.
-use crate::install;
+//! Profile records and switch planning. Switching itself is `switch.rs`: a transaction over the same install and uninstall engine,
+//! with a recorded previous state, full rollback on failure, verification, and recovery after a crash.
 use mf_core::{ids::new_id, time, Error, Result};
 use mf_db::{Db, ModProfile, ModProfileItem};
-use mf_studio::Progress;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::path::Path;
 
-const MAX_AUTOMATIC: usize = 5;
 const MAX_NAME: usize = 60;
 
 fn clean_name(n: &str) -> Result<String> {
@@ -114,6 +108,18 @@ pub struct ApplyPlan {
     /// Installed mods this profile leaves in place because they already match.
     pub unchanged: usize,
     pub blockers: Vec<String>,
+    /// Pre-flight results (game not running, permissions, disk space, dependencies, conflicts). Empty for the basic plan.
+    pub checks: Vec<Check>,
+    pub required_bytes: u64,
+    pub free_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Check {
+    pub name: String,
+    pub ok: bool,
+    pub detail: String,
 }
 
 pub fn plan_apply(db: &Db, profile_id: &str) -> Result<ApplyPlan> {
@@ -141,107 +147,5 @@ pub fn plan_apply(db: &Db, profile_id: &str) -> Result<ApplyPlan> {
     if open.iter().any(|o| o.game_id == p.game_id) {
         blockers.push("An earlier operation on this game did not finish. Roll it back in the Repair Centre first.".into());
     }
-    Ok(ApplyPlan { id: new_id(), profile_id: p.id, profile_name: p.name, game_id: p.game_id, steps, missing, unchanged, blockers })
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StepResult {
-    pub kind: &'static str,
-    pub name: String,
-    /// "done", "failed" or "skipped".
-    pub outcome: &'static str,
-    pub detail: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ApplyResult {
-    pub completed: bool,
-    pub steps: Vec<StepResult>,
-    pub backup_profile: Option<String>,
-    pub message: String,
-}
-
-fn trim_automatic(db: &Db, game_id: &str) -> Result<()> {
-    let mut autos: Vec<ModProfile> = db.list_mod_profiles(game_id)?.into_iter().filter(|p| p.automatic).collect();
-    autos.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    for old in autos.into_iter().skip(MAX_AUTOMATIC) { db.delete_mod_profile(&old.id)?; }
-    Ok(())
-}
-
-/// Run a previewed switch. Uninstalls first, then installs; installs are retried in passes so a mod can be installed after the mod it needs.
-pub fn apply(db: &Db, plan: &ApplyPlan, game_dir: &Path, backup_root: &Path, confirmed: bool, progress: &mut dyn FnMut(&Progress)) -> Result<ApplyResult> {
-    if !confirmed { return Err(Error::Blocked("Switching profile needs explicit confirmation".into())); }
-    if let Some(b) = plan.blockers.first() { return Err(Error::Blocked(b.clone())); }
-    // Re-plan: what is installed may have changed since the preview.
-    let now = plan_apply(db, &plan.profile_id)?;
-    if now.steps.len() != plan.steps.len() || now.steps.iter().zip(&plan.steps).any(|(a, b)| a.mod_id != b.mod_id || a.kind != b.kind) {
-        return Err(Error::Blocked("What is installed changed since the preview. Preview the switch again.".into()));
-    }
-    let mut results = Vec::new();
-    let mut backup_profile = None;
-    if !db.list_mods()?.iter().all(|m| !(m.game_id == plan.game_id && m.installed)) && !plan.steps.is_empty() {
-        let stamp = time::now_iso();
-        let name = format!("Before switching to {} ({})", plan.profile_name.chars().take(30).collect::<String>(), stamp.chars().take(19).collect::<String>().replace('T', " "));
-        if let Ok(p) = snapshot(db, &plan.game_id, &name) {
-            let _ = db.conn_mark_automatic(&p.id);
-            backup_profile = Some(p.name);
-            trim_automatic(db, &plan.game_id)?;
-        }
-    }
-    let skip_rest = |results: &mut Vec<StepResult>, from: usize, steps: &[Step]| {
-        for s in &steps[from..] { results.push(StepResult { kind: s.kind, name: s.name.clone(), outcome: "skipped", detail: "Not attempted because an earlier step failed.".into() }); }
-    };
-    let (ups, installs): (Vec<&Step>, Vec<&Step>) = plan.steps.iter().partition(|s| s.kind == "uninstall");
-    for (i, s) in ups.iter().enumerate() {
-        let r = install::plan_safe_uninstall(db, &s.mod_id).and_then(|(p, needed_by)| {
-            if !needed_by.is_empty() { return Err(Error::Blocked(format!("Needed by {}", needed_by.join(", ")))); }
-            install::uninstall(db, &p, true).map(|_| ())
-        });
-        match r {
-            Ok(()) => results.push(StepResult { kind: "uninstall", name: s.name.clone(), outcome: "done", detail: "Removed; original files restored.".into() }),
-            Err(e) => {
-                results.push(StepResult { kind: "uninstall", name: s.name.clone(), outcome: "failed", detail: e.to_string() });
-                let rest: Vec<Step> = ups[i + 1..].iter().chain(installs.iter()).map(|s| (*s).clone()).collect();
-                skip_rest(&mut results, 0, &rest);
-                return Ok(finish(db, plan, results, backup_profile, false));
-            }
-        }
-    }
-    // Installs in passes: a mod that is blocked only because something it needs is not installed yet gets another go.
-    let mut pending: Vec<&Step> = installs;
-    let mut last_errors: Vec<(String, String)> = Vec::new();
-    while !pending.is_empty() {
-        let mut next = Vec::new();
-        let mut progressed = false;
-        last_errors.clear();
-        for s in pending {
-            let attempt = install::preflight(db, &s.mod_id, &plan.game_id, game_dir).and_then(|(pre, p)| match (pre.can_install, p) {
-                (true, Some(p)) => install::install(db, &p, backup_root, true, progress).map(|_| ()),
-                _ => Err(Error::Blocked(pre.blockers.first().cloned().unwrap_or_else(|| "It cannot be installed".into()))),
-            });
-            match attempt {
-                Ok(()) => { progressed = true; results.push(StepResult { kind: "install", name: s.name.clone(), outcome: "done", detail: "Installed and verified.".into() }); }
-                Err(e) => { last_errors.push((s.name.clone(), e.to_string())); next.push(s); }
-            }
-        }
-        if !progressed {
-            for (n, e) in &last_errors { results.push(StepResult { kind: "install", name: n.clone(), outcome: "failed", detail: e.clone() }); }
-            return Ok(finish(db, plan, results, backup_profile, false));
-        }
-        pending = next;
-    }
-    Ok(finish(db, plan, results, backup_profile, true))
-}
-
-fn finish(db: &Db, plan: &ApplyPlan, steps: Vec<StepResult>, backup_profile: Option<String>, completed: bool) -> ApplyResult {
-    if completed { let _ = db.mark_mod_profile_applied(&plan.profile_id, &time::now_iso()); }
-    let message = if completed {
-        format!("\"{}\" is now active.", plan.profile_name)
-    } else {
-        let back = backup_profile.as_ref().map(|n| format!(" The earlier set was saved as \"{n}\"; switching to it puts things back.")).unwrap_or_default();
-        format!("Switching to \"{}\" stopped part-way. Finished steps stay finished and the failed step was rolled back by the installer.{back}", plan.profile_name)
-    };
-    ApplyResult { completed, steps, backup_profile, message }
+    Ok(ApplyPlan { id: new_id(), profile_id: p.id, profile_name: p.name, game_id: p.game_id, steps, missing, unchanged, blockers, checks: vec![], required_bytes: 0, free_bytes: None })
 }

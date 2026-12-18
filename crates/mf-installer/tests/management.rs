@@ -3,7 +3,7 @@ use mf_db::Db;
 use mf_installer::adapters::{adapter, matches_rule};
 use mf_installer::import::{import_package, import_package_at};
 use mf_installer::package::{inspect, Limits};
-use mf_installer::{install, profiles, repair, suggest};
+use mf_installer::{install, profiles, repair, suggest, switch};
 use mf_studio::{compare, modsfolder};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,12 +12,16 @@ use zip::write::SimpleFileOptions;
 
 fn noop(_: &mf_studio::Progress) {}
 
-struct Env { _t: TempDir, root: PathBuf, db: Db, game: PathBuf }
+struct Env { _t: TempDir, root: PathBuf, db: Db, game: PathBuf, backup_dir: PathBuf }
+
 impl Env {
     fn lib(&self) -> PathBuf { self.root.join("lib") }
     fn stage(&self) -> PathBuf { self.root.join("stage") }
     fn backups(&self) -> PathBuf { self.root.join("backups") }
     fn pkgs(&self) -> PathBuf { self.root.join("pkgs") }
+    fn sw(&self, running: bool, free: Option<u64>) -> switch::Env<'_> { switch::Env { game_dir: &self.game, backup_root: &self.backup_dir, game_running: running, free_space: free } }
+    fn plan(&self, profile: &str) -> profiles::ApplyPlan { switch::plan(&self.db, profile, &self.sw(false, None)).unwrap() }
+    fn apply(&self, plan: &profiles::ApplyPlan) -> mf_core::Result<switch::SwitchResult> { switch::apply(&self.db, plan, &self.sw(false, None), true, &mut noop) }
 }
 fn write(p: &Path, s: &str) { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, s).unwrap(); }
 fn env() -> Env {
@@ -28,7 +32,8 @@ fn env() -> Env {
     let db = Db::open_in_memory().unwrap();
     let plan = modsfolder::plan("gta5-legacy", &g).unwrap();
     modsfolder::execute(&db, &plan, true, &mut noop).unwrap();
-    Env { _t: t, root, db, game: g }
+    let backup_dir = root.join("backups");
+    Env { _t: t, root, db, game: g, backup_dir }
 }
 fn zip_of(path: &Path, entries: &[(&str, &[u8])]) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -115,24 +120,24 @@ fn profiles_switch_mod_sets_with_a_safety_snapshot() {
     assert!(profiles::create(&e.db, "gta5-legacy", "Vanilla", "", &[]).is_err(), "names are unique per game");
     assert!(profiles::create(&e.db, "gta5-legacy", "  ", "", &[]).is_err());
 
-    let plan = profiles::plan_apply(&e.db, &both.id).unwrap();
+    let plan = e.plan(&both.id);
     assert_eq!((plan.steps.len(), plan.unchanged), (1, 1));
-    let r = profiles::apply(&e.db, &plan, &e.game, &e.backups(), true, &mut noop).unwrap();
+    let r = e.apply(&plan).unwrap();
     assert!(r.completed, "{:?}", r);
     assert!(e.game.join("mods/update/x64/dlcpacks/b1/dlc.rpf").is_file());
     assert!(profiles::list(&e.db, "gta5-legacy").unwrap().iter().any(|p| p.id == both.id && p.active));
 
-    let plan = profiles::plan_apply(&e.db, &vanilla.id).unwrap();
+    let plan = e.plan(&vanilla.id);
     assert_eq!(plan.steps.len(), 2);
-    assert!(profiles::apply(&e.db, &plan, &e.game, &e.backups(), false, &mut noop).is_err(), "needs confirmation");
-    let r = profiles::apply(&e.db, &plan, &e.game, &e.backups(), true, &mut noop).unwrap();
+    assert!(switch::apply(&e.db, &plan, &e.sw(false, None), false, &mut noop).is_err(), "needs confirmation");
+    let r = e.apply(&plan).unwrap();
     assert!(r.completed && r.backup_profile.is_some());
     assert!(!e.game.join("mods/update/x64/dlcpacks/a1/dlc.rpf").exists());
     // The automatic snapshot is itself a profile that brings the previous set back.
     let snap = profiles::list(&e.db, "gta5-legacy").unwrap().into_iter().find(|p| p.automatic && p.name.contains("Vanilla")).unwrap();
     assert_eq!(snap.mods.len(), 2);
-    let back = profiles::plan_apply(&e.db, &snap.id).unwrap();
-    assert!(profiles::apply(&e.db, &back, &e.game, &e.backups(), true, &mut noop).unwrap().completed);
+    let back = e.plan(&snap.id);
+    assert!(e.apply(&back).unwrap().completed);
     assert!(e.game.join("mods/update/x64/dlcpacks/a1/dlc.rpf").is_file());
 }
 
@@ -142,29 +147,23 @@ fn profile_with_a_removed_library_mod_is_blocked_not_guessed() {
     let a = make(&e, "a.zip", "Alpha", &[("update/x64/dlcpacks/a1/dlc.rpf", "A")]);
     let p = profiles::create(&e.db, "gta5-legacy", "P", "", &[a.clone()]).unwrap();
     mf_studio::mods::remove_from_library(&e.db, &a, &e.lib()).unwrap();
-    let plan = profiles::plan_apply(&e.db, &p.id).unwrap();
+    let plan = e.plan(&p.id);
     assert_eq!(plan.missing, vec!["Alpha".to_string()]);
-    assert!(profiles::apply(&e.db, &plan, &e.game, &e.backups(), true, &mut noop).is_err());
+    assert!(e.apply(&plan).is_err());
     assert_eq!(profiles::list(&e.db, "gta5-legacy").unwrap()[0].mods[0].state, "missing");
 }
 
 #[test]
-fn profile_switch_that_hits_a_conflict_stops_cleanly() {
+fn a_set_that_conflicts_with_itself_is_refused_at_planning_and_nothing_changes() {
     let e = env();
     let a = make(&e, "a.zip", "Alpha", &[("update/x64/dlcpacks/same/dlc.rpf", "A")]);
     let b = make(&e, "b.zip", "Bravo", &[("update/x64/dlcpacks/same/dlc.rpf", "B")]);
     let p = profiles::create(&e.db, "gta5-legacy", "Clash", "", &[a.clone(), b.clone()]).unwrap();
-    let plan = profiles::plan_apply(&e.db, &p.id).unwrap();
-    let r = profiles::apply(&e.db, &plan, &e.game, &e.backups(), true, &mut noop).unwrap();
-    assert!(!r.completed);
-    // The first mod installs; the second would overwrite its file, so it is refused. Nothing is half-written.
-    assert_eq!(r.steps.iter().filter(|s| s.outcome == "done").count(), 1);
-    let failed = r.steps.iter().find(|s| s.outcome == "failed").unwrap();
-    assert!(failed.detail.contains("replace the same files"), "{}", failed.detail);
-    assert!(r.message.contains("stopped part-way"));
-    let f = e.game.join("mods/update/x64/dlcpacks/same/dlc.rpf");
-    assert!(["A", "B"].contains(&std::fs::read_to_string(f).unwrap().as_str()));
-    assert!(repair::scan(&e.db, "gta5-legacy", Some(&e.game)).unwrap().damaged == 0);
+    let plan = e.plan(&p.id);
+    assert!(plan.blockers.iter().any(|b| b.contains("Dependencies and conflicts")), "{:?}", plan.blockers);
+    assert!(e.apply(&plan).is_err());
+    assert!(!e.game.join("mods/update/x64/dlcpacks/same/dlc.rpf").exists(), "nothing was written");
+    assert!(e.db.list_profile_txns(None, false, 10).unwrap().is_empty(), "no transaction is opened for a refused plan");
 }
 
 #[test]
@@ -236,4 +235,158 @@ fn zip_listing_is_read_only_and_refuses_other_files() {
     assert!(mf_studio::archive::list_zip(&e.game.join("GTA5.exe")).is_err());
     let rpf = e.game.join("x64a.rpf");
     assert!(mf_studio::archive::list_zip(&rpf).is_err(), "RPF contents are not read");
+}
+
+// ---------------------------------------------------------------- transactional profile switching (simulated game folders)
+
+fn installed(e: &Env, id: &str) -> bool { e.db.get_mod(id).unwrap().installed }
+
+/// Two mods A and B to switch to while C is installed.
+fn trio(e: &Env) -> (String, String, String, profiles::ApplyPlan, String) {
+    let a = make(e, "a.zip", "Alpha", &[("update/x64/dlcpacks/a1/dlc.rpf", "A")]);
+    let b = make(e, "b.zip", "Bravo", &[("update/x64/dlcpacks/b1/dlc.rpf", "B")]);
+    let c = make(e, "c.zip", "Charlie", &[("update/x64/dlcpacks/c1/dlc.rpf", "C")]);
+    put_on(e, &c);
+    let target = profiles::create(&e.db, "gta5-legacy", "AB", "", &[a.clone(), b.clone()]).unwrap();
+    let plan = e.plan(&target.id);
+    (a, b, c, plan, target.id)
+}
+
+#[test]
+fn switch_succeeds_verifies_and_only_then_records_the_active_profile() {
+    let e = env();
+    let (a, b, c, plan, pid) = trio(&e);
+    assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
+    assert!(plan.checks.iter().all(|c| c.ok), "{:?}", plan.checks);
+    assert_eq!(e.db.get_active_profile("gta5-legacy").unwrap(), None);
+    let r = e.apply(&plan).unwrap();
+    assert!(r.completed && r.recovery_complete && !r.rolled_back, "{:?}", r);
+    assert!(installed(&e, &a) && installed(&e, &b) && !installed(&e, &c));
+    assert_eq!(e.db.get_active_profile("gta5-legacy").unwrap(), Some(pid));
+    let tx = e.db.list_profile_txns(None, false, 5).unwrap();
+    assert_eq!((tx.len(), tx[0].state.as_str()), (1, "committed"));
+    assert_eq!(tx[0].previous_mods, vec![c]);
+}
+
+#[test]
+fn a_failure_part_way_rolls_back_every_completed_change_and_verifies_it() {
+    let e = env();
+    let (a, b, c, plan, _pid) = trio(&e);
+    // While Alpha installs, Bravo's library copy disappears, so Bravo's step fails after Alpha and the uninstall of Charlie succeeded.
+    let b_lib = PathBuf::from(e.db.get_mod(&b).unwrap().library_path);
+    let mut kill_b = |_: &mf_studio::Progress| { let _ = std::fs::remove_dir_all(&b_lib); };
+    let r = switch::apply(&e.db, &plan, &e.sw(false, None), true, &mut kill_b).unwrap();
+    assert!(!r.completed && r.rolled_back, "{:?}", r);
+    assert!(r.recovery_complete, "recovery must be verified: {:?}", r.verification);
+    assert!(r.steps.iter().any(|s| s.outcome == "failed") && r.steps.iter().any(|s| s.outcome == "rolled_back"));
+    assert!(!installed(&e, &a) && !installed(&e, &b), "nothing from the target stays installed");
+    assert!(installed(&e, &c), "the previous mod is back");
+    assert!(e.game.join("mods/update/x64/dlcpacks/c1/dlc.rpf").is_file());
+    assert!(!e.game.join("mods/update/x64/dlcpacks/a1/dlc.rpf").exists());
+    assert_eq!(e.db.get_active_profile("gta5-legacy").unwrap(), None, "active profile is unchanged by a failed switch");
+    assert_eq!(e.db.list_profile_txns(None, false, 5).unwrap()[0].state, "rolled_back");
+    assert!(repair::scan(&e.db, "gta5-legacy", Some(&e.game)).unwrap().damaged == 0);
+}
+
+#[test]
+fn incomplete_recovery_is_reported_as_incomplete() {
+    let e = env();
+    let (_a, b, c, plan, _pid) = trio(&e);
+    // Bravo AND Charlie lose their library copies: the switch fails, and Charlie cannot be put back.
+    let libs: Vec<PathBuf> = [&b, &c].iter().map(|i| PathBuf::from(e.db.get_mod(i).unwrap().library_path)).collect();
+    let mut kill = |_: &mf_studio::Progress| { for l in &libs { let _ = std::fs::remove_dir_all(l); } };
+    let r = switch::apply(&e.db, &plan, &e.sw(false, None), true, &mut kill).unwrap();
+    assert!(!r.completed && !r.recovery_complete, "{:?}", r);
+    assert!(r.message.contains("could NOT"), "{}", r.message);
+    assert!(r.steps.iter().any(|s| s.outcome == "rollback_failed"));
+    assert_eq!(e.db.list_profile_txns(None, false, 5).unwrap()[0].state, "rollback_incomplete");
+    assert_eq!(e.db.get_active_profile("gta5-legacy").unwrap(), None);
+}
+
+#[test]
+fn a_switch_cut_short_is_recovered_on_restart() {
+    let e = env();
+    let (a, _b, c, plan, pid) = trio(&e);
+    // Simulate ModForge dying after it recorded the switch, removed Charlie and installed Alpha.
+    let target = e.db.get_mod_profile(&pid).unwrap();
+    e.db.insert_profile_txn(&mf_db::ProfileTxn { id: "t1".into(), game_id: "gta5-legacy".into(), profile_id: pid.clone(), profile_name: target.name.clone(), previous_profile_id: None,
+        previous_mods: vec![c.clone()], target_mods: vec![a.clone()], state: "running".into(), steps: "[]".into(), detail: String::new(), started_at: "2026-12-18T10:00:00Z".into(), finished_at: None }).unwrap();
+    let (pre, p) = install::plan_safe_uninstall(&e.db, &c).unwrap();
+    assert!(pre.items.len() > 0 && p.is_empty());
+    install::uninstall(&e.db, &pre, true).unwrap();
+    let (pf, ip) = install::preflight(&e.db, &a, "gta5-legacy", &e.game).unwrap();
+    assert!(pf.can_install);
+    install::install(&e.db, &ip.unwrap(), &e.backups(), true, &mut noop).unwrap();
+    assert!(installed(&e, &a) && !installed(&e, &c));
+    let _ = plan;
+    // "Restart".
+    let game = e.game.clone();
+    let rs = switch::recover_open(&e.db, &e.backups(), &|g| (g == "gta5-legacy").then(|| game.clone())).unwrap();
+    assert_eq!(rs.len(), 1);
+    assert!(rs[0].complete, "{}", rs[0].detail);
+    assert!(installed(&e, &c) && !installed(&e, &a));
+    assert_eq!(e.db.list_profile_txns(None, false, 5).unwrap()[0].state, "rolled_back");
+    assert!(e.db.list_profile_txns(None, true, 5).unwrap().is_empty());
+    // Recovering again does nothing.
+    assert!(switch::recover_open(&e.db, &e.backups(), &|_| None).unwrap().is_empty());
+}
+
+#[test]
+fn insufficient_disk_space_blocks_before_any_change() {
+    let e = env();
+    let (a, _b, c, _plan, pid) = trio(&e);
+    let plan = switch::plan(&e.db, &pid, &e.sw(false, Some(10))).unwrap();
+    assert!(plan.blockers.iter().any(|b| b.contains("Enough disk space")), "{:?}", plan.blockers);
+    assert!(switch::apply(&e.db, &plan, &e.sw(false, Some(10)), true, &mut noop).is_err());
+    assert!(installed(&e, &c) && !installed(&e, &a));
+    assert!(e.db.list_profile_txns(None, false, 5).unwrap().is_empty());
+}
+
+#[test]
+fn permission_failure_blocks_before_any_change() {
+    let e = env();
+    let (a, _b, c, _plan, pid) = trio(&e);
+    // The backup location is "inside" a regular file, so it can never be written, even by an administrator.
+    let blocker = e.root.join("not-a-folder");
+    std::fs::write(&blocker, "x").unwrap();
+    let bad = blocker.join("backups");
+    let env_bad = switch::Env { game_dir: &e.game, backup_root: &bad, game_running: false, free_space: None };
+    let plan = switch::plan(&e.db, &pid, &env_bad).unwrap();
+    assert!(plan.blockers.iter().any(|b| b.contains("backup location")), "{:?}", plan.blockers);
+    assert!(switch::apply(&e.db, &plan, &env_bad, true, &mut noop).is_err());
+    assert!(installed(&e, &c) && !installed(&e, &a));
+}
+
+#[test]
+fn switching_is_blocked_while_the_game_is_running() {
+    let e = env();
+    let (a, _b, c, _plan, pid) = trio(&e);
+    let plan = switch::plan(&e.db, &pid, &e.sw(true, None)).unwrap();
+    assert!(plan.blockers.iter().any(|b| b.contains("running")), "{:?}", plan.blockers);
+    assert!(switch::apply(&e.db, &plan, &e.sw(true, None), true, &mut noop).is_err());
+    // A plan made while the game was closed is re-checked when it runs.
+    let ok_plan = e.plan(&pid);
+    assert!(switch::apply(&e.db, &ok_plan, &e.sw(true, None), true, &mut noop).is_err());
+    assert!(installed(&e, &c) && !installed(&e, &a));
+}
+
+fn zip_with_manifest(e: &Env, file: &str, name: &str, requires: &str, files: &[(&str, &str)]) -> String {
+    let m = format!(r#"{{"name":"{name}","version":"1.0","requires":[{{"name":"{requires}"}}]}}"#);
+    let mut entries: Vec<(&str, &[u8])> = vec![("modforge.json", m.as_bytes())];
+    for (n, c) in files { entries.push((n, c.as_bytes())); }
+    let p = e.pkgs().join(file);
+    zip_of(&p, &entries);
+    import_package(&e.db, &p, "gta5-legacy", &e.lib(), &e.stage(), &Limits::default(), &mut noop).unwrap().record.id
+}
+
+#[test]
+fn a_mod_that_a_remaining_mod_needs_cannot_be_removed_by_a_switch() {
+    let e = env();
+    let base = make(&e, "base.zip", "Base", &[("update/x64/dlcpacks/base/dlc.rpf", "B")]);
+    let needs = zip_with_manifest(&e, "needs.zip", "Needs", "Base", &[("update/x64/dlcpacks/n/dlc.rpf", "N")]);
+    put_on(&e, &base); put_on(&e, &needs);
+    let only_needs = profiles::create(&e.db, "gta5-legacy", "OnlyNeeds", "", &[needs.clone()]).unwrap();
+    let plan = e.plan(&only_needs.id);
+    assert!(plan.blockers.iter().any(|b| b.contains("Base") && b.contains("needs")), "{:?}", plan.blockers);
+    assert!(installed(&e, &base) && installed(&e, &needs));
 }

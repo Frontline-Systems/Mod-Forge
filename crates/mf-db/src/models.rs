@@ -316,3 +316,22 @@ pub struct ModProfile {
     pub last_applied_at: Option<String>,
     pub items: Vec<ModProfileItem>,
 }
+
+/// One profile-switch attempt (see migration 0009). `steps` is a JSON array kept for the history view.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileTxn {
+    pub id: String,
+    pub game_id: String,
+    pub profile_id: String,
+    pub profile_name: String,
+    pub previous_profile_id: Option<String>,
+    pub previous_mods: Vec<String>,
+    pub target_mods: Vec<String>,
+    /// "running", "committed", "rolled_back" or "rollback_incomplete".
+    pub state: String,
+    pub steps: String,
+    pub detail: String,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+}

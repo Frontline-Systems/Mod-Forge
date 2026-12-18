@@ -361,7 +361,8 @@ pub fn game_adapters() -> Vec<mf_installer::adapters::AdapterInfo> {
 
 // ------------------------------------------------ mod profiles
 
-use mf_installer::profiles::{self, ApplyPlan, ApplyResult, ProfileView};
+use mf_installer::profiles::{self, ApplyPlan, ProfileView};
+use mf_installer::switch::{self, SwitchResult};
 
 #[tauri::command]
 pub async fn mod_profiles_list(state: State<'_, AppState>, installation_id: i64) -> CmdResult<Vec<ProfileView>> {
@@ -418,11 +419,24 @@ pub struct ApplyPreview {
     plan: ApplyPlan,
 }
 
+/// Is the game running? `Some(true)` blocks a switch. `None` means this machine cannot tell: that is reported, not treated as "not running".
+fn game_running(game_id: &str) -> (bool, Option<String>) {
+    match mf_manage::launch::running_game_processes(game_id) {
+        Some(v) if !v.is_empty() => (true, Some(format!("Running: {}", v.join(", ")))),
+        Some(_) => (false, None),
+        None => (false, Some("ModForge cannot check for the game process on this system.".into())),
+    }
+}
+
 #[tauri::command]
-pub async fn mod_profile_plan(state: State<'_, AppState>, profile_id: String) -> CmdResult<ApplyPreview> {
+pub async fn mod_profile_plan(state: State<'_, AppState>, installation_id: i64, profile_id: String) -> CmdResult<ApplyPreview> {
     let st = state.inner().clone();
     blocking(move || {
-        let plan = profiles::plan_apply(&st.0.db, &profile_id)?;
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let (running, _) = game_running(&inst.game_id);
+        let backup = st.0.backup_root();
+        let env = switch::Env { game_dir: &dir, backup_root: &backup, game_running: running, free_space: None };
+        let plan = switch::plan(&st.0.db, &profile_id, &env)?;
         let mut plans = st.0.studio_plans.lock().map_err(lock_err)?;
         if plans.profile_apply.len() >= 10 {
             plans.profile_apply.clear();
@@ -434,7 +448,7 @@ pub async fn mod_profile_plan(state: State<'_, AppState>, profile_id: String) ->
 }
 
 #[tauri::command]
-pub async fn mod_profile_apply(app: AppHandle, state: State<'_, AppState>, installation_id: i64, plan_id: String, confirmed: bool) -> CmdResult<ApplyResult> {
+pub async fn mod_profile_apply(app: AppHandle, state: State<'_, AppState>, installation_id: i64, plan_id: String, confirmed: bool) -> CmdResult<SwitchResult> {
     if !confirmed {
         return Err(Error::Blocked("Switching profile needs explicit confirmation".into()));
     }
@@ -445,10 +459,35 @@ pub async fn mod_profile_apply(app: AppHandle, state: State<'_, AppState>, insta
         if inst.game_id != plan.game_id {
             return Err(Error::Blocked("That profile is for a different game".into()));
         }
+        let (running, _) = game_running(&inst.game_id);
+        let backup = st.0.backup_root();
+        let env = switch::Env { game_dir: &dir, backup_root: &backup, game_running: running, free_space: None };
         let mut cb = progress_to(&app);
-        let r = profiles::apply(&st.0.db, &plan, &dir, &st.0.backup_root(), true, &mut cb)?;
+        let r = switch::apply(&st.0.db, &plan, &env, true, &mut cb)?;
         st.0.activity(if r.completed { "info" } else { "warn" }, "installer", &r.message);
         Ok(r)
+    })
+    .await
+}
+
+/// Recent profile switches for a game, newest first, with their outcome.
+#[tauri::command]
+pub async fn profile_txn_list(state: State<'_, AppState>, installation_id: i64) -> CmdResult<Vec<mf_db::ProfileTxn>> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, _) = valid_installation(&st, installation_id)?;
+        st.0.db.list_profile_txns(Some(&inst.game_id), false, 20)
+    })
+    .await
+}
+
+/// Whether the game is running right now, for the UI to show before a switch.
+#[tauri::command]
+pub async fn game_running_check(state: State<'_, AppState>, installation_id: i64) -> CmdResult<(bool, Option<String>)> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, _) = valid_installation(&st, installation_id)?;
+        Ok(game_running(&inst.game_id))
     })
     .await
 }
