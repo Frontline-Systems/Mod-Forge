@@ -10,6 +10,7 @@ pub mod blocks;
 pub mod decode;
 pub mod edit;
 pub mod sgta;
+pub mod poc;
 pub mod model;
 pub mod pc;
 pub mod report;
