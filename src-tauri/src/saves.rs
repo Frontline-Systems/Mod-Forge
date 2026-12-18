@@ -332,3 +332,59 @@ pub fn saves_touch(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 pub fn saves_recently_opened(state: State<'_, AppState>, limit: Option<usize>) -> CmdResult<Vec<mf_db::OpenedSave>> {
     Ok(state.0.db.recently_opened(limit.unwrap_or(8).min(50))?)
 }
+
+// ----- decoding (experimental, read-only, user-supplied key) -----
+// The key is never bundled, logged, stored in the database or sent to the interface. It lives in one file in the app data folder.
+fn key_path(st: &AppState) -> PathBuf { st.0.paths.data_dir.join("keys").join("gtav-pc.key") }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyStatus { present: bool, folder: String }
+
+#[tauri::command]
+pub fn saves_key_status(state: State<'_, AppState>) -> CmdResult<KeyStatus> {
+    let p = key_path(&state);
+    Ok(KeyStatus { present: p.is_file(), folder: p.parent().map(|d| d.display().to_string()).unwrap_or_default() })
+}
+
+/// Test a key file against a save you already have in ModForge, and keep it only if the save decodes as a block container.
+#[tauri::command]
+pub async fn saves_key_import(state: State<'_, AppState>, path: String) -> CmdResult<mf_saves::decode::DecodeReport> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let key = mf_saves::sgta::load_key_file(Path::new(&path))?;
+        let sample = st.0.db.list_saves()?.into_iter().find(|s| s.game_id == "gta5-legacy" && !s.missing)
+            .ok_or_else(|| Error::Invalid("Scan for a GTA V Legacy save first, so the key can be tested against it.".into()))?;
+        let report = mf_saves::decode::decode(Path::new(&sample.path), &key)?;
+        if !report.structure_ok {
+            return Err(Error::Invalid("That key did not decode your save, so it was not kept.".into()));
+        }
+        let dest = key_path(&st);
+        if let Some(dir) = dest.parent() { std::fs::create_dir_all(dir).map_err(|e| Error::Io { context: "Could not create the key folder".into(), source: e })?; }
+        std::fs::write(&dest, &key).map_err(|e| Error::Io { context: "Could not store the key".into(), source: e })?;
+        st.0.activity("info", "saves", "A save key was added (the key itself is never logged)");
+        Ok(report)
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn saves_key_remove(state: State<'_, AppState>) -> CmdResult<()> {
+    let p = key_path(&state);
+    if p.is_file() { std::fs::remove_file(&p).map_err(|e| Error::Io { context: "Could not remove the key".into(), source: e })?; }
+    state.0.activity("info", "saves", "The save key was removed");
+    Ok(())
+}
+
+/// Decode a save read-only and report structure and integrity checks. No values are returned and nothing is written.
+#[tauri::command]
+pub async fn saves_decode(state: State<'_, AppState>, id: String) -> CmdResult<mf_saves::decode::DecodeReport> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let rec = st.0.db.get_save(&id)?;
+        if rec.game_id != "gta5-legacy" { return Err(Error::Invalid("Decoding is only being developed for GTA V Legacy.".into())); }
+        let key = mf_saves::sgta::load_key_file(&key_path(&st)).map_err(|_| Error::Invalid("No save key has been added yet (Save Studio Settings).".into()))?;
+        mf_saves::decode::decode(Path::new(&rec.path), &key)
+    })
+    .await
+}

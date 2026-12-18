@@ -68,7 +68,10 @@ Line counts are source lines; every item is **unverified by us**.
 
 Observations: (a) the code is about 4,900 lines, small enough to re-implement in Rust; (b) the real content value is in the data tables, which are also the legally murkiest part, being compiled from decompiled game scripts; (c) several features (Garages, VehicleLook) are marked by their own security review as fixed-offset reads, so they need the bounds checks we would add.
 
-## 5. Adapting it into the Rust backend (plan only, not started)
+## 5. Direction chosen by the owner: independent Rust implementation
+The owner has decided **not** to port or depend on any existing editor. Section 5 below is kept as the record of the option considered; the plan now is the independent path, recorded in `PROVENANCE.md`. Built so far: container, AES with a user-supplied key, block container, CHKS checks and a read-only decode report (all tested on synthetic data only). The "Prototype ... held back" note no longer applies.
+
+### 5a. Option considered and not taken: porting
 Follow the existing architecture: `mf-saves` keeps `sgta` (container), `crypto`, `chks`, `pso` modules; each Features area becomes a validated format registered with the existing edit engine, one field at a time.
 - **If the author grants written permission or confirms provenance:** port with attribution. Apache-2.0 conditions: include the licence text; keep copyright and NOTICE attributions; mark files we changed; the carve-outs for artwork and the third-party map geometry stay excluded. Add `THIRD_PARTY_NOTICES` to the installer.
 - **If not:** implement independently from our own findings (C1-C6 plus section 1 facts), treating upstream as a cross-check on behaviour, never as a source of text. Derive field names ourselves by hashing candidate names against each user's own `PSCH` schema, and build our own catalogues (vehicles, clothes) from the user's installed game files where lawful.

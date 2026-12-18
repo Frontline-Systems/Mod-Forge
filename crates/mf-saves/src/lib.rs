@@ -6,7 +6,10 @@
 
 pub mod adapters;
 pub mod compare;
+pub mod blocks;
+pub mod decode;
 pub mod edit;
+pub mod sgta;
 pub mod model;
 pub mod pc;
 pub mod report;

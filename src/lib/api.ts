@@ -299,6 +299,10 @@ export const saves = {
   paths: () => call<SavePaths>("saves_paths"),
   history: () => call<SaveEvent[]>("saves_history"),
   touch: (id: string) => call<void>("saves_touch", { id }),
+  keyStatus: () => call<{ present: boolean; folder: string }>("saves_key_status"),
+  keyImport: (path: string) => call<DecodeReport>("saves_key_import", { path }),
+  keyRemove: () => call<void>("saves_key_remove"),
+  decode: (id: string) => call<DecodeReport>("saves_decode", { id }),
   recentlyOpened: (limit = 8) => call<{ save: SaveRecord; openedAt: string }[]>("saves_recently_opened", { limit }),
   report: (destDir: string) => call<string>("saves_report", { destDir }),
   scan: (extra?: { gameId: string; path: string }) => call<ScanReport>("saves_scan", { extra: extra ?? null }),
@@ -376,3 +380,11 @@ export const artwork = {
   setKey: (key: string) => call<null>("artwork_set_key", { key }),
   onUpdated: (fn: () => void) => listen<string>("artwork-updated", () => fn()),
 };
+
+/** Result of a read-only decode (experimental). Contains block ids, sizes and check results only, never values or the key. */
+export interface DecodeReport {
+  title: string; titleHashOk: boolean; bodyBytes: number; structureOk: boolean;
+  blocks: { id: string; size: number }[];
+  chks: { present: boolean; storedLength: number | null; actualLength: number; lengthOk: boolean | null; storedChecksum: number | null; computedChecksum: number | null; checksumOk: boolean | null } | null;
+  reserialiseIdentical: boolean | null; reencryptIdentical: boolean | null; verdict: string;
+}

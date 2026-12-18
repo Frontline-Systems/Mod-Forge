@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { saves as api, type HexView, type SaveInspection, type SaveRecord } from "../../lib/api";
+import { saves as api, type DecodeReport, type HexView, type SaveInspection, type SaveRecord } from "../../lib/api";
 import { bytes } from "../../lib/format";
 import { Button, Empty, Pill } from "../../components/ui";
 import { integrity, msg, useStudio } from "./ctx";
@@ -14,9 +14,11 @@ export function Explorer() {
   const [offset, setOffset] = useState(0);
   const [jump, setJump] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [dec, setDec] = useState<DecodeReport | null>(null);
+  const [decErr, setDecErr] = useState<string | null>(null);
 
   useEffect(() => {
-    setData(null); setHex(null); setErr(null); setOffset(0);
+    setData(null); setHex(null); setErr(null); setOffset(0); setDec(null); setDecErr(null);
     if (selected) api.inspect(selected).then(setData).catch((e) => setErr(msg(e)));
   }, [selected]);
   useEffect(() => { if (selected && data) api.hex(selected, offset, 512).then(setHex).catch((e) => setErr(msg(e))); }, [selected, data, offset]);
@@ -50,6 +52,26 @@ export function Explorer() {
                   <tbody>{rows.map((r) => <tr key={r.label}><td>{r.label}</td><td className="mono">{r.value ?? "—"}</td><td><Pill tone={STATUS[r.status]}>{r.status}</Pill></td><td className="muted small">{r.note}</td></tr>)}</tbody></table></div>
             ) : null;
           })}
+          {data.record.gameId === "gta5-legacy" && (
+            <div className="ss-box">
+              <div className="row-between"><h3 className="ss-h" style={{ margin: 0 }}>Decoded structure <Pill>Experimental · read-only</Pill></h3>
+                <Button small onClick={() => { setDecErr(null); api.decode(data.record.id).then(setDec).catch((e) => { setDec(null); setDecErr(msg(e)); }); }}>Decode (read-only)</Button></div>
+              <p className="faint small">Needs a key file added in Save Studio Settings. Shows block names, sizes and integrity checks only. No game values are read yet.</p>
+              {decErr && <p className="small" role="alert">{decErr}</p>}
+              {dec && (
+                <>
+                  <p className="small">{dec.verdict}</p>
+                  <dl className="ss-kv wide">
+                    <dt>Title hash</dt><dd>{dec.titleHashOk ? "Matches the title" : "Does not match"}</dd>
+                    <dt>Length check</dt><dd>{dec.chks?.lengthOk == null ? "—" : dec.chks.lengthOk ? "Agrees" : "Does not agree"}</dd>
+                    <dt>Checksum</dt><dd>{dec.chks?.checksumOk == null ? "—" : dec.chks.checksumOk ? "Agrees" : "Does not agree"}</dd>
+                    <dt>Rebuild is identical</dt><dd>{dec.reserialiseIdentical == null ? "—" : dec.reserialiseIdentical ? "Yes (blocks)" : "No (blocks)"}; {dec.reencryptIdentical == null ? "—" : dec.reencryptIdentical ? "Yes (re-encrypted file)" : "No (re-encrypted file)"}</dd>
+                  </dl>
+                  {dec.blocks.length > 0 && <div className="wk-scroll"><table className="fx"><thead><tr><th>Block</th><th>Size</th></tr></thead><tbody>{dec.blocks.map((b, i) => <tr key={i}><td className="mono">{b.id}</td><td>{b.size.toLocaleString()} bytes</td></tr>)}</tbody></table></div>}
+                </>
+              )}
+            </div>
+          )}
           <div className="ss-box">
             <div className="row-between"><h3 className="ss-h" style={{ margin: 0 }}>Hex viewer</h3>
               <div className="row" style={{ gap: 6 }}>

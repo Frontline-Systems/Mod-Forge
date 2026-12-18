@@ -10,6 +10,7 @@ mf-db.workspace = true
 mf-backup.workspace = true
 serde.workspace = true
 blake3.workspace = true
+aes.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
