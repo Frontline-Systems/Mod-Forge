@@ -3,7 +3,7 @@ import { saves as api, cloud } from "../../lib/api";
 import { useApp } from "../../app/AppContext";
 import { useLoad } from "../../lib/useLoad";
 import { Button, Panel } from "../../components/ui";
-import { CloudCard } from "./Overview";
+import { CloudCard } from "./CloudCard";
 import { msg } from "./shared";
 
 export function StudioSettings() {

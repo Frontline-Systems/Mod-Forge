@@ -27,6 +27,12 @@ pub const DEFS: &[Def] = &[
     Def { key: "log_level", default: "info", kind: Kind::Enum(&["error", "warn", "info", "debug"]) },
     Def { key: "backup_root", default: "", kind: Kind::Folder },
     Def { key: "cloud_api_url", default: "", kind: Kind::Url },
+    // Save Studio (PC): scan on open, user-chosen save folders per game, default export folder.
+    Def { key: "ss_autoscan", default: "true", kind: Kind::Bool },
+    Def { key: "ss_dir_gta5-legacy", default: "", kind: Kind::Folder },
+    Def { key: "ss_dir_gta5-enhanced", default: "", kind: Kind::Folder },
+    Def { key: "ss_dir_rdr2", default: "", kind: Kind::Folder },
+    Def { key: "ss_export_dir", default: "", kind: Kind::Folder },
 ];
 
 pub fn def(key: &str) -> Option<&'static Def> {

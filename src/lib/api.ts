@@ -302,7 +302,21 @@ export const consoles = {
   links: () => call<[string, string][]>("saves_console_links"),
 };
 
+export interface SaveLocation { gameId: string; name: string; path: string; exists: boolean; count: number; custom: boolean }
+export interface HexRow { offset: number; hex: string; ascii: string }
+export interface HexView { offset: number; fileSize: number; rows: HexRow[] }
+export interface SaveCapability { id: string; label: string; support: SaveSupportLevel; note: string }
+export interface GameCapabilities { gameId: string; name: string; edition: string; capabilities: SaveCapability[] }
+export interface SaveBackupEntry { saveId: string; backup: BackupRecord }
+
 export const saves = {
+  pcCapabilities: () => call<GameCapabilities[]>("saves_pc_capabilities"),
+  scanGame: (gameId: string) => call<ScanReport>("saves_scan_game", { gameId }),
+  locations: () => call<SaveLocation[]>("saves_locations"),
+  hex: (id: string, offset: number, length: number) => call<HexView>("saves_hex", { id, offset, length }),
+  duplicate: (id: string) => call<SaveRecord>("saves_duplicate", { id }),
+  backupIndex: () => call<SaveBackupEntry[]>("saves_backup_index"),
+  compareBackup: (saveId: string, backupId: string) => call<SaveComparison>("saves_compare_backup", { saveId, backupId }),
   overview: () => call<SavesOverview>("saves_overview"),
   support: () => call<{ games: GameSupport[]; ps5: Ps5Matrix }>("saves_support"),
   paths: () => call<SavePaths>("saves_paths"),

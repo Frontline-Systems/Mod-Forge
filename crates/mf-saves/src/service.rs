@@ -69,10 +69,17 @@ fn record_for(adapter: &dyn SaveAdapter, path: &Path, origin: &str, imported_fro
 /// Look in the default folders (and one extra folder the user chose) and record what is there.
 /// Read-only: nothing is copied or changed.
 pub fn scan(db: &Db, documents: Option<&Path>, extra: Option<(&str, &Path)>) -> Result<ScanReport> {
+    scan_filtered(db, documents, extra, None)
+}
+
+/// Like [`scan`], but the default folders of only one game are looked at when `only` is set.
+pub fn scan_filtered(db: &Db, documents: Option<&Path>, extra: Option<(&str, &Path)>, only: Option<&str>) -> Result<ScanReport> {
     let mut targets: Vec<(String, String, PathBuf, bool)> = Vec::new();
     if let Some(d) = documents {
         for c in pc::candidates(d) {
-            targets.push((c.game_id, c.name, c.path, c.exists));
+            if only.map(|g| g == c.game_id).unwrap_or(true) {
+                targets.push((c.game_id, c.name, c.path, c.exists));
+            }
         }
     }
     if let Some((game, dir)) = extra {
@@ -235,4 +242,77 @@ pub fn remove(db: &Db, imports_root: &Path, id: &str) -> Result<()> {
     db.delete_save(id)?;
     db.add_save_event(None, "remove", &format!("Removed {} from Save Studio", rec.name))?;
     Ok(())
+}
+
+/// A bounded, read-only window onto a save file for the hex viewer.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HexView {
+    pub offset: u64,
+    pub file_size: u64,
+    pub rows: Vec<HexRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HexRow {
+    pub offset: u64,
+    pub hex: String,
+    pub ascii: String,
+}
+
+pub const HEX_MAX_BYTES: usize = 4096;
+
+pub fn hex_view(db: &Db, id: &str, offset: u64, length: usize) -> Result<HexView> {
+    use std::io::{Read, Seek, SeekFrom};
+    let rec = db.get_save(id)?;
+    let path = PathBuf::from(&rec.path);
+    let meta = std::fs::metadata(&path).map_err(|_| Error::NotFound("That save file is no longer there".into()))?;
+    if !meta.is_file() {
+        return Err(Error::Invalid("Save Studio only reads files".into()));
+    }
+    let length = length.clamp(16, HEX_MAX_BYTES);
+    let size = meta.len();
+    let offset = offset.min(size.saturating_sub(1)) / 16 * 16;
+    let mut f = std::fs::File::open(&path).map_err(|e| Error::Io { context: "Could not open the save".into(), source: e })?;
+    f.seek(SeekFrom::Start(offset)).map_err(|e| Error::Io { context: "Could not read the save".into(), source: e })?;
+    let mut buf = vec![0u8; length.min((size - offset) as usize)];
+    f.read_exact(&mut buf).map_err(|e| Error::Io { context: "Could not read the save".into(), source: e })?;
+    let rows = buf
+        .chunks(16)
+        .enumerate()
+        .map(|(i, c)| HexRow {
+            offset: offset + (i * 16) as u64,
+            hex: c.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "),
+            ascii: c.iter().map(|&b| if (0x20..0x7f).contains(&b) { b as char } else { '.' }).collect(),
+        })
+        .collect();
+    Ok(HexView { offset, file_size: size, rows })
+}
+
+/// A second, independent copy of a save inside ModForge's own imports folder. The game's folder is never written.
+pub fn duplicate(db: &Db, imports_root: &Path, id: &str) -> Result<SaveRecord> {
+    let rec = db.get_save(id)?;
+    let platform = if rec.platform == "ps5" { Platform::Ps5 } else { Platform::Pc };
+    let src = PathBuf::from(&rec.path);
+    if !src.is_file() {
+        return Err(Error::NotFound("That save file is no longer there".into()));
+    }
+    let new = import(db, imports_root, &src, platform, Some(&rec.game_id))?;
+    db.add_save_event(Some(&new.id), "import", &format!("Duplicated {} into ModForge's own folder", rec.name))?;
+    Ok(new)
+}
+
+/// Compare a save with the copy of it held in one of its backups (single-file backups only).
+pub fn compare_with_backup(db: &Db, save_id: &str, backup_dir: &Path) -> Result<Comparison> {
+    let rec = db.get_save(save_id)?;
+    let m = mf_backup::Manifest::read(backup_dir)?;
+    let entry = m.entries.iter().find(|e| e.original.eq_ignore_ascii_case(&rec.path)).or_else(|| (m.entries.len() == 1).then(|| &m.entries[0]))
+        .ok_or_else(|| Error::NotFound("This backup does not hold a copy of that save".into()))?;
+    let file = backup_dir.join(mf_backup::DATA_DIR).join(entry.rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+    if !file.is_file() {
+        return Err(Error::NotFound("The backup's copy of the save is missing".into()));
+    }
+    let adapter = adapter_of(&rec)?;
+    compare::compare(adapter.as_ref(), Path::new(&rec.path), &file)
 }

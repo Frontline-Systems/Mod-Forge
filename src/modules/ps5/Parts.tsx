@@ -3,7 +3,7 @@ import { cloud, consoles as capi, pickFile, saves as api, type CloudStatus, type
 import { bytes, plural, when } from "../../lib/format";
 import { useApp } from "../../app/AppContext";
 import { Button, Dialog, Empty, Panel, Pill } from "../../components/ui";
-import { CloudCard } from "../saves/Overview";
+import { CloudCard } from "../saves/CloudCard";
 import { CloudProcessing } from "../saves/CloudProcessing";
 import { IdentPill, msg, useStudio } from "../saves/shared";
 import { features, statusLabel, type Status } from "./features";

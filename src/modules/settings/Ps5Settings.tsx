@@ -4,7 +4,7 @@ import { cloud, consoles as capi, type CloudStatus, type ConsoleModel, type Cons
 import { useApp } from "../../app/AppContext";
 import { Icon } from "../../components/Icon";
 import { Button, Dialog, Empty, Panel, Pill } from "../../components/ui";
-import { CloudCard } from "../saves/Overview";
+import { CloudCard } from "../saves/CloudCard";
 import { msg } from "../studio/shared";
 
 const models: ConsoleModel[] = ["PS5", "PS5 Digital", "PS5 Pro", "unspecified"];

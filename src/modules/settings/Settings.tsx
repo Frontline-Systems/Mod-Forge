@@ -94,7 +94,20 @@ export function Settings() {
           <Row title="Manage backups" hint="Create, verify and restore backups."><Button small onClick={() => nav("/backups")}>Open Backups</Button></Row>
         </div>
       </Panel>),
-    savestudio: <Note title="Save Studio">PC saves are read-only until their formats are validated, and imports are always copies. The Save Cloud address is set under PS5 &amp; Save Cloud.</Note>,
+    savestudio: (
+      <Panel title="Save Studio">
+        <div className="list">
+          <Row title="Scan automatically" hint="Look for new PC saves when Save Studio opens. Read-only."><Switch checked={settings.ss_autoscan !== "false"} onChange={(v) => setSetting("ss_autoscan", String(v))} label="Scan automatically" /></Row>
+          <Row title="Default export folder" hint={settings.ss_export_dir || "Ask every time."}>
+            <span className="row" style={{ gap: 6 }}>
+              <Button small onClick={async () => { const d = await pickFolder(); if (d) await setSetting("ss_export_dir", d); }}>Choose…</Button>
+              {settings.ss_export_dir && <Button small variant="quiet" onClick={() => setSetting("ss_export_dir", "")}>Clear</Button>}
+            </span>
+          </Row>
+          <Row title="Custom save folders" hint="Set per game in Save Studio → Settings."><span /></Row>
+          <Row title="Editing" hint="PC saves are read-only until their formats are validated, and imports are always copies."><span /></Row>
+        </div>
+      </Panel>),
     ps5: <Ps5Settings />,
     notifications: <Note title="Notifications">ModForge has no notifications in this version, so there is nothing to configure. Results of actions appear as messages on screen.</Note>,
     privacy: (

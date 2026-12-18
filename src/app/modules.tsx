@@ -6,7 +6,7 @@ import { Store } from "../modules/store/Store";
 import { Downloads } from "../modules/downloads/Downloads";
 import { Profiles } from "../modules/profiles/Profiles";
 import { Studio } from "../modules/studio/Studio";
-import { SaveStudio } from "../modules/saves/SaveStudio";
+import { SaveStudio } from "../modules/savestudio/SaveStudio";
 import { Ps5SaveManager } from "../modules/ps5/Ps5SaveManager";
 import { ModInstaller } from "../modules/installer/ModInstaller";
 import { RepairCentre } from "../modules/installer/RepairCentre";

@@ -427,3 +427,64 @@ fn detection_report_has_metadata_but_no_payload_bytes_and_no_user_name() {
     let hex_payload: String = payload.iter().take(16).map(|b| format!("{b:02x}")).collect();
     assert!(!text.to_lowercase().contains(&hex_payload), "payload bytes must not appear");
 }
+
+#[test]
+fn hex_view_is_bounded_aligned_and_read_only() {
+    let e = env();
+    let f = e.profile("GTA V").join("SGTA50000");
+    write(&f, &gta_bytes("Hex", &noise(5000, "hex")));
+    scan(&e.db, Some(&e.docs()), None).unwrap();
+    let id = e.db.list_saves().unwrap().remove(0).id;
+    let before = fs::read(&f).unwrap();
+    let v = hex_view(&e.db, &id, 0, 64).unwrap();
+    assert_eq!((v.offset, v.rows.len(), v.file_size), (0, 4, before.len() as u64));
+    assert_eq!(&v.rows[0].hex[..11], "02 00 00 00"); // version field written by the fixture
+    let v = hex_view(&e.db, &id, 37, 10_000_000).unwrap();
+    assert_eq!(v.offset, 32, "aligned to a row");
+    assert!(v.rows.len() * 16 <= HEX_MAX_BYTES, "length is capped");
+    let v = hex_view(&e.db, &id, u64::MAX, 64).unwrap();
+    assert!(v.offset < v.file_size);
+    assert_eq!(fs::read(&f).unwrap(), before, "viewing changes nothing");
+}
+
+#[test]
+fn single_game_scan_only_touches_that_game() {
+    let e = env();
+    write(&e.profile("GTA V").join("SGTA50000"), &gta_bytes("A", &noise(32, "a")));
+    write(&e.docs().join("Rockstar Games").join("Red Dead Redemption 2").join("Profiles").join("p").join("SRDR30000"), &noise(64, "r"));
+    let r = scan_filtered(&e.db, Some(&e.docs()), None, Some("rdr2")).unwrap();
+    assert_eq!(r.folders.len(), 1);
+    assert_eq!(e.db.list_saves().unwrap().iter().filter(|s| s.game_id == "rdr2").count(), 1);
+    assert_eq!(e.db.list_saves().unwrap().iter().filter(|s| s.game_id == "gta5-legacy").count(), 0);
+}
+
+#[test]
+fn duplicate_makes_an_independent_copy_and_leaves_the_game_folder_alone() {
+    let e = env();
+    let f = e.profile("GTA V").join("SGTA50000");
+    write(&f, &gta_bytes("Dup", &noise(64, "d")));
+    scan(&e.db, Some(&e.docs()), None).unwrap();
+    let id = e.db.list_saves().unwrap().remove(0).id;
+    let imports = e.t.path().join("imports");
+    let copy = duplicate(&e.db, &imports, &id).unwrap();
+    assert_eq!(copy.origin, "import");
+    assert_ne!(copy.path, f.to_string_lossy());
+    assert!(copy.path.starts_with(&*imports.to_string_lossy()));
+    assert_eq!(copy.blake3, e.db.get_save(&id).unwrap().blake3);
+    assert_eq!(fs::read_dir(f.parent().unwrap()).unwrap().count(), 1, "nothing new in the game folder");
+}
+
+#[test]
+fn a_save_can_be_compared_with_its_backup() {
+    let e = env();
+    let f = e.profile("GTA V").join("SGTA50000");
+    write(&f, &gta_bytes("Backed", &noise(64, "one")));
+    scan(&e.db, Some(&e.docs()), None).unwrap();
+    let id = e.db.list_saves().unwrap().remove(0).id;
+    let plan = mf_backup::plan_backup(&[f.clone()], &e.t.path().join("bk"), "Save: test", mf_backup::Kind::Backup).unwrap();
+    let r = mf_backup::execute(&plan, &mut |_| {}).unwrap();
+    assert!(compare_with_backup(&e.db, &id, &r.dest_dir).unwrap().identical);
+    write(&f, &gta_bytes("Backed", &noise(64, "two")));
+    let c = compare_with_backup(&e.db, &id, &r.dest_dir).unwrap();
+    assert!(!c.identical && c.payload.differing_bytes > 0);
+}

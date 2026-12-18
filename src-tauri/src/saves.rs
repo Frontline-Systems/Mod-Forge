@@ -55,6 +55,11 @@ pub fn saves_support() -> SupportView {
     SupportView { games: mf_saves::game_support(), ps5: mf_saves::ps5_matrix() }
 }
 
+#[tauri::command]
+pub fn saves_pc_capabilities() -> Vec<mf_saves::GameCapabilities> {
+    mf_saves::pc_capabilities()
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavePaths {
@@ -86,6 +91,107 @@ pub async fn saves_scan(app: AppHandle, state: State<'_, AppState>, extra: Optio
         let r = mf_saves::scan(&st.0.db, docs.as_deref(), extra.as_ref().map(|(g, p)| (g.as_str(), p.as_path())))?;
         st.0.activity("info", "saves", &format!("Save scan: {} new, {} known, {} missing", r.new_saves, r.updated, r.now_missing));
         Ok(r)
+    })
+    .await
+}
+
+/// Scan the default folders of one game only (read-only).
+#[tauri::command]
+pub async fn saves_scan_game(app: AppHandle, state: State<'_, AppState>, game_id: String) -> CmdResult<ScanReport> {
+    let st = state.inner().clone();
+    let docs = app.path().document_dir().ok();
+    blocking(move || {
+        let r = mf_saves::scan_filtered(&st.0.db, docs.as_deref(), None, Some(&game_id))?;
+        st.0.activity("info", "saves", &format!("Save scan ({game_id}): {} new, {} known, {} missing", r.new_saves, r.updated, r.now_missing));
+        Ok(r)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveLocation {
+    game_id: String,
+    name: String,
+    path: String,
+    exists: bool,
+    /// Save files found there right now. Read-only look.
+    count: usize,
+    /// True for a folder the user chose in Save Studio settings.
+    custom: bool,
+}
+
+/// Where saves are expected, the default folders plus any the user chose. Changes nothing.
+#[tauri::command]
+pub async fn saves_locations(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Vec<SaveLocation>> {
+    let st = state.inner().clone();
+    let docs = app.path().document_dir().ok();
+    blocking(move || {
+        let mut out = Vec::new();
+        for g in mf_saves::pc::GAMES {
+            let defaults: Vec<_> = docs.as_deref().map(mf_saves::pc::candidates).unwrap_or_default().into_iter().filter(|c| c.game_id == g.game_id).collect();
+            for c in defaults {
+                let count = if c.exists { mf_saves::pc::find_saves(g.game_id, &c.path).map(|v| v.len()).unwrap_or(0) } else { 0 };
+                out.push(SaveLocation { game_id: g.game_id.into(), name: g.name.into(), path: c.path.to_string_lossy().into_owned(), exists: c.exists, count, custom: false });
+            }
+            let custom = st.0.db.get_setting(&format!("ss_dir_{}", g.game_id))?.unwrap_or_default();
+            if !custom.trim().is_empty() {
+                let p = PathBuf::from(&custom);
+                let exists = p.is_dir();
+                let count = if exists { mf_saves::pc::find_saves(g.game_id, &p).map(|v| v.len()).unwrap_or(0) } else { 0 };
+                out.push(SaveLocation { game_id: g.game_id.into(), name: g.name.into(), path: custom, exists, count, custom: true });
+            }
+        }
+        Ok(out)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn saves_hex(state: State<'_, AppState>, id: String, offset: u64, length: usize) -> CmdResult<mf_saves::HexView> {
+    let st = state.inner().clone();
+    blocking(move || mf_saves::hex_view(&st.0.db, &id, offset, length)).await
+}
+
+#[tauri::command]
+pub async fn saves_duplicate(state: State<'_, AppState>, id: String) -> CmdResult<SaveRecord> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let rec = mf_saves::duplicate(&st.0.db, &st.0.saves_imports_root(), &id)?;
+        st.0.activity("info", "saves", &format!("Duplicated save {} into ModForge's folder", rec.name));
+        Ok(rec)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveBackupEntry {
+    save_id: String,
+    backup: BackupRecord,
+}
+
+/// Every backup that belongs to a save, for the Backup Manager and Restore Centre.
+#[tauri::command]
+pub fn saves_backup_index(state: State<'_, AppState>) -> CmdResult<Vec<SaveBackupEntry>> {
+    let db = &state.0.db;
+    let mut out = Vec::new();
+    for s in db.list_saves()? {
+        for b in db.backup_ids_for_save(&s.id)? {
+            if let Ok(rec) = db.get_backup(&b) {
+                out.push(SaveBackupEntry { save_id: s.id.clone(), backup: rec });
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn saves_compare_backup(state: State<'_, AppState>, save_id: String, backup_id: String) -> CmdResult<Comparison> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let b = st.0.db.get_backup(&backup_id)?;
+        mf_saves::compare_with_backup(&st.0.db, &save_id, Path::new(&b.dest_path))
     })
     .await
 }
