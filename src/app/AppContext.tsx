@@ -1,3 +1,4 @@
+import { customTheme, rgbOf, validHex } from "../lib/themes";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type AppInfo, type Settings } from "../lib/api";
 
@@ -44,7 +45,17 @@ export function AppProvider({ info: initialInfo, initial, children }: { info: Ap
     el.dataset.theme = settings.theme;
     el.dataset.density = settings.density;
     el.dataset.reduceMotion = settings.reduce_motion;
-  }, [settings.theme, settings.density, settings.reduce_motion]);
+    el.dataset.bg = settings.bg_style;
+    el.dataset.glow = settings.accent_glow;
+    el.dataset.transitions = settings.page_transitions;
+    el.dataset.headers = settings.animate_headers;
+    const vars = ["--bg", "--surface", "--ember", "--ember-hot", "--accent-rgb"];
+    if (settings.theme === "custom" && validHex(settings.custom_accent) && validHex(settings.custom_bg)) {
+      const c = customTheme(settings.custom_accent, settings.custom_bg);
+      el.style.setProperty("--bg", c.bg); el.style.setProperty("--surface", c.surface);
+      el.style.setProperty("--ember", c.accent); el.style.setProperty("--ember-hot", c.hot); el.style.setProperty("--accent-rgb", rgbOf(c.accent));
+    } else vars.forEach((v) => el.style.removeProperty(v));
+  }, [settings.theme, settings.density, settings.reduce_motion, settings.bg_style, settings.accent_glow, settings.page_transitions, settings.animate_headers, settings.custom_accent, settings.custom_bg]);
 
   const value = useMemo(() => ({ info, settings, setSetting, refreshInfo, notify }), [info, settings, setSetting, refreshInfo, notify]);
   return (

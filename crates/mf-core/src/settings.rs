@@ -7,6 +7,8 @@ use std::path::Path;
 pub enum Kind {
     Enum(&'static [&'static str]),
     Bool,
+    /// Empty string (use the default) or a #RRGGBB colour.
+    Color,
     /// Empty string (use the default) or an absolute, non-protected folder path.
     Folder,
 }
@@ -18,7 +20,13 @@ pub struct Def {
 }
 
 pub const DEFS: &[Def] = &[
-    Def { key: "theme", default: "forge", kind: Kind::Enum(&["forge", "blue", "green", "black", "charcoal"]) },
+    Def { key: "theme", default: "forge", kind: Kind::Enum(&["forge", "blue", "green", "purple", "silver", "gold", "custom", "black", "charcoal"]) },
+    Def { key: "bg_style", default: "charcoal", kind: Kind::Enum(&["charcoal", "black"]) },
+    Def { key: "accent_glow", default: "true", kind: Kind::Bool },
+    Def { key: "page_transitions", default: "true", kind: Kind::Bool },
+    Def { key: "animate_headers", default: "true", kind: Kind::Bool },
+    Def { key: "custom_accent", default: "", kind: Kind::Color },
+    Def { key: "custom_bg", default: "", kind: Kind::Color },
     Def { key: "density", default: "comfortable", kind: Kind::Enum(&["comfortable", "compact"]) },
     Def { key: "reduce_motion", default: "false", kind: Kind::Bool },
     Def { key: "start_page", default: "overview", kind: Kind::Enum(&["overview", "library"]) },
@@ -52,6 +60,10 @@ pub fn validate(key: &str, value: &str) -> Result<String> {
             "true" | "false" => Ok(value.to_string()),
             _ => Err(Error::Invalid(format!("{key} must be true or false"))),
         },
+        Kind::Color => {
+            let ok = value.is_empty() || (value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit()));
+            if ok { Ok(value.to_string()) } else { Err(Error::Invalid(format!("{key} must be a colour like #E51E35"))) }
+        }
         Kind::Folder => {
             if value.is_empty() {
                 return Ok(String::new());
@@ -75,6 +87,11 @@ mod tests {
         assert!(validate("theme", "blue").is_ok());
         assert!(validate("theme", "green").is_ok());
         assert!(validate("theme", "neon").is_err());
+        assert!(validate("theme", "purple").is_ok());
+        assert!(validate("custom_accent", "#E51E35").is_ok());
+        assert!(validate("custom_accent", "red").is_err());
+        assert!(validate("custom_accent", "").is_ok());
+        assert!(validate("bg_style", "black").is_ok());
         assert!(validate("reduce_motion", "yes").is_err());
         assert!(validate("nope", "x").is_err());
         assert_eq!(validate("backup_root", "").unwrap(), "");

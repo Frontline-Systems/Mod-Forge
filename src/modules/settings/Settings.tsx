@@ -5,6 +5,7 @@ import { api, pickFolder } from "../../lib/api";
 import { bytes, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
+import { Appearance } from "./Appearance";
 import { Updates } from "./Updates";
 import { ArtworkSettings } from "./ArtworkSettings";
 import { Button, PageHead, Panel, Pill, Segmented, Switch } from "../../components/ui";
@@ -22,13 +23,6 @@ function Row({ title, hint, children }: { title: string; hint?: ReactNode; child
 }
 
 const Note = ({ title, children }: { title: string; children: ReactNode }) => <Panel title={title}><p className="muted" style={{ margin: 0, maxWidth: "70ch" }}>{children}</p></Panel>;
-
-const THEMES = [
-  { id: "forge", label: "Forge Red (default)", bg: "#101014", surface: "#19191F", accent: "#E51E35", hot: "#FF6875" },
-  { id: "blue", label: "Electric Blue", bg: "#081525", surface: "#101D30", accent: "#008FFF", hot: "#65D7FF" },
-  { id: "green", label: "Emerald Green", bg: "#091B15", surface: "#14251E", accent: "#00BD68", hot: "#73FFAC" },
-  { id: "black", label: "True Black", bg: "#000000", surface: "#0A0A0B", accent: "#E51E35", hot: "#FF6875" },
-];
 
 export function Settings() {
   const { info, settings, setSetting, refreshInfo, notify } = useApp();
@@ -56,31 +50,7 @@ export function Settings() {
             options={[{ value: "overview", label: "Overview" }, { value: "library", label: "Game Library" }]} />
         </Row>
       </Panel>),
-    appearance: (
-      <Panel title="Appearance">
-        <div className="list">
-          <Row title="Theme" hint="Pick a colour scheme. Changes apply straight away.">
-            <div className="theme-picks" role="group" aria-label="Theme">
-              {THEMES.map((th) => {
-                const on = (settings.theme === "charcoal" ? "forge" : settings.theme) === th.id;
-                return (
-                  <button key={th.id} type="button" className={`theme-pick ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setSetting("theme", th.id)}>
-                    <span className="theme-sw" style={{ background: th.bg }}><i style={{ background: th.surface }} /><i style={{ background: th.accent }} /><i style={{ background: th.hot }} /></span>
-                    <strong>{th.label}</strong>
-                  </button>
-                );
-              })}
-            </div>
-          </Row>
-          <Row title="Density" hint="Compact fits more on screen.">
-            <Segmented label="Density" value={settings.density as "comfortable" | "compact"} onChange={(v) => setSetting("density", v)}
-              options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} />
-          </Row>
-          <Row title="Reduce motion" hint="Turns off the line animation under page titles and other transitions.">
-            <Switch label="Reduce motion" checked={settings.reduce_motion === "true"} onChange={(v) => setSetting("reduce_motion", String(v))} />
-          </Row>
-        </div>
-      </Panel>),
+    appearance: <Appearance />,
     games: (
       <div className="stack">
         <ArtworkSettings />
@@ -167,8 +137,8 @@ export function Settings() {
   const current = SECTIONS.some((x) => x.id === sec) ? sec : "general";
 
   return (
-    <div className="page" style={{ maxWidth: 1000 }}>
-      {<PageHead title={SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
+    <div className="page" style={{ maxWidth: current === "appearance" ? 1400 : 1000 }}>
+      {<PageHead title={current === "appearance" ? "Appearance & Themes" : SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
       {content[current]}
     </div>
   );

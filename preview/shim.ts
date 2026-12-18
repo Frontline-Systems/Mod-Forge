@@ -3,7 +3,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 const settings: Record<string, string> = {
-  theme: "forge", density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
+  theme: "forge", bg_style: "charcoal", accent_glow: "true", page_transitions: "true", animate_headers: "true", custom_accent: "", custom_bg: "", density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
 };
 const info = {
   name: "ModForge", version: "0.4.7", os: "browser preview", arch: "n/a",
