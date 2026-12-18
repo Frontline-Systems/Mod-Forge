@@ -2033,6 +2033,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mf-runtime"
+version = "0.4.14"
+dependencies = [
+ "blake3",
+ "mf-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mf-saves"
 version = "0.4.14"
 dependencies = [
