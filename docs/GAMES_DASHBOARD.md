@@ -54,3 +54,14 @@ No Windows run of any of this yet. Game version unreadable. Only GTA V Legacy ha
 ## Game cover images (0.4.2)
 
 Each game card and dashboard header can show a cover image you choose (PNG, JPEG or WebP, up to 8 MB). ModForge copies the image into its own data folder (`covers/`); your original is never touched or moved. The type is checked from the file's contents, not its name. Without an image, the built-in branded gradient is shown. ModForge does not download or bundle official artwork. Remove image deletes only ModForge's copy.
+
+## Graphics settings per game (17 Dec 2026 research)
+
+| Game | File | Status |
+|---|---|---|
+| GTA V Legacy | `Documents\Rockstar Games\GTA V\settings.xml` | Experimental: full list (display, DirectX, frame scaling, textures, shaders, shadows, reflections, MSAA, filtering, ambient occlusion, tessellation, particles, water, grass, post FX, population, distance, toggles). Names and ranges from community documentation. |
+| FiveM | `%APPDATA%\CitizenFX\gta5_settings.xml` (also checks Local AppData) | Experimental: same schema as GTA V, its own file. |
+| RDR2 | `Documents\Rockstar Games\Red Dead Redemption 2\Settings\system.xml` | Read-only: real stored values shown; valid values not verified so nothing is editable. |
+| GTA V Enhanced | not verified | Research required. Legacy settings are never applied. |
+
+Only settings present in the file are shown; none are invented. Every apply makes a verified backup first and can be restored. None of this has been tested against a real game install.

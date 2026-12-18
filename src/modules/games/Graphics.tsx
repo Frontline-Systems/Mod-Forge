@@ -6,6 +6,13 @@ import { useApp } from "../../app/AppContext";
 import { Button, Dialog, Empty, ErrorBanner, Panel, Pill } from "../../components/ui";
 import { msg } from "../studio/shared";
 
+function show(s: SettingView): string {
+  if (s.value === null) return "—";
+  if (s.kind === "bool") return s.value === "true" ? "On" : s.value === "false" ? "Off" : s.value;
+  const i = s.choices.findIndex((c) => String(c) === s.value);
+  return i >= 0 && s.labels[i] ? `${s.labels[i]} (${s.value})` : s.value;
+}
+
 export type Draft = Record<string, string>;
 
 export function Graphics({ installationId, draft, setDraft }: { installationId: number; draft: Draft; setDraft: (d: Draft) => void }) {
@@ -45,7 +52,7 @@ export function Graphics({ installationId, draft, setDraft }: { installationId: 
 
   return (
     <div className="stack">
-      <Panel title="Graphics Settings" aside={<Pill tone="warn">Experimental</Pill>}>
+      <Panel title="Graphics Settings" aside={<Pill tone={data.status === "read-only" ? undefined : "warn"}>{data.status === "read-only" ? "Read-only" : "Experimental"}</Pill>}>
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "74ch" }}>{data.summary}</p>
         {data.file ? <div className="faint small">Settings file: <span className="mono">{data.file}</span></div>
           : <div className="banner warn"><div>{data.error}</div><div className="faint small" style={{ marginTop: 6 }}>Looked in: {data.searched.join(", ") || "Documents folder not available"}</div></div>}
@@ -56,10 +63,11 @@ export function Graphics({ installationId, draft, setDraft }: { installationId: 
             <tbody>{data.settings.map((s) => (
               <tr key={s.id}>
                 <td style={{ textAlign: "left" }}>{s.label}<div className="faint small">{s.note}</div></td>
-                <td style={{ textAlign: "left" }} className="mono">{s.value ?? "—"}</td>
+                <td style={{ textAlign: "left" }} className="mono">{show(s)}</td>
                 <td style={{ textAlign: "left" }}>
                   {!s.editable ? <span className="faint">{s.presence === "not-in-file" ? "Not in this file" : "Read-only"}</span>
-                    : s.kind === "choice" ? <select className="select" aria-label={s.label} value={draft[s.id] ?? s.value ?? ""} onChange={(e) => set(s, e.target.value)} style={{ maxWidth: 110 }}>{s.choices.map((c) => <option key={c} value={String(c)}>{c}</option>)}</select>
+                    : s.kind === "bool" ? <select className="select" aria-label={s.label} value={draft[s.id] ?? s.value ?? ""} onChange={(e) => set(s, e.target.value)} style={{ maxWidth: 140 }}><option value="true">On</option><option value="false">Off</option></select>
+                    : s.kind === "choice" ? <select className="select" aria-label={s.label} value={draft[s.id] ?? s.value ?? ""} onChange={(e) => set(s, e.target.value)} style={{ maxWidth: 160 }}>{s.choices.map((c, i) => <option key={c} value={String(c)}>{s.labels[i] ?? c}</option>)}</select>
                     : <input className="input" aria-label={s.label} inputMode="decimal" value={draft[s.id] ?? s.value ?? ""} onChange={(e) => set(s, e.target.value)} style={{ maxWidth: 110 }} />}
                 </td>
                 <td style={{ textAlign: "left" }}>{s.presence === "not-in-file" ? <Pill>Unavailable</Pill> : !s.editable ? <Pill>Read-only</Pill> : draft[s.id] !== undefined ? <Pill tone="warn">Pending</Pill> : <Pill tone="ok">Editable</Pill>}</td>

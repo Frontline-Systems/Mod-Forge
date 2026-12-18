@@ -2004,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "mf-artwork"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "serde",
@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "mf-backup"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2027,7 +2027,7 @@ dependencies = [
 
 [[package]]
 name = "mf-core"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "serde",
@@ -2036,7 +2036,7 @@ dependencies = [
 
 [[package]]
 name = "mf-db"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "mf-core",
  "rusqlite",
@@ -2047,7 +2047,7 @@ dependencies = [
 
 [[package]]
 name = "mf-games"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "mf-core",
  "serde",
@@ -2059,7 +2059,7 @@ dependencies = [
 
 [[package]]
 name = "mf-installer"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "mf-backup",
@@ -2077,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "mf-log"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "mf-core",
  "serde",
@@ -2089,7 +2089,7 @@ dependencies = [
 
 [[package]]
 name = "mf-manage"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "mf-backup",
  "mf-core",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "mf-saves"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "ed25519-dalek",
@@ -2126,7 +2126,7 @@ dependencies = [
 
 [[package]]
 name = "mf-studio"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "blake3",
  "fs4",
@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "modforge"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "base64 0.22.1",
  "blake3",

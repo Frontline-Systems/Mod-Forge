@@ -173,8 +173,11 @@ pub async fn game_summary(state: State<'_, AppState>, installation_id: i64) -> C
 // ---------------------------------------------------------------- graphics
 
 fn settings_file(app: &AppHandle, a: &settings::Adapter) -> (Vec<PathBuf>, Option<PathBuf>) {
-    let docs = app.path().document_dir().ok();
-    let searched: Vec<PathBuf> = docs.map(|d| settings::candidates(a, &d)).unwrap_or_default();
+    let bases: Vec<PathBuf> = match a.base {
+        settings::Base::Documents => app.path().document_dir().ok().into_iter().collect(),
+        settings::Base::AppData => app.path().data_dir().ok().into_iter().chain(app.path().local_data_dir().ok()).collect(),
+    };
+    let searched: Vec<PathBuf> = bases.iter().flat_map(|d| settings::candidates(a, d)).collect();
     let found = searched.iter().find(|p| p.is_file()).cloned();
     (searched, found)
 }

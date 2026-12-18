@@ -14,6 +14,10 @@ pub enum Kind_ {
     Int { min: i64, max: i64 },
     Choice(&'static [i64]),
     Float { min: f64, max: f64 },
+    /// Whole-number choices with the names the game's own menu uses.
+    Labeled(&'static [(i64, &'static str)]),
+    /// Stored as the text `true` or `false`.
+    Bool,
     /// Shown, never changed: what its values mean is not verified.
     ReadOnly,
 }
@@ -28,6 +32,12 @@ pub struct Def {
     pub note: &'static str,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Base {
+    Documents,
+    AppData,
+}
+
 pub struct Adapter {
     pub game_id: &'static str,
     /// "experimental" or "research-required".
@@ -36,31 +46,132 @@ pub struct Adapter {
     pub file_name: &'static str,
     /// Folders under Documents where the file is expected.
     pub documents_subdir: &'static [&'static str],
+    /// Where the folder above lives: the Documents folder, or the user's AppData folders.
+    pub base: Base,
     pub defs: Vec<Def>,
 }
 
 const NOTE_RAW: &str = "Shown as stored. What the numbers mean has not been verified, so ModForge does not change it.";
 
+const LEVEL4: &[(i64, &str)] = &[(0, "Off"), (1, "Normal"), (2, "High"), (3, "Very High")];
+const LEVEL3: &[(i64, &str)] = &[(0, "Normal"), (1, "High"), (2, "Very High")];
+const LEVEL4_N: &[(i64, &str)] = &[(0, "Normal"), (1, "High"), (2, "Very High"), (3, "Ultra")];
+const MSAA: &[(i64, &str)] = &[(0, "Off"), (2, "2x"), (4, "4x"), (8, "8x")];
+const ANISO: &[(i64, &str)] = &[(0, "Off"), (2, "2x"), (4, "4x"), (8, "8x"), (16, "16x")];
+const SSAO: &[(i64, &str)] = &[(0, "Off"), (1, "Normal"), (2, "High")];
+const SOFT: &[(i64, &str)] = &[(0, "Sharp"), (1, "Soft"), (2, "Softer"), (3, "Softest"), (4, "AMD CHS"), (5, "NVIDIA PCSS")];
+const SAMPLING: &[(i64, &str)] = &[(0, "Off"), (1, "x0.5"), (2, "x0.667"), (3, "x0.75"), (4, "x0.833"), (5, "x1.0"), (6, "x1.25"), (7, "x1.5"), (8, "x2.0")];
+const DISPLAY: &[(i64, &str)] = &[(0, "Fullscreen"), (1, "Windowed"), (2, "Borderless")];
+const VSYNC: &[(i64, &str)] = &[(0, "Off"), (1, "On"), (2, "Half refresh")];
+const DXV: &[(i64, &str)] = &[(0, "DirectX 10"), (1, "DirectX 10.1"), (2, "DirectX 11")];
+const ASPECT: &[(i64, &str)] = &[(0, "Auto"), (1, "3:2"), (2, "4:3"), (3, "5:3"), (4, "5:4"), (5, "16:9"), (6, "16:10")];
+const SHDIST: &[(i64, &str)] = &[(0, "Short"), (1, "Medium"), (2, "Long")];
+
+const NOTE_GTA: &str = "Community documentation: gta5 settings.xml.";
+
+/// The settings shared by GTA V's `settings.xml` (Legacy) and the same-schema file FiveM keeps.
+fn gta5_defs() -> Vec<Def> {
+    let int = |id, label, section, tag, min, max, note| Def { id, label, section, tag, kind: Kind_::Int { min, max }, note };
+    let lab = |id, label, section, tag, o: &'static [(i64, &'static str)], note| Def { id, label, section, tag, kind: Kind_::Labeled(o), note };
+    let flt = |id, label, tag, note| Def { id, label, section: "graphics", tag, kind: Kind_::Float { min: 0.0, max: 1.0 }, note };
+    let boo = |id, label, tag, note| Def { id, label, section: "graphics", tag, kind: Kind_::Bool, note };
+    vec![
+        int("width", "Resolution width", "video", "ScreenWidth", 320, 16384, "Pixels."),
+        int("height", "Resolution height", "video", "ScreenHeight", 240, 16384, "Pixels."),
+        int("refresh", "Refresh rate", "video", "RefreshRate", 1, 1000, "Hz. Use a rate your display supports."),
+        lab("windowed", "Display mode", "video", "Windowed", DISPLAY, ""),
+        lab("vsync", "VSync", "video", "VSync", VSYNC, ""),
+        lab("aspect", "Aspect ratio", "video", "AspectRatio", ASPECT, ""),
+        lab("dx", "DirectX version", "graphics", "DX_Version", DXV, "Changing this needs a graphics card that supports it."),
+        lab("sampling", "Frame scaling", "graphics", "SamplingMode", SAMPLING, "Resolution scaling inside the game. This is not DLSS or FSR."),
+        lab("texture", "Texture quality", "graphics", "TextureQuality", LEVEL3, "Very High needs plenty of video memory."),
+        lab("shader", "Shader quality", "graphics", "ShaderQuality", LEVEL3, ""),
+        lab("shadow", "Shadow quality", "graphics", "ShadowQuality", LEVEL4, ""),
+        lab("softshadows", "Soft shadows", "graphics", "Shadow_SoftShadows", SOFT, "AMD CHS and NVIDIA PCSS need a matching graphics card."),
+        lab("shadowdist", "Shadow distance", "graphics", "Shadow_Distance", SHDIST, ""),
+        lab("reflection", "Reflection quality", "graphics", "ReflectionQuality", LEVEL4_N, ""),
+        lab("reflmsaa", "Reflection MSAA", "graphics", "ReflectionMSAA", MSAA, ""),
+        lab("msaa", "Anti-aliasing (MSAA)", "graphics", "MSAA", MSAA, "Off = 0."),
+        lab("aniso", "Anisotropic filtering", "graphics", "AnisotropicFiltering", ANISO, ""),
+        lab("ssao", "Ambient occlusion", "graphics", "SSAO", SSAO, ""),
+        lab("tess", "Tessellation", "graphics", "Tessellation", LEVEL4, ""),
+        lab("particle", "Particle quality", "graphics", "ParticleQuality", LEVEL3, ""),
+        lab("water", "Water quality", "graphics", "WaterQuality", LEVEL3, ""),
+        lab("grass", "Grass quality", "graphics", "GrassQuality", LEVEL4_N, ""),
+        lab("postfx", "Post FX", "graphics", "PostFX", LEVEL4_N, ""),
+        flt("density", "Population density", "CityDensity", "0.0 to 1.0."),
+        flt("pedvariety", "Population variety (pedestrians)", "PedVarietyMultiplier", "0.0 to 1.0."),
+        flt("vehvariety", "Population variety (vehicles)", "VehicleVarietyMultiplier", "0.0 to 1.0."),
+        flt("lodscale", "Distance scaling", "LodScale", "0.0 to 1.0."),
+        flt("pedlod", "Extended distance scaling (pedestrians)", "PedLodBias", "0.0 to 1.0."),
+        flt("vehlod", "Extended distance scaling (vehicles)", "VehicleLodBias", "0.0 to 1.0."),
+        flt("motionblur", "Motion blur strength", "MotionBlurStrength", "0.0 to 1.0."),
+        boo("fxaa", "FXAA", "FXAA_Enabled", "On or off."),
+        boo("txaa", "TXAA", "TXAA_Enabled", "On or off. Needs a supported graphics card."),
+        boo("ultrashadows", "High resolution shadows", "UltraShadows_Enabled", "On or off."),
+        boo("longshadows", "Long shadows", "Shadow_LongShadows", "On or off."),
+        boo("particleshadows", "Particle shadows", "Shadow_ParticleShadows", "On or off."),
+        boo("mipblur", "Reflection mip blur", "Reflection_MipBlur", "On or off."),
+        boo("fogvolumes", "Fog volumes", "Lighting_FogVolumes", "On or off."),
+        boo("dof", "Depth of field", "DoF", "On or off."),
+        boo("hdstream", "HD streaming while flying", "HdStreamingInFlight", "On or off."),
+    ]
+}
+
 /// GTA V Legacy: `settings.xml` under Documents\Rockstar Games\GTA V (community documentation).
 pub fn gta5_legacy() -> Adapter {
-    let int = |id, label, section, tag, min, max, note| Def { id, label, section, tag, kind: Kind_::Int { min, max }, note };
     Adapter {
         game_id: "gta5-legacy",
         status: "experimental",
-        summary: "Reads and edits settings.xml. Element names and ranges come from community documentation and are only tested against fixture files, not a real game.",
+        summary: "Reads and edits settings.xml. Element names and ranges come from community documentation and are only tested against fixture files, not a real game. Only settings that exist in your file are shown.",
         file_name: "settings.xml",
         documents_subdir: &["Rockstar Games", "GTA V"],
+        base: Base::Documents,
+        defs: gta5_defs(),
+    }
+}
+
+/// FiveM keeps its own copy of the same settings schema in `gta5_settings.xml` under CitizenFX.
+pub fn fivem() -> Adapter {
+    Adapter {
+        game_id: "fivem",
+        status: "experimental",
+        summary: "FiveM keeps its graphics settings in its own gta5_settings.xml (CitizenFX folder), using the same layout as GTA V. Only tested against fixture files, not a real install. Only settings that exist in your file are shown.",
+        file_name: "gta5_settings.xml",
+        documents_subdir: &["CitizenFX"],
+        base: Base::AppData,
+        defs: gta5_defs(),
+    }
+}
+
+/// Red Dead Redemption 2: `system.xml` under Documents\Rockstar Games\Red Dead Redemption 2\Settings.
+/// Real stored values are shown. The full list of valid values is not verified, so nothing is editable.
+pub fn rdr2() -> Adapter {
+    let ro = |id, label, tag| Def { id, label, section: "", tag, kind: Kind_::ReadOnly, note: NOTE_RAW };
+    Adapter {
+        game_id: "rdr2",
+        status: "read-only",
+        summary: "Shows the values stored in system.xml. Editing is switched off because the valid values for each setting are not verified. Change them in the game's own menu (close ModForge's view first, the game rewrites this file).",
+        file_name: "system.xml",
+        documents_subdir: &["Rockstar Games", "Red Dead Redemption 2", "Settings"],
+        base: Base::Documents,
         defs: vec![
-            int("width", "Resolution width", "video", "ScreenWidth", 320, 16384, "Pixels."),
-            int("height", "Resolution height", "video", "ScreenHeight", 240, 16384, "Pixels."),
-            int("refresh", "Refresh rate", "video", "RefreshRate", 1, 1000, "Hz. Use a rate your display supports."),
-            Def { id: "vsync", label: "VSync", section: "video", tag: "VSync", kind: Kind_::Choice(&[0, 1, 2]), note: "0, 1 or 2 as stored by the game." },
-            Def { id: "windowed", label: "Display mode", section: "video", tag: "Windowed", kind: Kind_::ReadOnly, note: NOTE_RAW },
-            Def { id: "texture", label: "Texture quality", section: "graphics", tag: "TextureQuality", kind: Kind_::ReadOnly, note: NOTE_RAW },
-            Def { id: "shadow", label: "Shadow quality", section: "graphics", tag: "ShadowQuality", kind: Kind_::ReadOnly, note: NOTE_RAW },
-            Def { id: "msaa", label: "Anti-aliasing (MSAA)", section: "graphics", tag: "MSAA", kind: Kind_::Choice(&[0, 2, 4, 8]), note: "0 = off." },
-            int("aniso", "Anisotropic filtering", "graphics", "AnisotropicFiltering", 0, 16, "0 to 16."),
-            Def { id: "density", label: "Population density", section: "graphics", tag: "CityDensity", kind: Kind_::Float { min: 0.0, max: 1.0 }, note: "0.0 to 1.0." },
+            ro("preset", "Quality preset", "graphicsQualityPreset"),
+            ro("width", "Resolution width", "screenWidth"),
+            ro("height", "Resolution height", "screenHeight"),
+            ro("windowed", "Display mode", "windowed"),
+            ro("vsync", "VSync", "vSync"),
+            ro("triple", "Triple buffering", "tripleBuffered"),
+            ro("shadow", "Shadow quality", "shadowQuality"),
+            ro("aniso", "Anisotropic filtering", "anisotropicFiltering"),
+            ro("msaa", "MSAA", "msaa"),
+            ro("fxaa", "FXAA", "fxaaEnabled"),
+            ro("dlss", "DLSS mode", "dlssIndex"),
+            ro("dlssq", "DLSS quality", "dlssQuality"),
+            ro("lod", "Level of detail scale", "lodScale"),
+            ro("grass", "Grass level of detail", "grassLod"),
+            ro("blur", "Motion blur limit", "motionBlurLimit"),
+            ro("gamma", "Gamma", "gamma"),
         ],
     }
 }
@@ -68,6 +179,8 @@ pub fn gta5_legacy() -> Adapter {
 pub fn adapter_for(game_id: &str) -> Option<Adapter> {
     match game_id {
         "gta5-legacy" => Some(gta5_legacy()),
+        "fivem" => Some(fivem()),
+        "rdr2" => Some(rdr2()),
         _ => None,
     }
 }
@@ -76,7 +189,6 @@ pub fn adapter_for(game_id: &str) -> Option<Adapter> {
 pub fn unavailable_reason(game_id: &str) -> &'static str {
     match game_id {
         "gta5-enhanced" => "Research required: the Enhanced edition's configuration file has not been verified, and Legacy settings are never applied to it.",
-        "rdr2" => "Research required: the configuration file format has not been verified.",
         _ => "This game has no graphics settings adapter.",
     }
 }
@@ -91,23 +203,40 @@ pub fn candidates(a: &Adapter, documents: &Path) -> Vec<PathBuf> {
 
 // ---------------------------------------------------------------- tiny xml value locator
 
-/// Byte range of the `value="..."` contents of `<tag ...>` inside `<section>...</section>`.
+/// Byte range of the value of `<tag ...>` inside `<section>...</section>` (the whole file when the
+/// section is empty): the `value="..."` attribute, or the element's text when it has no attribute.
 fn locate(xml: &str, section: &str, tag: &str) -> Option<(usize, usize)> {
-    let open = format!("<{section}");
-    let s_start = xml.find(&open).filter(|&i| xml[i + open.len()..].starts_with(['>', ' ', '/', '\r', '\n', '\t']))?;
-    let s_end = xml[s_start..].find(&format!("</{section}>")).map(|e| s_start + e).unwrap_or(xml.len());
+    let (s_start, s_end) = if section.is_empty() {
+        (0, xml.len())
+    } else {
+        let open = format!("<{section}");
+        let s = xml.find(&open).filter(|&i| xml[i + open.len()..].starts_with(['>', ' ', '/', '\r', '\n', '\t']))?;
+        (s, xml[s..].find(&format!("</{section}>")).map(|e| s + e).unwrap_or(xml.len()))
+    };
     let body = &xml[s_start..s_end];
     let t_open = format!("<{tag}");
     let mut from = 0;
     while let Some(i) = body[from..].find(&t_open) {
         let at = from + i;
         let after = &body[at + t_open.len()..];
-        if after.starts_with([' ', '\t', '\r', '\n']) {
+        if after.starts_with([' ', '\t', '\r', '\n', '>', '/']) {
             let tag_end = body[at..].find('>')? + at;
             let tag_text = &body[at..tag_end];
-            let k = tag_text.find("value=\"")? + "value=\"".len();
-            let len = tag_text[k..].find('"')?;
-            return Some((s_start + at + k, s_start + at + k + len));
+            if let Some(k) = tag_text.find("value=\"") {
+                let k = k + "value=\"".len();
+                let len = tag_text[k..].find('"')?;
+                return Some((s_start + at + k, s_start + at + k + len));
+            }
+            if tag_text.ends_with('/') {
+                return None;
+            }
+            let text_start = tag_end + 1;
+            let len = body[text_start..].find(&format!("</{tag}>"))?;
+            let t = &body[text_start..text_start + len];
+            if t.contains('<') {
+                return None;
+            }
+            return Some((s_start + text_start, s_start + text_start + len));
         }
         from = at + t_open.len();
     }
@@ -125,6 +254,8 @@ pub struct SettingView {
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub choices: Vec<i64>,
+    /// Names for `choices`, in the same order (empty when there are none).
+    pub labels: Vec<&'static str>,
     pub editable: bool,
     /// "present" or "not-in-file".
     pub presence: &'static str,
@@ -135,13 +266,15 @@ pub fn read_view(a: &Adapter, xml: &str) -> Vec<SettingView> {
     a.defs.iter().map(|d| {
         let value = locate(xml, d.section, d.tag).map(|(s, e)| xml[s..e].to_string());
         let present = value.is_some();
-        let (kind, min, max, choices) = match &d.kind {
-            Kind_::Int { min, max } => ("int", Some(*min as f64), Some(*max as f64), vec![]),
-            Kind_::Float { min, max } => ("float", Some(*min), Some(*max), vec![]),
-            Kind_::Choice(c) => ("choice", None, None, c.to_vec()),
-            Kind_::ReadOnly => ("readonly", None, None, vec![]),
+        let (kind, min, max, choices, labels) = match &d.kind {
+            Kind_::Int { min, max } => ("int", Some(*min as f64), Some(*max as f64), vec![], vec![]),
+            Kind_::Float { min, max } => ("float", Some(*min), Some(*max), vec![], vec![]),
+            Kind_::Choice(c) => ("choice", None, None, c.to_vec(), vec![]),
+            Kind_::Labeled(o) => ("choice", None, None, o.iter().map(|x| x.0).collect(), o.iter().map(|x| x.1).collect()),
+            Kind_::Bool => ("bool", None, None, vec![], vec![]),
+            Kind_::ReadOnly => ("readonly", None, None, vec![], vec![]),
         };
-        SettingView { id: d.id, label: d.label, value, kind, min, max, choices, editable: present && !matches!(d.kind, Kind_::ReadOnly), presence: if present { "present" } else { "not-in-file" }, note: d.note }
+        SettingView { id: d.id, label: d.label, value, kind, min, max, choices, labels, editable: present && !matches!(d.kind, Kind_::ReadOnly), presence: if present { "present" } else { "not-in-file" }, note: d.note }
     }).collect()
 }
 
@@ -156,6 +289,14 @@ fn validate(d: &Def, v: &str) -> Result<String> {
         Kind_::Choice(c) => match v.parse::<i64>() {
             Ok(n) if c.contains(&n) => Ok(n.to_string()),
             _ => bad(format!("choose one of {}.", c.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "))),
+        },
+        Kind_::Labeled(o) => match v.parse::<i64>() {
+            Ok(n) if o.iter().any(|x| x.0 == n) => Ok(n.to_string()),
+            _ => bad(format!("choose one of {}.", o.iter().map(|x| x.1).collect::<Vec<_>>().join(", "))),
+        },
+        Kind_::Bool => match v {
+            "true" | "false" => Ok(v.to_string()),
+            _ => bad("choose On or Off.".into()),
         },
         Kind_::Float { min, max } => match v.parse::<f64>() {
             Ok(n) if n.is_finite() && n >= *min && n <= *max => Ok(format!("{n:.6}")),

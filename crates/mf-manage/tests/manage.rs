@@ -205,13 +205,14 @@ fn settings_show_real_stored_values_and_only_what_is_in_the_file() {
     assert_eq!(get("width").value.as_deref(), Some("1920"));
     assert_eq!(get("msaa").value.as_deref(), Some("4"));
     assert!(get("width").editable);
-    assert!(!get("texture").editable, "values with unverified meaning are read-only");
+    assert!(get("texture").editable && get("texture").labels == ["Normal", "High", "Very High"]);
+    assert_eq!(get("dof").presence, "not-in-file", "settings missing from the file are never invented");
     // Remove an element: it is reported as not in the file, never invented.
     let missing = XML.replace("<RefreshRate value=\"60\" />", "");
     let v = settings::read_view(&a, &missing);
     let r = v.iter().find(|s| s.id == "refresh").unwrap();
     assert_eq!((r.value.clone(), r.presence, r.editable), (None, "not-in-file", false));
-    assert!(settings::adapter_for("gta5-enhanced").is_none() && settings::adapter_for("rdr2").is_none());
+    assert!(settings::adapter_for("gta5-enhanced").is_none());
     assert!(settings::unavailable_reason("gta5-enhanced").starts_with("Research required"));
 }
 
@@ -220,7 +221,7 @@ fn settings_values_are_validated() {
     let e = env();
     let (inst, f, _) = with_settings(&e);
     let a = settings::gta5_legacy();
-    for (id, val) in [("width", "99999"), ("width", "abc"), ("msaa", "3"), ("aniso", "17"), ("density", "1.5"), ("vsync", "9"), ("texture", "1"), ("nonsense", "1")] {
+    for (id, val) in [("width", "99999"), ("width", "abc"), ("msaa", "3"), ("aniso", "3"), ("density", "1.5"), ("vsync", "9"), ("texture", "3"), ("shadow", "4"), ("fxaa", "1"), ("nonsense", "1")] {
         assert!(settings::plan(&inst, &a, &f, &[(id.into(), val.into())]).is_err(), "{id}={val} should be refused");
     }
     assert!(settings::plan(&inst, &a, &f, &[("width".into(), "1920".into())]).is_err(), "no-op is refused");
@@ -420,4 +421,28 @@ fn finds_cached_steam_art_flat_and_nested_and_ignores_missing() {
     assert_eq!(steam_art_named(&roots, 271590, &["logo.png"]), None);
     assert_eq!(steam_app_id("rdr2"), Some(1174180));
     assert_eq!(steam_app_id("fivem"), None);
+}
+
+#[test]
+fn fivem_uses_its_own_file_and_booleans_are_checked() {
+    let a = settings::fivem();
+    assert_eq!(a.base, settings::Base::AppData);
+    assert!(settings::candidates(&a, std::path::Path::new("/r")).remove(0).ends_with("CitizenFX/gta5_settings.xml"));
+    let xml = "<Settings><graphics><FXAA_Enabled value=\"false\"/><DoF value=\"true\"/></graphics></Settings>";
+    let v = settings::read_view(&a, xml);
+    assert_eq!(v.iter().find(|s| s.id == "fxaa").unwrap().value.as_deref(), Some("false"));
+    assert_eq!(v.iter().find(|s| s.id == "fxaa").unwrap().kind, "bool");
+}
+
+#[test]
+fn rdr2_shows_stored_values_read_only_in_both_formats() {
+    let a = settings::rdr2();
+    let xml = "<rage__fwuiSystemSettingsCollection><graphics><shadowQuality>kSettingLevel_Ultra</shadowQuality><anisotropicFiltering value=\"4\"/></graphics><video><screenWidth value=\"2560\"/></video></rage__fwuiSystemSettingsCollection>";
+    let v = settings::read_view(&a, xml);
+    let get = |id: &str| v.iter().find(|s| s.id == id).unwrap();
+    assert_eq!(get("shadow").value.as_deref(), Some("kSettingLevel_Ultra"));
+    assert_eq!(get("aniso").value.as_deref(), Some("4"));
+    assert_eq!(get("width").value.as_deref(), Some("2560"));
+    assert!(v.iter().all(|s| !s.editable), "nothing is editable until values are verified");
+    assert_eq!(get("gamma").presence, "not-in-file");
 }

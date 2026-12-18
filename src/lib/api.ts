@@ -208,11 +208,11 @@ export interface FolderIdentity { path: string; matches: [string, string][]; alr
 export interface GameSummary {
   installation: Installation; name: string; description: string; installedMods: number; folderValid: boolean;
   verification: "markers-match" | "failed"; verificationNote: string; gameVersion: string | null; updatesAvailable: number;
-  graphicsStatus: "experimental" | "research-required";
+  graphicsStatus: "experimental" | "read-only" | "research-required";
 }
 export interface SettingView {
-  id: string; label: string; value: string | null; kind: "int" | "choice" | "float" | "readonly"; min: number | null; max: number | null;
-  choices: number[]; editable: boolean; presence: "present" | "not-in-file"; note: string;
+  id: string; label: string; value: string | null; kind: "int" | "choice" | "float" | "bool" | "readonly"; min: number | null; max: number | null;
+  choices: number[]; labels: string[]; editable: boolean; presence: "present" | "not-in-file"; note: string;
 }
 export interface SettingsChange { id: string; installationId: number; gameId: string; filePath: string; backupId: string | null; kind: "apply" | "restore"; changes: string; outcome: string; detail: string; restored: boolean; at: string }
 export interface GraphicsView { supported: boolean; status: string; summary: string; file: string | null; searched: string[]; settings: SettingView[]; error: string | null; restorable: SettingsChange[] }

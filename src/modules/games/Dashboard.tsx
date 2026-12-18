@@ -100,7 +100,7 @@ function OverviewPane({ sum, ctx, go }: { sum: GameSummary; ctx: StudioContext; 
       </Panel>
       <Panel title="What is supported for this game">
         <div className="caps">{ctx.capabilities.map((c) => (<div className="cap" key={c.id} title={c.note}><span className="name">{c.label}</span><span className={`tag ${c.support === "experimental" ? "exp" : c.support === "not-supported" ? "off" : ""}`}>{supportText[c.support]}</span></div>))}
-          <div className="cap"><span className="name">Graphics settings</span><span className={`tag ${sum.graphicsStatus === "experimental" ? "exp" : "off"}`}>{sum.graphicsStatus === "experimental" ? "Experimental" : "Research required"}</span></div></div>
+          <div className="cap"><span className="name">Graphics settings</span><span className={`tag ${sum.graphicsStatus === "research-required" ? "off" : "exp"}`}>{sum.graphicsStatus === "experimental" ? "Experimental" : sum.graphicsStatus === "read-only" ? "Read-only" : "Research required"}</span></div></div>
         <div className="row" style={{ marginTop: 14, flexWrap: "wrap" }}>
           <Button small onClick={() => go("prelaunch")}>Pre-Launch Check</Button><Button small onClick={() => go("installer")}>Install a mod</Button><Button small onClick={() => go("repair")}>Repair Centre</Button>
         </div>
