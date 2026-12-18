@@ -77,6 +77,7 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<BTreeMap<String, St
 pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> CmdResult<BTreeMap<String, String>> {
     let value = settings::validate(&key, &value)?;
     state.0.db.set_setting(&key, &value)?;
+    if key == "live_prefs" { crate::live::write_desktop(&value); }
     tracing::info!(key = %key, "setting changed");
     all_settings(&state)
 }
@@ -90,6 +91,7 @@ pub fn set_settings_many(state: State<'_, AppState>, items: Vec<(String, String)
     }
     for (k, v) in &checked {
         state.0.db.set_setting(k, v)?;
+        if k == "live_prefs" { crate::live::write_desktop(v); }
     }
     tracing::info!(count = checked.len(), "settings changed");
     all_settings(&state)

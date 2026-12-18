@@ -26,6 +26,7 @@ mf-backup.workspace = true
 mf-rpf.workspace = true
 mf-studio.workspace = true
 mf-installer.workspace = true
+mf-live.workspace = true
 mf-manage.workspace = true
 mf-artwork.workspace = true
 mf-saves.workspace = true

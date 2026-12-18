@@ -1,0 +1,444 @@
+{
+ "sections": [
+  {
+   "id": "player",
+   "label": "Player & Character",
+   "title": "Player & Character",
+   "tile": "Player",
+   "optional": false,
+   "items": [
+    {
+     "id": "switch",
+     "label": "Character switching"
+    },
+    {
+     "id": "npc",
+     "label": "Play as supported NPCs"
+    },
+    {
+     "id": "health",
+     "label": "Health & armour"
+    },
+    {
+     "id": "stats",
+     "label": "Character statistics"
+    },
+    {
+     "id": "move",
+     "label": "Movement options"
+    },
+    {
+     "id": "abilities",
+     "label": "Character abilities"
+    },
+    {
+     "id": "presets",
+     "label": "Character presets"
+    },
+    {
+     "id": "restore",
+     "label": "Restore original character"
+    }
+   ]
+  },
+  {
+   "id": "wardrobe",
+   "label": "Wardrobe",
+   "title": "Wardrobe & Appearance",
+   "tile": "Wardrobe",
+   "optional": false,
+   "items": [
+    {
+     "id": "clothes",
+     "label": "Tops, trousers & footwear"
+    },
+    {
+     "id": "accessories",
+     "label": "Hats, glasses, gloves & accessories"
+    },
+    {
+     "id": "hair",
+     "label": "Hairstyles & facial hair"
+    },
+    {
+     "id": "npcfits",
+     "label": "Supported NPC outfits"
+    },
+    {
+     "id": "unlock",
+     "label": "Unlock supported clothing"
+    },
+    {
+     "id": "outfits",
+     "label": "Save, rename & delete outfits"
+    },
+    {
+     "id": "io",
+     "label": "Import & export outfit presets"
+    },
+    {
+     "id": "restore",
+     "label": "Restore original appearance"
+    }
+   ]
+  },
+  {
+   "id": "vehicles",
+   "label": "Vehicles",
+   "title": "Vehicle Studio",
+   "tile": "Vehicles",
+   "optional": false,
+   "items": [
+    {
+     "id": "spawn",
+     "label": "Spawn vehicle"
+    },
+    {
+     "id": "customise",
+     "label": "Customise vehicle"
+    },
+    {
+     "id": "repair",
+     "label": "Repair vehicle"
+    },
+    {
+     "id": "saved",
+     "label": "Saved vehicles"
+    },
+    {
+     "id": "garage",
+     "label": "Garage manager"
+    }
+   ]
+  },
+  {
+   "id": "world",
+   "label": "World",
+   "title": "World & Environment",
+   "tile": "World",
+   "optional": false,
+   "items": [
+    {
+     "id": "weather",
+     "label": "Weather management"
+    },
+    {
+     "id": "time",
+     "label": "Time & date"
+    },
+    {
+     "id": "traffic",
+     "label": "Traffic density"
+    },
+    {
+     "id": "peds",
+     "label": "Pedestrian density"
+    },
+    {
+     "id": "events",
+     "label": "World events"
+    },
+    {
+     "id": "env",
+     "label": "Environmental presets"
+    },
+    {
+     "id": "tp-link",
+     "label": "Teleportation",
+     "goto": "teleport",
+     "onlyC": true
+    }
+   ]
+  },
+  {
+   "id": "teleport",
+   "label": "Teleport",
+   "title": "Teleportation",
+   "tile": "Teleport",
+   "optional": false,
+   "items": [
+    {
+     "id": "locations",
+     "label": "Supported locations"
+    },
+    {
+     "id": "waypoint",
+     "label": "Waypoint teleportation"
+    },
+    {
+     "id": "search",
+     "label": "Search locations"
+    },
+    {
+     "id": "custom",
+     "label": "Save custom locations"
+    },
+    {
+     "id": "recent",
+     "label": "Recently visited"
+    },
+    {
+     "id": "back",
+     "label": "Return to previous location"
+    }
+   ]
+  },
+  {
+   "id": "saves",
+   "label": "Save Studio",
+   "title": "Live Save Studio",
+   "tile": "Live Saves",
+   "optional": false,
+   "items": [
+    {
+     "id": "link",
+     "label": "ModForge Desktop link"
+    },
+    {
+     "id": "stats",
+     "label": "Character statistics"
+    },
+    {
+     "id": "money",
+     "label": "Character money"
+    },
+    {
+     "id": "select",
+     "label": "Save selection & management"
+    },
+    {
+     "id": "backups",
+     "label": "Backup management"
+    },
+    {
+     "id": "presets",
+     "label": "Character & vehicle presets"
+    },
+    {
+     "id": "persist",
+     "label": "Persist changes to the save"
+    }
+   ]
+  },
+  {
+   "id": "scripts",
+   "label": "Scripts & Mods",
+   "title": "Scripts & Mods",
+   "tile": "Scripts",
+   "optional": false,
+   "items": [
+    {
+     "id": "installed",
+     "label": "Installed scripts"
+    },
+    {
+     "id": "settings",
+     "label": "Script settings"
+    },
+    {
+     "id": "toggle",
+     "label": "Enable / disable scripts"
+    },
+    {
+     "id": "reload",
+     "label": "Reload scripts"
+    },
+    {
+     "id": "perms",
+     "label": "Script permissions"
+    },
+    {
+     "id": "errors",
+     "label": "Error reporting"
+    },
+    {
+     "id": "perf",
+     "label": "Performance monitoring"
+    },
+    {
+     "id": "safe",
+     "label": "Safe Mode"
+    }
+   ]
+  },
+  {
+   "id": "emergency",
+   "label": "Emergency Response",
+   "title": "Emergency Response",
+   "tile": "Emergency",
+   "optional": true,
+   "items": [
+    {
+     "id": "duty",
+     "label": "On duty / off duty"
+    },
+    {
+     "id": "dispatch",
+     "label": "Dispatch & callouts"
+    },
+    {
+     "id": "backup",
+     "label": "Backup requests"
+    },
+    {
+     "id": "stops",
+     "label": "Traffic stops"
+    },
+    {
+     "id": "arrests",
+     "label": "Arrest & prisoner management"
+    },
+    {
+     "id": "incidents",
+     "label": "Incident management"
+    },
+    {
+     "id": "recovery",
+     "label": "Vehicle recovery"
+    },
+    {
+     "id": "equipment",
+     "label": "Emergency equipment"
+    },
+    {
+     "id": "mdt",
+     "label": "MDT integration"
+    }
+   ]
+  },
+  {
+   "id": "settings",
+   "label": "Settings",
+   "title": "Settings",
+   "tile": "Settings",
+   "optional": false,
+   "items": [
+    {
+     "id": "layout",
+     "label": "Menu layout",
+     "pref": "layout"
+    },
+    {
+     "id": "theme",
+     "label": "Colour theme",
+     "pref": "theme"
+    },
+    {
+     "id": "transparency",
+     "label": "Transparency",
+     "pref": "transparency"
+    },
+    {
+     "id": "size",
+     "label": "Menu size",
+     "pref": "size"
+    },
+    {
+     "id": "animations",
+     "label": "Animations",
+     "pref": "animations"
+    }
+   ]
+  }
+ ],
+ "themes": [
+  {
+   "id": "red",
+   "name": "ModForge Red",
+   "accent": "#d92b30",
+   "hot": "#ee3a3f",
+   "bg": "#17181b"
+  },
+  {
+   "id": "midnight",
+   "name": "Midnight Blue",
+   "accent": "#2f6fe0",
+   "hot": "#4b86f0",
+   "bg": "#11161f"
+  },
+  {
+   "id": "emerald",
+   "name": "Emerald Green",
+   "accent": "#1fa66a",
+   "hot": "#2fc582",
+   "bg": "#101a16"
+  },
+  {
+   "id": "purple",
+   "name": "Royal Purple",
+   "accent": "#7c4ddb",
+   "hot": "#9366ee",
+   "bg": "#161320"
+  },
+  {
+   "id": "mono",
+   "name": "Monochrome",
+   "accent": "#d6d6d6",
+   "hot": "#ffffff",
+   "bg": "#161616"
+  },
+  {
+   "id": "amber",
+   "name": "Amber",
+   "accent": "#f0a020",
+   "hot": "#ffb73d",
+   "bg": "#1b1710"
+  },
+  {
+   "id": "halloween",
+   "name": "Halloween",
+   "accent": "#f2711c",
+   "hot": "#ff8a3d",
+   "bg": "#171110"
+  },
+  {
+   "id": "christmas",
+   "name": "Christmas",
+   "accent": "#c8102e",
+   "hot": "#e2283f",
+   "bg": "#0f1a14"
+  }
+ ],
+ "binds": {
+  "open": {
+   "keyboard": "F5",
+   "controller": "LB+RB"
+  },
+  "up": {
+   "keyboard": "ArrowUp",
+   "controller": "DPadUp"
+  },
+  "down": {
+   "keyboard": "ArrowDown",
+   "controller": "DPadDown"
+  },
+  "left": {
+   "keyboard": "ArrowLeft",
+   "controller": "DPadLeft"
+  },
+  "right": {
+   "keyboard": "ArrowRight",
+   "controller": "DPadRight"
+  },
+  "select": {
+   "keyboard": "Enter",
+   "controller": "A"
+  },
+  "back": {
+   "keyboard": "Escape",
+   "controller": "B"
+  },
+  "layout": {
+   "keyboard": "F7",
+   "controller": "Y"
+  },
+  "tabPrev": {
+   "keyboard": "KeyQ",
+   "controller": "LB"
+  },
+  "tabNext": {
+   "keyboard": "KeyE",
+   "controller": "RB"
+  }
+ }
+}

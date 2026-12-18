@@ -98,3 +98,7 @@ Observations (module lists give names only, so these are "consistent with", not 
 Gaps found and addressed in 0.4.17: log lines had no timestamps (B2 timing not derivable), the old log flooded the export tail, no full paths for dinput8.dll, no previous-launch logs. 0.4.17 adds UTC timestamps, a fresh log per launch (keeping two previous), full paths and load-order positions of dinput8.dll / our ASI, previous-launch logs in the export, and a static C runtime build (hard CI check in the Windows test build).
 
 Still required before the loader starts: B2, B3a, B3b, B4, P1 (as non-admin), and a D1 re-export on 0.4.17.
+
+## First independent-loader integration test (2026-12-18, v0.4.24)
+Reported by Joe from his Windows PC with a Runtime Centre screenshot: GTA V Legacy launched successfully using the **ModForge Loader (experimental)**; the Core Runtime initialised in **4 ms** and the connection showed **Connected**; safe mode was **off**; Getting-started checklist all green.
+**Recorded as:** the first successful independent loader integration test. **Not** recorded as complete: repeated-launch stability, crash-loop and safe-mode recovery, restoring Ultimate ASI Loader after use, behaviour alongside other mods, long sessions, and the older baseline tests (B2, B3a/b, B4, P1, D1). Ultimate ASI Loader remains the default and the fallback. `last-run.json` and `loader.log` from this run were not available to attach.

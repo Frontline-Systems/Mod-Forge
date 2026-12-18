@@ -1,0 +1,10 @@
+[package]
+name = "mf-live"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "ModForge Live: the in-game menu's model, navigation, input handling and layout. Pure logic with no Windows dependency; drawing is done by the runtime."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

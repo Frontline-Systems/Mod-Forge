@@ -4,7 +4,7 @@ resolver = "2"
 members = ["crates/*", "src-tauri"]
 
 [workspace.package]
-version = "0.4.24"
+version = "0.4.25"
 edition = "2021"
 publish = false
 
@@ -24,6 +24,7 @@ mf-games = { path = "crates/mf-games" }
 mf-backup = { path = "crates/mf-backup" }
 mf-studio = { path = "crates/mf-studio" }
 mf-installer = { path = "crates/mf-installer" }
+mf-live = { path = "crates/mf-live" }
 mf-manage = { path = "crates/mf-manage" }
 mf-artwork = { path = "crates/mf-artwork" }
 mf-saves = { path = "crates/mf-saves" }

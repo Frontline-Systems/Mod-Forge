@@ -11,6 +11,8 @@
 pub mod detect;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+pub mod live;
 
 pub use mf_runtime::protocol::PIPE_NAME;
 pub const RUNTIME_VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -7,3 +7,5 @@ declare module "node:assert/strict" {
   };
   export default assert;
 }
+declare module "node:fs" { export function readFileSync(p: string, enc: string): string; export function writeFileSync(p: string, d: string): void; }
+declare const process: { env: Record<string, string | undefined>; cwd(): string };

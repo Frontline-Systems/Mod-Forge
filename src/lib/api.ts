@@ -419,6 +419,12 @@ export interface LoaderInfo {
 }
 export interface LoaderLastRun { schema: number; loaderVersion: string; mode: string; modeReason: string; battleye: boolean; forwarded: boolean; forwardError: string; plugins: { folder: string; file: string; outcome: string; detail: string; sha256: string; size: number; millis: number }[] }
 export interface LoaderSwitchPlan { target: LoaderTarget; steps: string[]; warnings: string[]; blocked: string | null; needsConfirmation: boolean; confirmWord: string; needsAdmin: boolean }
+export interface LiveStatusFile { schema: number; pid: number; overlay: "ok" | "disabled" | "failed"; gameWindow: boolean; open: boolean; layout: string; input: string; controller: boolean; renders: number; avgRenderMs: number; maxRenderMs: number; loopOverruns: number; error: string; updatedAt: number }
+export interface LiveStatus { status: LiveStatusFile | null; prefsFile: boolean; folder: string }
+export const liveGame = {
+  changes: (lastSeenAt: number) => call<{ json: string; at: number } | null>("live_game_changes", { lastSeenAt }),
+  status: () => call<LiveStatus>("live_status"),
+};
 export const loader = {
   status: () => call<LoaderInfo>("loader_status"),
   plan: (target: LoaderTarget) => call<LoaderSwitchPlan>("loader_switch_plan", { target }),

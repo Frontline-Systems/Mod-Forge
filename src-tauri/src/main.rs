@@ -4,6 +4,7 @@ mod commands;
 mod artwork;
 mod installer;
 mod manage;
+mod live;
 mod runtime;
 mod saves;
 mod studio;
@@ -130,6 +131,8 @@ fn main() {
             runtime::runtime_restart_elevated,
             runtime::runtime_export_diagnostics,
             runtime::runtime_safe_mode,
+            live::live_game_changes,
+            live::live_status,
             runtime::loader_status,
             runtime::loader_switch_plan,
             runtime::loader_switch_apply,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../app/AppContext";
+import { liveGame } from "../../lib/api";
 import { DEFAULT_PREFS, parsePrefs, sanitise, serialisePrefs, type Prefs } from "./model";
 
 /**
@@ -26,6 +27,20 @@ export function useLivePrefs() {
     timer.current = window.setTimeout(save, 350);
   }, [save]);
   useEffect(() => () => { window.clearTimeout(timer.current); }, []);
+  // Changes made inside the game arrive through a shared file; adopt them (the Desktop's own saves are never echoed back).
+  const seen = useRef(0);
+  useEffect(() => {
+    let stop = false;
+    const poll = async () => {
+      try {
+        const c = await liveGame.changes(seen.current);
+        if (c && !stop) { seen.current = c.at; const p = parsePrefs(c.json); setPrefs(p); void setSetting("live_prefs", serialisePrefs(p)); }
+      } catch { /* the preview and non-Windows hosts have no game file */ }
+    };
+    const t = window.setInterval(poll, 3000);
+    void poll();
+    return () => { stop = true; window.clearInterval(t); };
+  }, [setSetting]);
   const reset = useCallback(() => { setPrefs(DEFAULT_PREFS); void setSetting("live_prefs", serialisePrefs(DEFAULT_PREFS)); }, [setSetting]);
   return { prefs, update, reset, replace: (p: Prefs) => { setPrefs(p); void setSetting("live_prefs", serialisePrefs(p)); } };
 }

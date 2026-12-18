@@ -144,7 +144,9 @@ fn run() {
     let modules = module_names();
     log(&format!("loaded modules ({}): {}", modules.len(), modules.join(", ")));
     for p in interesting_module_paths() { log(&format!("module path (position in load order): {p}")); }
-    log(&format!("anti-cheat module present (heuristic): {}", looks_like_anticheat(&modules)));
+    let anticheat = looks_like_anticheat(&modules);
+    log(&format!("anti-cheat module present (heuristic): {anticheat}"));
+    if anticheat { log("live: the in-game menu is not started while an anti-cheat module is present"); } else { crate::live::start(log); }
     let (size, hash) = match std::fs::read(&path) { Ok(b) => (b.len() as u64, blake3::hash(&b).to_hex().to_string()), Err(e) => { log(&format!("could not read executable for fingerprint: {e}")); (0, String::new()) } };
     log(&format!("executable size {size}, blake3 {hash}"));
     let Some(token) = make_token() else { log("could not create the connection token; runtime will not start"); return; };

@@ -4,6 +4,7 @@ import { Button, PageHead, Panel, Pill, Segmented, Switch } from "../../componen
 import { useApp } from "../../app/AppContext";
 import { LiveMenu, menuClass, menuStyle, useMenuController } from "./LiveMenu";
 import { useLivePrefs } from "./usePrefs";
+import { liveGame, type LiveStatus } from "../../lib/api";
 import {
   ACTIONS, DEFAULT_BINDS, GAME_ADAPTERS, LAYOUTS, MENU_THEMES, PAD_BUTTONS, findConflicts, keyLabel, parsePrefs, serialisePrefs, themeById,
   type ActionId, type Corner, type LayoutId, type Prefs,
@@ -42,7 +43,7 @@ export function LiveSettings() {
       {tab === "look" && <Look prefs={prefs} update={update} />}
       {tab === "controls" && <Controls prefs={prefs} update={update} reset={() => update((p) => ({ ...p, binds: DEFAULT_BINDS, openMode: "toggle", navSpeed: 3 }))} />}
       {tab === "games" && <Games prefs={prefs} update={update} />}
-      {tab === "install" && <Install prefs={prefs} reset={reset} replace={replace} />}
+      {tab === "install" && <Install prefs={prefs} update={update} reset={reset} replace={replace} />}
     </div>
   );
 }
@@ -256,15 +257,19 @@ function Games({ prefs, update }: { prefs: Prefs; update: Update }) {
 }
 
 // ------------------------------------------------------------------ installation & diagnostics tab
-function Install({ prefs, reset, replace }: { prefs: Prefs; reset: () => void; replace: (p: Prefs) => void }) {
+function Install({ prefs, update, reset, replace }: { prefs: Prefs; update: Update; reset: () => void; replace: (p: Prefs) => void }) {
   const { settings } = useApp();
+  const [live, setLive] = useState<LiveStatus | null>(null);
+  useEffect(() => { let off = false; const f = () => liveGame.status().then((s) => { if (!off) setLive(s); }).catch(() => undefined); f(); const t = window.setInterval(f, 3000); return () => { off = true; window.clearInterval(t); }; }, []);
+  const st = live?.status ?? null;
+  const fresh = !!st && Date.now() / 1000 - st.updatedAt < 10;
   const text = serialisePrefs(prefs);
   const [paste, setPaste] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const stored = ((settings as Record<string, string>).live_prefs ?? "").length;
   const parts: { name: string; status: string; tone: "ok" | "warn" | "plain" }[] = [
-    { name: "ModForge In-Game Menu", status: "Not built yet. Simulated in Desktop only", tone: "warn" },
-    { name: "ModForge ASI Loader", status: "In development", tone: "plain" },
+    { name: "ModForge In-Game Menu", status: fresh ? `Running in the game (${st!.overlay})` : "Built into the runtime (v0.4.25). Not verified in a game yet", tone: fresh && st!.overlay === "ok" ? "ok" : "warn" },
+    { name: "ModForge ASI Loader", status: "Experimental. Opt-in from Runtime Centre", tone: "warn" },
     { name: "ModForge Core Runtime", status: "Installable from Runtime Centre. Writes are off", tone: "ok" },
     { name: "Native Game API", status: "Planned", tone: "plain" },
     { name: "Script Framework", status: "Planned", tone: "plain" },
@@ -280,8 +285,15 @@ function Install({ prefs, reset, replace }: { prefs: Prefs; reset: () => void; r
         </div>
         <div className="faint small" style={{ marginTop: 8 }}>Install, update and repair become available when there is an in-game menu to manage. Nothing is installed into any game today.</div>
       </Panel>
-      <Panel title="Synchronisation">
-        <p className="muted" style={{ margin: 0, maxWidth: "76ch" }}>Menu preferences are saved in ModForge Desktop and restored on the next launch. They are stored as one settings value so the in-game menu can read the same copy once it exists. Nothing is synchronised with a game yet.</p>
+      <Panel title="In-game menu">
+        <p className="muted" style={{ margin: "0 0 12px", maxWidth: "76ch" }}>The in-game menu is drawn as a separate window over GTA V Legacy, so the game must run in <strong>borderless windowed</strong> mode (Windows cannot draw over exclusive fullscreen). It needs the ModForge Runtime, and it is untested in a real game until you run the checks in docs/LIVE_INGAME.md. Every game function stays disabled.</p>
+        <Field label="Show the menu in the game" hint="Off hides it completely. Takes effect within a second."><Switch label="Show the menu in the game" checked={prefs.ingameEnabled} onChange={(v) => update((p) => ({ ...p, ingameEnabled: v }))} /></Field>
+        <Field label="Keyboard focus while open" hint="Focus: the menu takes focus so the game does not also get the keys (the game pauses, like Alt-Tab). Poll: the game keeps focus and still sees the keys."><Segmented label="Input mode" value={prefs.inputMode} options={[{ value: "focus", label: "Focus (recommended)" }, { value: "poll", label: "Poll" }]} onChange={(v) => update((p) => ({ ...p, inputMode: v }))} /></Field>
+        <Field label="Synchronisation" hint="Changes made in the game (layout, section) arrive here within a few seconds. Last change wins."><Pill tone={live?.prefsFile ? "ok" : "plain"}>{live?.prefsFile ? "Preferences file in place" : "Created when you next change a setting"}</Pill></Field>
+        <dl className="kv" style={{ marginTop: 10 }}>
+          <dt>Last report from the game</dt><dd>{st ? (fresh ? "Running now" : `Not running (last seen ${new Date(st.updatedAt * 1000).toLocaleString()})`) : "None yet. Start GTA V with the ModForge Loader and Runtime."}</dd>
+          {st && <><dt>Overlay</dt><dd>{st.overlay}{st.error ? `: ${st.error}` : ""}</dd><dt>Game window found</dt><dd>{st.gameWindow ? "Yes" : "No"}</dd><dt>Controller</dt><dd>{st.controller ? "Detected" : "Not detected"}</dd><dt>Frames drawn</dt><dd>{st.renders} (average {st.avgRenderMs.toFixed(2)} ms, slowest {st.maxRenderMs.toFixed(2)} ms)</dd><dt>Slow loop passes</dt><dd>{st.loopOverruns}</dd></>}
+        </dl>
       </Panel>
       <Panel title="Diagnostics">
         <dl className="kv"><dt>Preferences version</dt><dd>{prefs.v}</dd><dt>Saved size</dt><dd>{stored} characters of 8000</dd><dt>Layout / theme</dt><dd>{prefs.layout} / {themeById(prefs.theme).name}</dd><dt>Game previewed</dt><dd>{GAME_ADAPTERS.find((g) => g.id === prefs.gameId)?.name}</dd></dl>

@@ -202,6 +202,10 @@ export interface Prefs {
   sounds: boolean;
   notifyPos: Corner;
   openMode: "toggle" | "hold";
+  /** Show the menu inside the game at all. */
+  ingameEnabled: boolean;
+  /** focus: the menu takes keyboard focus while open, so the game does not also receive the keys (the game pauses like an Alt-Tab). poll: never takes focus; the game still sees the keys. */
+  inputMode: "focus" | "poll";
   navSpeed: number; // 1..5
   highContrast: boolean;
   reduceMotion: boolean;
@@ -212,7 +216,7 @@ export interface Prefs {
 }
 export const DEFAULT_PREFS: Prefs = {
   v: 1, gameId: "gta5-legacy", layout: "B", theme: "red", accent: null, background: null, transparency: 92, size: 100, posX: "center", posY: "middle",
-  fontScale: 100, animations: true, sounds: false, notifyPos: "top-right", openMode: "toggle", navSpeed: 3, highContrast: false, reduceMotion: false,
+  fontScale: 100, animations: true, sounds: false, notifyPos: "top-right", openMode: "toggle", ingameEnabled: true, inputMode: "focus", navSpeed: 3, highContrast: false, reduceMotion: false,
   emergencyInstalled: true, lastSection: "vehicles", binds: DEFAULT_BINDS,
 };
 
@@ -245,6 +249,8 @@ export function sanitise(raw: unknown): Prefs {
     sounds: bool(r.sounds, D.sounds),
     notifyPos: oneOf(r.notifyPos, ["top-left", "top-right", "bottom-left", "bottom-right"] as const, D.notifyPos),
     openMode: oneOf(r.openMode, ["toggle", "hold"] as const, D.openMode),
+    ingameEnabled: bool(r.ingameEnabled, D.ingameEnabled),
+    inputMode: oneOf(r.inputMode, ["focus", "poll"] as const, D.inputMode),
     navSpeed: clamp(r.navSpeed, 1, 5, D.navSpeed),
     highContrast: bool(r.highContrast, D.highContrast),
     reduceMotion: bool(r.reduceMotion, D.reduceMotion),
