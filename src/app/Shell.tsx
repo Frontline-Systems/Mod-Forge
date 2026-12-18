@@ -103,7 +103,7 @@ export function Shell() {
       <nav className="rail" aria-label="Main">
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 48 36" aria-hidden="true">
-            <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--ember-hot)" /><stop offset="1" stopColor="var(--ember)" /></linearGradient></defs>
+            <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={{ stopColor: "var(--ember-hot)" }} /><stop offset="1" style={{ stopColor: "var(--ember)" }} /></linearGradient></defs>
             <path fill="url(#mfg)" d="M2 34 13 2l11 17L35 2l11 32h-8.5L33 17l-9 15-9-15-4.5 17z" />
           </svg>
           <div className="wordmark">MODFORGE</div>
