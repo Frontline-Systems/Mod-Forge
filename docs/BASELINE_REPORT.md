@@ -78,8 +78,23 @@ How to run P1: B4 first (uninstall), then P1 is a clean reinstall, so the order 
 | B2 | Not run |
 | B3a / B3b | Not run |
 | B4 | Not run |
-| P1 | Not run; needs the 0.4.15 build |
-| D1 | Not run; needs the 0.4.15 build |
+| P1 | **Not tested.** The first export shows ModForge ran as administrator, so the non-admin flow was not exercised |
+| D1 | **Passed** (0.4.16, Windows 10 22H2). Evidence below |
 | B5 | Deferred (phase 2) |
 
 M0 is complete when B2, B3, B4, P1 and D1 are done and reviewed. Only then does implementation of the ModForge loader begin.
+
+
+## D1 evidence: first real diagnostics export (app and runtime 0.4.16)
+Facts read directly from the export:
+- Windows 10.0.19045 (22H2). ModForge ran as administrator (so P1 is untested). GTA5.exe running from `D:\Grand Theft Auto V Legacy`.
+- Runtime 0.4.16 `current`, loader `bundled`, both files verify. Build fingerprint unchanged from B0. Anti-cheat module not seen. Writes off.
+- Two separate 0.4.16 launches are in the log. Each has exactly one "client connected" and one "client disconnected" line while Runtime Centre was polling, so the log-noise fix (0.4.15) is **confirmed on a real PC**. The ~280 older lines above them are 0.4.14 spam that was never cleared.
+
+Observations (module lists give names only, so these are "consistent with", not proof):
+- `DINPUT8.dll` appears twice in the module list: once early (static imports) and once later, after Comctl32. That fits GTA5.exe importing dinput8 so the game-folder proxy is loaded at process start, with the proxy then loading the real System32 copy. `modforge_runtime.asi` appears near the end.
+- `VCRUNTIME140.dll` is loaded after our ASI: the runtime links the dynamic C runtime. A PC without the redistributable could fail to load it.
+
+Gaps found and addressed in 0.4.17: log lines had no timestamps (B2 timing not derivable), the old log flooded the export tail, no full paths for dinput8.dll, no previous-launch logs. 0.4.17 adds UTC timestamps, a fresh log per launch (keeping two previous), full paths and load-order positions of dinput8.dll / our ASI, previous-launch logs in the export, and a static C runtime build (hard CI check in the Windows test build).
+
+Still required before the loader starts: B2, B3a, B3b, B4, P1 (as non-admin), and a D1 re-export on 0.4.17.

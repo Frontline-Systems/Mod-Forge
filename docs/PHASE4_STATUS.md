@@ -37,3 +37,9 @@ Brief received 2026-12-18 (v0.4.16 connected to GTA V Legacy on a real PC). This
 - Behaviour of every code path added after 0.4.14 (log fixes, administrator flow, diagnostics export, redesign) on real Windows is unverified beyond the user's report that 0.4.16 connects.
 - Code signing, SmartScreen and antivirus behaviour for an unsigned proxy DLL.
 - Reproducibility of the bundled third-party loader binary and validation of its signature chain.
+
+
+## Update (0.4.17)
+- D1 passed on 0.4.16; evidence in BASELINE_REPORT. Log fix confirmed on a real PC.
+- 0.4.17: timestamps, per-launch logs, dinput8 full paths, previous logs in export, static C runtime.
+- Loader implementation has **not** started. Gate: B2, B3a/b, B4, P1 recorded.

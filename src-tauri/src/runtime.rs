@@ -253,6 +253,10 @@ pub async fn runtime_export_diagnostics(app: AppHandle, state: State<'_, AppStat
         }
         line("---- runtime.log (last 300 lines) ----".into());
         for l in tail(&runtime_dir().join("runtime.log"), 300) { line(l); }
+        for (n, label) in [(1, "previous launch"), (2, "the launch before that")] {
+            let p = runtime_dir().join(format!("runtime.log.{n}"));
+            if p.is_file() { line(format!("---- runtime.log.{n} ({label}, last 150 lines) ----")); for l in tail(&p, 150) { line(l); } }
+        }
         let dir = runtime_dir();
         std::fs::create_dir_all(&dir).map_err(|e| Error::Io { context: "Could not create the folder".into(), source: e })?;
         let name = format!("diagnostics-{}.txt", chrono_stamp());

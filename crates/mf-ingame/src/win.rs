@@ -20,6 +20,33 @@ fn data_dir() -> PathBuf {
 /// The log is kept small: past this size the current file becomes runtime.log.1 (replacing the previous one) and a new one starts.
 const LOG_MAX_BYTES: u64 = 512 * 1024;
 
+/// "YYYY-MM-DD HH:MM:SS" in UTC, from the system clock (no extra dependency).
+fn utc_stamp() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // civil-from-days (Howard Hinnant's algorithm)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02}", rem / 3600, (rem % 3600) / 60, rem % 60)
+}
+
+/// Each game launch starts a fresh runtime.log. The previous two launches are kept as runtime.log.1 and runtime.log.2 (bounded, and
+/// a crash in the last launch is still readable after the next one starts).
+fn start_launch_log() {
+    let _ = std::fs::create_dir_all(data_dir());
+    let (cur, one, two) = (data_dir().join("runtime.log"), data_dir().join("runtime.log.1"), data_dir().join("runtime.log.2"));
+    let _ = std::fs::remove_file(&two);
+    let _ = std::fs::rename(&one, &two);
+    let _ = std::fs::rename(&cur, &one);
+}
+
 fn log(line: &str) {
     let _ = std::fs::create_dir_all(data_dir());
     let path = data_dir().join("runtime.log");
@@ -28,7 +55,7 @@ fn log(line: &str) {
         let _ = std::fs::rename(&path, data_dir().join("runtime.log.1"));
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(f, "{line}");
+        let _ = writeln!(f, "{} {line}", utc_stamp());
     }
 }
 
@@ -49,6 +76,25 @@ fn module_names() -> Vec<String> {
         let mut name = [0u16; 260];
         let len = unsafe { K32GetModuleBaseNameW(p, *m, name.as_mut_ptr(), name.len() as u32) } as usize;
         if len > 0 { out.push(String::from_utf16_lossy(&name[..len])); }
+    }
+    out
+}
+
+/// Full paths of the modules that matter for loader design (the DirectInput proxy and our own plugin). Names alone cannot tell two DINPUT8.dll apart.
+fn interesting_module_paths() -> Vec<String> {
+    let mut mods = [std::ptr::null_mut(); 1024];
+    let mut needed = 0u32;
+    let p = unsafe { GetCurrentProcess() };
+    if unsafe { K32EnumProcessModules(p, mods.as_mut_ptr(), std::mem::size_of_val(&mods) as u32, &mut needed) } == 0 { return vec![]; }
+    let n = (needed as usize / std::mem::size_of::<*mut core::ffi::c_void>()).min(mods.len());
+    let mut out = vec![];
+    for (i, m) in mods[..n].iter().enumerate() {
+        let mut buf = [0u16; 1024];
+        let len = unsafe { GetModuleFileNameW(*m, buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        if len == 0 { continue; }
+        let path = String::from_utf16_lossy(&buf[..len]);
+        let lower = path.to_lowercase();
+        if lower.ends_with("dinput8.dll") || lower.ends_with("modforge_runtime.asi") { out.push(format!("#{} {path}", i + 1)); }
     }
     out
 }
@@ -88,6 +134,7 @@ impl Write for Pipe {
 }
 
 fn run() {
+    start_launch_log();
     let path = exe_path();
     let exe_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     log(&format!("---- ModForge Core Runtime {RUNTIME_VERSION} starting ----"));
@@ -96,6 +143,7 @@ fn run() {
     log(&format!("edition (from file name): {edition}"));
     let modules = module_names();
     log(&format!("loaded modules ({}): {}", modules.len(), modules.join(", ")));
+    for p in interesting_module_paths() { log(&format!("module path (position in load order): {p}")); }
     log(&format!("anti-cheat module present (heuristic): {}", looks_like_anticheat(&modules)));
     let (size, hash) = match std::fs::read(&path) { Ok(b) => (b.len() as u64, blake3::hash(&b).to_hex().to_string()), Err(e) => { log(&format!("could not read executable for fingerprint: {e}")); (0, String::new()) } };
     log(&format!("executable size {size}, blake3 {hash}"));

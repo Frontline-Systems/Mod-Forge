@@ -20,6 +20,7 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version
 const tauri = JSON.parse(readFileSync(join(root, "src-tauri", "tauri.conf.json"), "utf8")).version;
 if (!cargo || cargo !== pkg || cargo !== tauri) die(`version mismatch: Cargo ${cargo}, package.json ${pkg}, tauri.conf.json ${tauri}`);
 const version = cargo;
+const dynamicCrt = (b) => /vcruntime\d*\.dll|api-ms-win-crt-/i.test(b.toString("latin1"));
 
 if (process.argv.includes("--verify")) {
   const m = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
@@ -31,6 +32,7 @@ if (process.argv.includes("--verify")) {
   }
   if (m.loader && !existsSync(join(out, m.loader.licenceFile))) die("bundled loader has no notices file");
   if (m.loader && !existsSync(join(out, "LICENSE-loader.txt"))) die("bundled loader has no licence text");
+  if (process.argv.includes("--require-static-crt") && dynamicCrt(readFileSync(join(out, m.asi.name)))) die("the bundled runtime depends on the dynamic Visual C++ runtime");
   if (process.argv.includes("--require-loader") && !m.loader) die("the loader is required in this build but is not bundled");
   console.log(`runtime bundle OK: v${m.runtimeVersion}, asi ${m.asi.sha256.slice(0, 12)}…, loader ${m.loader ? "bundled" : "NOT bundled (separate prerequisite)"}`);
   process.exit(0);
@@ -44,8 +46,19 @@ if (process.platform !== "win32" && !process.env.FORCE_RUNTIME_BUILD) {
 // ---- compile the ASI
 const args = ["build", "--release", "-p", "mf-ingame", "--locked"];
 if (process.env.RUNTIME_TARGET) args.push("--target", process.env.RUNTIME_TARGET);
-execFileSync("cargo", args, { cwd: root, stdio: "inherit" });
-const tdir = process.env.CARGO_TARGET_DIR || join(root, "target");
+// On MSVC the Rust default links the Visual C++ runtime dynamically (VCRUNTIME140.dll). A plugin loaded into someone else's process must
+// not depend on a redistributable that may be missing, so the runtime is built with the C runtime linked statically. A separate target
+// directory keeps these flags from forcing a rebuild of the desktop app.
+const target = process.env.RUNTIME_TARGET ?? "";
+const msvc = target ? target.includes("msvc") : process.platform === "win32";
+const env = { ...process.env };
+let tdir = process.env.CARGO_TARGET_DIR || join(root, "target");
+if (msvc) {
+  env.RUSTFLAGS = `${env.RUSTFLAGS ?? ""} -C target-feature=+crt-static`.trim();
+  tdir = join(tdir, "runtime-static");
+  env.CARGO_TARGET_DIR = tdir;
+}
+execFileSync("cargo", args, { cwd: root, stdio: "inherit", env });
 const dll = join(tdir, process.env.RUNTIME_TARGET ?? "", "release", "modforge_runtime.dll");
 if (!existsSync(dll)) die("compiled library not found at " + dll);
 
@@ -53,6 +66,10 @@ mkdirSync(out, { recursive: true });
 for (const f of ["modforge_runtime.asi", "dinput8.dll", "manifest.json", "LICENSE-loader.txt", "THIRD_PARTY_NOTICES.txt"]) rmSync(join(out, f), { force: true });
 copyFileSync(dll, join(out, "modforge_runtime.asi"));
 const asiBytes = readFileSync(join(out, "modforge_runtime.asi"));
+if (dynamicCrt(asiBytes)) {
+  const m = "the runtime imports the dynamic Visual C++ / UCRT libraries; it would fail to load on a PC without them";
+  if (process.argv.includes("--require-static-crt")) die(m); else console.warn("build-runtime: WARNING: " + m);
+} else console.log("build-runtime: runtime has no dynamic C runtime dependency");
 
 // ---- optional ASI loader: only when the lock file says redistribution has been verified
 let loader = null;

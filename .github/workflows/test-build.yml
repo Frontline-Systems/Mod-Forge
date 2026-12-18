@@ -22,14 +22,14 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - name: Build runtime bundle (ASI + manifest) and check versions match
-        run: node scripts/build-runtime.mjs
+        run: node scripts/build-runtime.mjs --require-static-crt
       - run: cargo test --workspace --exclude modforge
       - uses: tauri-apps/tauri-action@v0
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Verify the runtime travelled with the app
-        run: node scripts/build-runtime.mjs --verify --require-loader
+        run: node scripts/build-runtime.mjs --verify --require-loader --require-static-crt
       - name: Check the built installer contains the runtime and loader (compares hashes)
         shell: pwsh
         run: |
