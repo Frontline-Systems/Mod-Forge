@@ -29,6 +29,7 @@ const NAV: { title: string | null; items: NavItem[] }[] = [
     { label: "Installed Mods", to: "/installer", icon: "layers", match: () => false },
     { label: "Repair Centre", to: "/repair", icon: "wrench", match: at("/repair") },
     { label: "Runtime Centre", to: "/runtime", icon: "terminal", match: at("/runtime") },
+    { label: "ModForge Live", to: "/live", icon: "gamepad", match: at("/live") },
     { label: "Backups", to: "/backups", icon: "backups", match: at("/backups") },
   ] },
   { title: null, items: [

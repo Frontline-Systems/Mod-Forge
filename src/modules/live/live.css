@@ -1,0 +1,68 @@
+/* ModForge Live menu. Scoped to .lv so it never touches the app's own theme; the menu has its own colour themes. */
+.lv { --lv-accent: #d92b30; --lv-hot: #ee3a3f; --lv-on: #fff; --lv-panel: rgba(23,24,27,.92); --lv-row: rgba(255,255,255,.055); --lv-line: rgba(255,255,255,.09); --lv-text: #f1f1f3; --lv-muted: #a3a4ab;
+  color: var(--lv-text); font-family: "Segoe UI", Inter, system-ui, sans-serif; font-size: calc(15px * var(--lv-font, 1)); line-height: 1.25; user-select: none; }
+.lv.hc { --lv-muted: #d8d8dc; --lv-line: rgba(255,255,255,.4); --lv-row: rgba(255,255,255,.12); }
+.lv .panel { background: var(--lv-panel); border: 1px solid var(--lv-line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.55); overflow: hidden; }
+.lv .head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px; border-bottom: 3px solid var(--lv-accent); margin: 0 12px; padding-left: 4px; padding-right: 4px; }
+.lv .head .name { white-space: nowrap; font-weight: 700; letter-spacing: .02em; font-size: 1.25em; }
+.lv .head .co { white-space: nowrap; margin-left: auto; padding-left: 14px; border-left: 1px solid var(--lv-line); color: var(--lv-muted); font-size: .85em; }
+.lv .row { display: flex; align-items: center; gap: 14px; min-height: 2.9em; padding: 0 14px; border-radius: 6px; cursor: pointer; }
+.lv .row + .row { border-top: 1px solid var(--lv-line); }
+.lv .row .ico { width: 22px; display: grid; place-items: center; flex: none; opacity: .9; }
+.lv .row .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lv .row .val { color: var(--lv-muted); font-size: .9em; white-space: nowrap; }
+.lv .row.sel { background: var(--lv-accent); color: var(--lv-on); border-top-color: transparent; }
+.lv .row.sel + .row { border-top-color: transparent; }
+.lv .row.sel .val { color: var(--lv-on); opacity: .85; }
+.lv .row:hover:not(.sel) { background: var(--lv-row); }
+.lv.anim .row, .lv.anim .tile, .lv.anim .navbtn { transition: background .12s ease, color .12s ease; }
+.lv .keys { display: flex; align-items: center; gap: 14px; padding: 10px 16px 12px; border-top: 1px solid var(--lv-line); color: var(--lv-muted); font-size: .8em; }
+.lv .keys kbd { font: inherit; border: 1px solid var(--lv-line); border-radius: 4px; padding: 1px 6px; color: var(--lv-text); background: var(--lv-row); margin-right: 4px; }
+
+/* A: compact */
+.lv-A .panel { width: 350px; }
+.lv-A .list { padding: 8px 10px 4px; }
+.lv-A .crumb { display: flex; align-items: center; gap: 8px; padding: 10px 16px 2px; color: var(--lv-muted); font-size: .85em; cursor: pointer; }
+
+/* B: control panel */
+.lv-B .panel { width: 490px; }
+.lv-B .body { display: flex; min-height: 440px; }
+.lv-B .rail { width: 58px; border-right: 1px solid var(--lv-line); padding: 10px 7px; display: flex; flex-direction: column; gap: 4px; flex: none; }
+.lv-B .navbtn { height: 44px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; color: var(--lv-text); opacity: .9; border: 0; background: transparent; }
+.lv-B .navbtn:hover { background: var(--lv-row); }
+.lv-B .navbtn.on { background: var(--lv-accent); color: var(--lv-on); opacity: 1; }
+.lv-B .navbtn.focus { outline: 2px solid var(--lv-hot); outline-offset: -2px; }
+.lv-B .content { flex: 1; min-width: 0; padding: 10px 12px 12px; }
+.lv-B .title { display: flex; align-items: center; gap: 12px; font-size: 1.35em; font-weight: 700; padding: 4px 6px 10px; }
+.lv-B .sub { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; margin: 14px 6px 6px; }
+.lv-B .sub small { font-weight: 400; color: var(--lv-muted); font-size: .75em; }
+.lv-B .rows { border: 1px solid var(--lv-line); border-radius: 8px; overflow: hidden; background: rgba(255,255,255,.02); }
+.lv-B .rows .row { border-radius: 0; }
+.lv-B .rows .row .bm { margin-left: auto; opacity: .85; }
+
+/* C: controller */
+.lv-C .panel { width: 520px; }
+.lv-C .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 14px 14px; }
+.lv-C .tile { display: flex; align-items: center; gap: 16px; padding: 0 20px; height: 4.3em; border-radius: 8px; background: var(--lv-row); font-size: 1.2em; font-weight: 600; cursor: pointer; }
+.lv-C .tile:hover:not(.sel) { background: rgba(255,255,255,.1); }
+.lv-C .tile.sel { background: var(--lv-accent); color: var(--lv-on); }
+.lv-C .tile.empty { background: transparent; cursor: default; }
+.lv-C .list { padding: 8px 14px 6px; }
+.lv-C .list .row { min-height: 3.4em; font-size: 1.1em; }
+.lv-C .pad { display: flex; justify-content: center; gap: 28px; padding: 14px; background: rgba(0,0,0,.25); border-top: 1px solid var(--lv-line); font-size: .95em; }
+.lv-C .pad span { display: flex; align-items: center; gap: 10px; }
+.lv-C .pad i { width: 28px; height: 28px; border-radius: 50%; background: var(--lv-text); color: #111; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: .9em; }
+
+/* Stage: a stand-in for the game view in the Desktop preview. Not a screenshot of any game. */
+.lv-stage { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); min-height: 740px; background:
+  radial-gradient(120% 90% at 20% 10%, #2b3441 0%, transparent 55%), radial-gradient(90% 70% at 85% 90%, #3a2a2c 0%, transparent 60%), linear-gradient(180deg, #151a22, #0d0f13); }
+.lv-stage .label { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: rgba(255,255,255,.62); background: rgba(0,0,0,.45); padding: 4px 9px; border-radius: 6px; z-index: 3; }
+.lv-stage .slot { position: absolute; inset: 0; display: flex; padding: 22px; z-index: 2; pointer-events: none; }
+.lv-stage .slot > * { pointer-events: auto; }
+.lv-stage .toast { position: absolute; z-index: 4; max-width: 320px; padding: 10px 14px; border-radius: 8px; background: rgba(20,21,24,.95); border: 1px solid var(--lv-line, rgba(255,255,255,.15)); color: #f1f1f3; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.lv-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; align-items: start; }
+.lv-compare .cell { background: #0f1013; border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: grid; justify-items: center; gap: 10px; }
+.lv-compare .cap { font-weight: 600; justify-self: start; }
+.swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.swatch.on { border-color: var(--text); }
+.bind { min-width: 96px; }

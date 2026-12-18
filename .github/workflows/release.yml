@@ -24,6 +24,7 @@ jobs:
         with: { workspaces: ". -> target" }
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:ui
       - run: cargo test --workspace --exclude modforge
       - uses: tauri-apps/tauri-action@v0
         env:

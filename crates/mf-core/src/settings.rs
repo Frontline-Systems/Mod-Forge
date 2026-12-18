@@ -29,6 +29,8 @@ pub const DEFS: &[Def] = &[
     Def { key: "theme", default: "forge", kind: Kind::Theme },
     Def { key: "bg_style", default: "charcoal", kind: Kind::Enum(&["charcoal", "black"]) },
     Def { key: "custom_themes", default: "[]", kind: Kind::JsonList(98_304) },
+    // ModForge Live menu preferences: one compact JSON object, validated again by the app when it is read.
+    Def { key: "live_prefs", default: "", kind: Kind::Text(8_000) },
     Def { key: "seasonal_auto", default: "false", kind: Kind::Bool },
     Def { key: "seasonal_dismissed", default: "", kind: Kind::Text(40) },
     Def { key: "seasonal_fx", default: "true", kind: Kind::Bool },
@@ -142,6 +144,8 @@ mod tests {
         assert!(validate("ui_scale", "300").is_err());
         assert!(validate("banner_height", "abc").is_err());
         assert!(validate("seasonal_dismissed", "line\nbreak").is_err());
+        assert!(validate("live_prefs", "{\"layout\":\"B\"}").is_ok());
+        assert!(validate("live_prefs", &"x".repeat(8_001)).is_err());
         assert!(validate("custom_themes", "[]").is_ok());
         assert!(validate("custom_themes", "{\"a\":1}").is_err());
         assert!(validate("custom_themes", "[1]").is_err());

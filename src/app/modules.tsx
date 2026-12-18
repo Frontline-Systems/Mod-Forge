@@ -9,6 +9,7 @@ import { SaveStudio } from "../modules/savestudio/SaveStudio";
 import { ModInstaller } from "../modules/installer/ModInstaller";
 import { RepairCentre } from "../modules/installer/RepairCentre";
 import { RuntimeCentre } from "../modules/runtime/RuntimeCentre";
+import { LiveSettings } from "../modules/live/LiveSettings";
 import { Backups } from "../modules/backups/Backups";
 import { Settings } from "../modules/settings/Settings";
 
@@ -40,6 +41,7 @@ export const modules: ModuleDef[] = [
   { id: "studio", label: "Game File Studio", path: "/studio", icon: "studio", group: "tools", hidden: true, element: <Studio /> },
   { id: "installer", label: "Mod Installer", path: "/installer", icon: "plus", group: "tools", hidden: true, element: <ModInstaller /> },
   { id: "runtime", label: "Runtime Centre", path: "/runtime", icon: "terminal", group: "tools", hidden: true, element: <RuntimeCentre /> },
+  { id: "live", label: "In-Game Menu", path: "/live", icon: "gamepad", group: "tools", hidden: true, element: <LiveSettings /> },
   { id: "repair", label: "Repair Centre", path: "/repair", icon: "refresh", group: "tools", hidden: true, element: <RepairCentre /> },
   { id: "backups", label: "Backups", path: "/backups", icon: "backups", group: "tools", hidden: true, element: <Backups /> },
   { id: "profiles", label: "Profiles", path: "/profiles", icon: "profiles", group: "tools", hidden: true, element: <Profiles /> },

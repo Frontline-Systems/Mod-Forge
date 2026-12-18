@@ -21,6 +21,7 @@ jobs:
         with: { workspaces: ". -> target" }
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:ui
       - name: Build runtime bundle (ASI + manifest) and check versions match
         run: node scripts/build-runtime.mjs --require-static-crt
       - run: cargo test --workspace --exclude modforge
