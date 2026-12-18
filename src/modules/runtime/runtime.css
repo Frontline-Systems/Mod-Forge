@@ -1,0 +1,98 @@
+/* Runtime Centre. Uses the app's theme variables so every theme works. */
+.page.rc-page { max-width: 1340px; padding-left: 28px; padding-right: 28px; }
+.rc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.rc-head-l { display: flex; gap: 14px; align-items: stretch; }
+.rc-bar { width: 6px; border-radius: 2px; background: var(--ember); box-shadow: 0 0 14px var(--glow); flex: none; }
+.rc-head h1 { margin: 0; font-family: var(--font-display); font-size: 30px; line-height: 1.1; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: 0; }
+.rc-head p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.rc-exp { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--ember); color: var(--text); background: var(--ember-wash); border-radius: 8px; padding: 7px 14px; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.rc-exp svg { color: var(--ember-hot); }
+
+.rc-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.rc-card h2 { margin: 0; font-family: var(--font-display); font-size: 21px; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: 0; }
+.rc-card .rc-sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.rc-grid2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; margin-top: 14px; }
+.rc-stack { display: grid; gap: 14px; margin-top: 14px; }
+
+/* what is the runtime */
+.rc-what { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0; align-items: center; }
+.rc-what-l { padding-right: 26px; border-right: 1px solid var(--line); }
+.rc-what-l p { margin: 10px 0 14px; color: var(--muted); font-size: 15px; line-height: 1.5; max-width: 520px; }
+.rc-tags { display: flex; gap: 10px; flex-wrap: wrap; }
+.rc-tag { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--ember); background: var(--ember-wash); color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: 14px; font-weight: 500; }
+.rc-tag svg { color: var(--ember-hot); }
+.rc-diagram { display: flex; align-items: center; justify-content: center; gap: 0; padding-left: 26px; }
+.rc-node { white-space: nowrap; display: grid; justify-items: center; gap: 8px; color: var(--text); font-weight: 600; font-size: 15px; min-width: 130px; text-align: center; }
+.rc-node svg { color: var(--text); }
+.rc-node.glow svg { color: var(--ember-hot); filter: drop-shadow(0 0 10px var(--glow)); }
+.rc-wire { flex: 1; min-width: 60px; max-width: 150px; height: 2px; background: var(--ember); box-shadow: 0 0 12px var(--glow); margin-bottom: 26px; }
+
+/* status tiles */
+.rc-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; }
+.rc-tile { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 14px 18px; }
+.rc-tile .ti { display: grid; place-items: center; width: 44px; height: 44px; flex: none; }
+.rc-tile .tt { flex: 1; min-width: 0; }
+.rc-tile .tt b { display: block; font-size: 17px; color: var(--text); font-family: var(--font-display); }
+.rc-tile .tt span { color: var(--muted); font-size: 14px; }
+.rc-tile.ok { border-color: rgba(61, 220, 107, .38); background: linear-gradient(180deg, rgba(61, 220, 107, .07), var(--surface)); }
+.rc-tile.ok .ti, .rc-tile.ok .ts { color: var(--ok); }
+.rc-tile.warn { border-color: rgba(224, 164, 55, .45); background: linear-gradient(180deg, rgba(224, 164, 55, .09), var(--surface)); }
+.rc-tile.warn .ti, .rc-tile.warn .ts { color: var(--warn); }
+.rc-tile.bad { border-color: rgba(242, 85, 77, .45); background: linear-gradient(180deg, rgba(242, 85, 77, .09), var(--surface)); }
+.rc-tile.bad .ti, .rc-tile.bad .ts { color: var(--bad); }
+
+/* stepper */
+.rc-steps { margin-top: 14px; display: grid; gap: 0; position: relative; }
+.rc-step { display: flex; gap: 14px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border: 1px solid transparent; position: relative; }
+.rc-step + .rc-step { margin-top: 6px; }
+.rc-step .mk { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; border: 2px solid var(--line-strong); background: var(--surface); position: relative; z-index: 1; margin-top: 2px; }
+.rc-step.done .mk { background: var(--ok); border-color: var(--ok); color: #07140b; }
+.rc-step.active { border-color: var(--ember); background: var(--ember-wash); }
+.rc-step.active .mk { border-color: var(--ember); box-shadow: 0 0 10px var(--glow); }
+.rc-step b { display: block; font-size: 16px; color: var(--text); }
+.rc-step span { color: var(--muted); font-size: 14px; }
+.rc-step:not(:last-child)::after { content: ""; position: absolute; left: 23px; top: 38px; bottom: -14px; width: 2px; background: var(--line-strong); z-index: 0; }
+
+/* manage */
+.rc-acts { display: grid; gap: 10px; margin-top: 14px; }
+.rc-act-row { display: grid; grid-template-columns: 200px 1fr; align-items: center; gap: 0; }
+.rc-act-row .d { border-left: 1px solid var(--line-strong); padding-left: 14px; margin-left: 14px; color: var(--muted); font-size: 14px; line-height: 1.35; }
+.rc-act { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); font-weight: 600; font-size: 14.5px; cursor: pointer; width: 100%; text-align: left; }
+.rc-act:hover:not(:disabled) { border-color: var(--text); }
+.rc-act.primary { background: var(--ember); border-color: var(--ember-hot); box-shadow: 0 0 14px var(--glow); }
+.rc-act:disabled { opacity: .5; cursor: not-allowed; }
+.rc-banner { display: flex; align-items: center; gap: 12px; margin-top: 14px; border: 1px solid rgba(224, 164, 55, .5); background: rgba(224, 164, 55, .08); border-radius: 8px; padding: 10px 14px; color: var(--text); font-size: 14px; }
+.rc-banner svg { color: var(--warn); }
+
+/* components table */
+.rc-table { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.rc-tr { display: grid; grid-template-columns: 1.25fr 1.6fr 0.9fr; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); gap: 10px; }
+.rc-tr:first-child { border-top: 0; background: var(--raised); color: var(--muted); font-size: 14px; }
+.rc-tr b { color: var(--text); }
+.rc-tr .dd { color: var(--muted); font-size: 14px; }
+.rc-st { display: inline-flex; align-items: center; gap: 6px; justify-self: end; border-radius: 999px; padding: 4px 14px; font-size: 14px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--muted); }
+.rc-st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.rc-st.ok { color: var(--ok); border-color: rgba(61, 220, 107, .5); background: rgba(61, 220, 107, .08); }
+.rc-st.warn { color: var(--warn); border-color: rgba(224, 164, 55, .5); background: rgba(224, 164, 55, .08); }
+.rc-st.bad { color: var(--bad); border-color: rgba(242, 85, 77, .5); }
+
+/* help */
+.rc-help { display: grid; gap: 12px; margin-top: 14px; }
+.rc-trouble { margin-top: 14px; }
+.rc-trouble ol { list-style: decimal; margin: 10px 0 0; padding-left: 26px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.rc-trouble li b { color: var(--text); }
+
+/* advanced */
+.rc-adv-head { display: flex; align-items: center; gap: 14px; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; color: var(--text); cursor: pointer; text-align: left; margin-top: 14px; }
+.rc-adv-head b { font-size: 17px; font-family: var(--font-display); }
+.rc-adv-head span { color: var(--muted); font-size: 14px; }
+.rc-adv-head svg { transition: transform .15s; }
+.rc-adv-head.open svg { transform: rotate(180deg); }
+.rc-adv { display: grid; gap: 14px; margin-top: 14px; }
+
+@media (max-width: 1100px) {
+  .rc-tiles { grid-template-columns: repeat(2, 1fr); }
+  .rc-grid2, .rc-what { grid-template-columns: 1fr; }
+  .rc-what-l { border-right: 0; padding-right: 0; }
+  .rc-diagram { padding: 16px 0 0; }
+}
