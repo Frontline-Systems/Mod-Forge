@@ -23,6 +23,7 @@ mf-db.workspace = true
 mf-log.workspace = true
 mf-games.workspace = true
 mf-backup.workspace = true
+mf-rpf.workspace = true
 mf-studio.workspace = true
 mf-installer.workspace = true
 mf-manage.workspace = true

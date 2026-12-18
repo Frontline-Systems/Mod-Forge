@@ -1,0 +1,13 @@
+[package]
+name = "mf-rpf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mf-core.workspace = true
+serde.workspace = true
+blake3.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -11,6 +11,7 @@ use mf_studio::capabilities::{self, Capability};
 use mf_studio::explorer::{self, FileInfo, Listing, SearchResult};
 use mf_studio::journal::{self, RevertReport};
 use mf_studio::modsfolder::{self, ExecResult, PlanView, VerifyResult};
+use mf_studio::workspace;
 use mf_studio::mods::{self, InstallResult, InstallView, UninstallPlan};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -215,6 +216,108 @@ pub async fn mods_folder_verify(app: AppHandle, state: State<'_, AppState>, inst
         let r = modsfolder::verify(&st.0.db, &dir, &mut cb)?;
         let level = if r.problems.is_empty() { "info" } else { "warn" };
         st.0.activity(level, "studio", &format!("Mods folder check: {} files checked, {} problems", r.checked, r.problems.len()));
+        Ok(r)
+    })
+    .await
+}
+
+
+// -------------------------------------------------------------------- workspace management
+
+#[tauri::command]
+pub async fn workspace_inspect(app: AppHandle, state: State<'_, AppState>, installation_id: i64) -> CmdResult<workspace::Report> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let mut cb = progress_to(&app);
+        workspace::inspect(&st.0.db, &inst.game_id, &dir, &mut cb)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_estimate(state: State<'_, AppState>, installation_id: i64) -> CmdResult<workspace::Estimate> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        workspace::estimate(&inst.game_id, &dir)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_repair_file(state: State<'_, AppState>, installation_id: i64, rel: String, confirmed: bool) -> CmdResult<()> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        workspace::repair_file(&st.0.db, &inst.game_id, &dir, &rel, confirmed)?;
+        st.0.activity("info", "studio", &format!("Repaired workspace file {rel}"));
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_backup(app: AppHandle, state: State<'_, AppState>, installation_id: i64, rels: Option<Vec<String>>) -> CmdResult<mf_backup::BackupResult> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let mut cb = progress_to(&app);
+        let r = workspace::backup(&dir, &st.0.backup_root(), rels.as_deref(), &mut cb)?;
+        st.0.db.insert_backup(&mf_studio::journal::backup_record(&r))?;
+        st.0.activity("info", "studio", &format!("Workspace backup created ({} files)", r.file_count));
+        Ok(r)
+    })
+    .await
+}
+
+/// Backups made from the workspace, newest first.
+#[tauri::command]
+pub async fn workspace_backups(state: State<'_, AppState>) -> CmdResult<Vec<mf_db::BackupRecord>> {
+    let st = state.inner().clone();
+    blocking(move || Ok(st.0.db.list_backups()?.into_iter().filter(|b| b.label.starts_with("workspace")).collect())).await
+}
+
+#[tauri::command]
+pub async fn workspace_restore(app: AppHandle, state: State<'_, AppState>, installation_id: i64, backup_id: String, confirmed: bool) -> CmdResult<mf_backup::RestoreResult> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let rec = st.0.db.get_backup(&backup_id)?;
+        if !rec.label.starts_with("workspace") { return Err(Error::Blocked("That is not a workspace backup".into())); }
+        let mut cb = progress_to(&app);
+        let r = workspace::restore(&dir, std::path::Path::new(&rec.dest_path), &st.0.backup_root(), confirmed, &mut cb)?;
+        st.0.activity("info", "studio", &format!("Workspace restored from backup ({} files)", r.restored));
+        Ok(r)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_remove_plan(state: State<'_, AppState>, installation_id: i64) -> CmdResult<workspace::RemovePlan> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        workspace::plan_remove(&st.0.db, &inst.game_id, &dir)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn workspace_remove(app: AppHandle, state: State<'_, AppState>, installation_id: i64, include_changed: bool, reset: bool, confirmed: bool) -> CmdResult<workspace::RemoveResult> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let mut cb = progress_to(&app);
+        let backup_root = st.0.backup_root();
+        let r = if reset {
+            let (r, _) = workspace::reset(&st.0.db, &inst.game_id, &dir, &backup_root, include_changed, confirmed, &mut cb)?;
+            r
+        } else {
+            workspace::remove(&st.0.db, &inst.game_id, &dir, &backup_root, include_changed, confirmed, &mut cb)?
+        };
+        if let Some(b) = &r.backup { st.0.db.insert_backup(&mf_studio::journal::backup_record(b))?; }
+        st.0.activity("info", "studio", &format!("Workspace {}: {} files removed, {} unrelated files left alone", if reset { "reset" } else { "removed" }, r.removed, r.kept_other));
         Ok(r)
     })
     .await
@@ -427,4 +530,113 @@ pub fn studio_file_path(state: State<'_, AppState>, installation_id: i64, rel: S
         return Err(Error::Invalid("Only files can be backed up one at a time".into()));
     }
     Ok(p.to_string_lossy().into_owned())
+}
+
+// -------------------------------------------------------------------- RPF archives (read-only, experimental)
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpfView {
+    pub opened: Option<mf_rpf::Opened>,
+    pub stages: Vec<(&'static str, &'static str, &'static str)>,
+    pub size: u64,
+}
+
+fn open_rpf(dir: &std::path::Path, rel: &str) -> CmdResult<(PathBuf, Option<mf_rpf::Opened>, u64)> {
+    let path = explorer::resolve(dir, rel)?;
+    if !path.is_file() {
+        return Err(Error::Invalid("That is not a file".into()));
+    }
+    let len = std::fs::metadata(&path).map_err(|e| Error::Other(e.to_string()))?.len();
+    // Opened read-only. The archive is never written to.
+    let mut f = std::fs::File::open(&path).map_err(|e| Error::Io { context: format!("Could not open {}", path.display()), source: e })?;
+    let opened = mf_rpf::open(&mut f, len)?;
+    Ok((path, opened, len))
+}
+
+#[tauri::command]
+pub async fn rpf_open(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<RpfView> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let (_, opened, size) = open_rpf(&dir, &rel)?;
+        if let Some(mf_rpf::Opened::Readable { archive }) = &opened {
+            if archive.entries.len() > 100_000 {
+                return Err(Error::Blocked(format!("This archive has {} entries, too many to browse here.", archive.entries.len())));
+            }
+        }
+        Ok(RpfView { opened, stages: mf_rpf::stages(), size })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn rpf_preview(state: State<'_, AppState>, installation_id: i64, rel: String, index: usize) -> CmdResult<mf_rpf::Preview> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let (path, opened, _) = open_rpf(&dir, &rel)?;
+        let Some(mf_rpf::Opened::Readable { archive }) = opened else { return Err(Error::Blocked("This archive's contents are not readable".into())) };
+        let mut f = std::fs::File::open(&path).map_err(|e| Error::Other(e.to_string()))?;
+        mf_rpf::preview(&mut f, &archive, index)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RpfExtracted {
+    pub dest: String,
+    pub size: u64,
+    pub blake3: String,
+    pub verified: bool,
+    pub placed_in_workspace: bool,
+}
+
+/// Extract one stored file. Destination is ModForge's own extraction folder, or (when `to_workspace`) a ModForge-managed folder inside
+/// the workspace copy. The archive in the game folder is only read. The extracted copy is read back and checked.
+#[tauri::command]
+pub async fn rpf_extract(state: State<'_, AppState>, installation_id: i64, rel: String, index: usize, to_workspace: bool) -> CmdResult<RpfExtracted> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        let (path, opened, _) = open_rpf(&dir, &rel)?;
+        let Some(mf_rpf::Opened::Readable { archive }) = opened else { return Err(Error::Blocked("This archive's contents are not readable".into())) };
+        let parts = archive.safe_path(index).ok_or_else(|| Error::Blocked("That entry's name is not safe to write to disk".into()))?;
+        let archive_rel: Vec<String> = rel.replace('\\', "/").split('/').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect();
+        let base = if to_workspace {
+            let mods = dir.join("mods");
+            if !mods.is_dir() { return Err(Error::Blocked("There is no workspace yet. Prepare it first.".into())); }
+            mods.join("modforge-extracted")
+        } else {
+            st.0.paths.data_dir.join("extracted")
+        };
+        let mut dest = base;
+        for s in archive_rel.iter().chain(parts.iter()) { dest.push(s); }
+        if dest.exists() { return Err(Error::Blocked(format!("{} already exists. Nothing was overwritten.", dest.display()))); }
+        if let Some(p) = dest.parent() { std::fs::create_dir_all(p).map_err(|e| Error::Io { context: "Could not create the folder".into(), source: e })?; }
+        let mut src = std::fs::File::open(&path).map_err(|e| Error::Other(e.to_string()))?;
+        let tmp = mf_studio::journal::tmp_path(&dest);
+        let mut out = std::fs::File::create(&tmp).map_err(|e| Error::Io { context: format!("Could not create {}", tmp.display()), source: e })?;
+        let res = mf_rpf::extract(&mut src, &archive, index, &mut out);
+        drop(out);
+        let (hash, size) = match res { Ok(r) => r, Err(e) => { let _ = std::fs::remove_file(&tmp); return Err(e); } };
+        std::fs::rename(&tmp, &dest).map_err(|e| Error::Io { context: format!("Could not place {}", dest.display()), source: e })?;
+        let (check, _) = mf_backup::util::hash_file(&dest)?;
+        let verified = check == hash;
+        if !verified { let _ = std::fs::remove_file(&dest); return Err(Error::Verification("The extracted copy did not match and was removed".into())); }
+        if to_workspace {
+            // Recorded as ModForge-managed so the workspace tools know it is ours.
+            let owner = dir.join("mods").to_string_lossy().into_owned();
+            let op = mf_studio::journal::begin(&st.0.db, "rpf_extract", &inst.game_id, &format!("Extract {} to workspace", parts.join("/")))?;
+            let rel_in = format!("modforge-extracted/{}/{}", archive_rel.join("/"), parts.join("/"));
+            let id = st.0.db.add_managed(&mf_db::NewManaged { owner_kind: "workspace_extract", owner_id: &owner, operation_id: &op, game_id: &inst.game_id, path: &dest.to_string_lossy(), rel: &rel_in, size: 0, blake3: "", replaced_backup_id: None })?;
+            st.0.db.set_managed_hash(id, size as i64, &hash)?;
+            st.0.db.set_managed_state(id, "done")?;
+            st.0.db.finish_operation(&op, "succeeded", 1, "delete the extracted copy; nothing else was changed")?;
+        }
+        st.0.activity("info", "studio", &format!("Extracted {} from {} ({} bytes, verified)", parts.join("/"), rel, size));
+        Ok(RpfExtracted { dest: dest.to_string_lossy().into_owned(), size, blake3: hash, verified, placed_in_workspace: to_workspace })
+    })
+    .await
 }

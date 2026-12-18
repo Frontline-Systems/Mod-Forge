@@ -73,8 +73,8 @@ export function ModProfiles({ ctx, refresh }: { ctx: StudioContext; refresh: () 
       {profiles.error && <ErrorBanner message={profiles.error} />}
       <Panel title="Mod profiles" aside={<div className="row"><Button small variant="quiet" onClick={() => setTool({ kind: "compare" })} disabled={manual.length < 2}>Compare</Button><Button small variant="quiet" onClick={() => setTool({ kind: "import" })}>Import manifest</Button><Button variant="primary" onClick={() => setEdit({ profile: null })}>New profile</Button></div>}>
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "76ch" }}>
-          A profile is a saved set of mods from your library for this game, such as "Vanilla" or "Police pack". Switching installs and removes mods one at a time using the normal installer, so every step is backed up, verified and can roll back.
-          A switch is not one single all-or-nothing change: if a step fails, the steps already finished stay, the failed step is undone, and the rest are skipped. Before each switch the current set is saved so you can go back.
+          A profile is a saved set of mods from your library for this game, such as "Vanilla" or "Police pack". Switching installs and removes mods using the normal installer, so every step is backed up and recorded.
+          A switch is all or nothing: ModForge checks everything first, records the current set, applies the changes, verifies the result, and if anything fails it undoes every change and verifies that too. Before each switch the current set is saved so you can go back.
         </p>
         <div className="row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 12 }}><span className="faint small">Start from a name:</span>
           {["Vanilla", "British Police", "American Police", "Realistic Graphics", "Vehicle Packs", "Emergency Response"].map((n) => <Button key={n} small variant="quiet" onClick={() => setEdit({ profile: null, preset: n })}>{n}</Button>)}</div>

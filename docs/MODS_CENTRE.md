@@ -30,16 +30,45 @@ Game File Studio now only explores files (browse, search, archive listing, prope
 - **Workspace**: location, status, "a folder is not a loader" notice, verify now lists every modified or missing file, Browse opens Game File Studio at the mods folder.
 - **Settings**: always-on protections, per-game adapter status, related settings.
 
-## Remaining limitations
-- **Profile switching is still not atomic.** Steps run one mod at a time. If one fails, finished steps stay, the failed step is undone, the rest are skipped. The pre-switch snapshot is the way back. Disclosed in the UI.
-- **Dependencies**: names and versions only, from package metadata (author claims). No verified source links exist, so none are shown.
-- **Updates**: only versions already in your library are offered. Nothing checks the internet, so no remote update is ever reported.
-- **Workspace**: no reset/remove (no approved deletion workflow), no dedicated workspace backup or restore (Backups, Repair Centre and per-file restore cover related cases), no "repair" other than re-copying missing files. Creating the folder does not mean the game loads from it.
-- **Manifests** list mods by library id; importing only creates a profile from mods that are already in your library.
-- **Games**: only GTA V Legacy installs. Enhanced and RDR2 stay unavailable until their adapters are verified. Each installation has its own workspace view.
-- **No Settings of its own** to store yet.
-- Not run against a real game install. Windows CI is the only Windows check.
-- The preview uses in-memory routing, so redirects were verified by route-matching, not by clicking.
+## Completion pass (0.4.21)
 
-## Tests
-`npm run test:ui` (18 tests): manifest validation and matching, profile comparison, history categories, plus the Live tests. Rust suite unchanged (211).
+### Transactional profile switching (`mf-installer::switch`)
+Replaces the earlier step-by-step switch. Order of events:
+1. **Plan, nothing changed.** Checks, each shown in the dialog: game not running (Windows process list; on other systems the check says it cannot tell), no unfinished operations, no other switch open, mods folder and backup location writable (a real write probe), dependencies and conflicts across the *final* set (including two mods that are both about to be installed), every mod still in the library, free disk space (needed bytes plus a margin) and space for backups.
+2. **Record.** The previous installed set and the automatic "before switching" profile are stored in `profile_transactions` (state `running`) *before* any file is touched.
+3. **Apply** through the existing install and uninstall engine, step by step.
+4. **Verify.** The installed set must equal the target and `repair::health` must report healthy.
+5. **Commit.** Only now does the active profile change (`active_profiles`) and the transaction become `committed`.
+6. **Any failure** rolls back every completed change by restoring the *recorded previous set* (state-based, so it is also correct after a crash and safe to repeat), then verifies the recovery. The outcome is `rolled_back`, or `rollback_incomplete` with an explicit message and a banner in the UI.
+7. **Restart recovery.** At startup, a transaction still `running` is rolled back and verified before the UI is available. If the game folder cannot be found it is left `running` and reported rather than guessed.
+
+### Workspace management (`mf-studio::workspace`)
+Inspect and validate (folder, `update.rpf`, x64 archives), storage on disk, other (non-ModForge) files counted separately, every managed file compared with the checksum recorded when it was copied (matches / changed / missing / owned by a mod), disk estimate before copying, per-file repair (only from the game's original while it still matches the recorded checksum; the changed version is kept as `.modforge-replaced`), backup of one file or the whole workspace (verified by reading back), restore (backup verified first; replaced files saved to a safety backup; backups that are not of this workspace are refused), remove and reset.
+Removal only touches ModForge-copied files, never your own, never the game's originals. A file is only deleted when it can be recovered: the original still matches, or a verified backup of it was made first. Changed files are kept unless you tick the box, and then they are backed up first. Blocked while mods are installed. ModForge does not claim the game loads the workspace.
+
+### RPF archive engine (`mf-rpf`, see RPF_RESEARCH.md)
+Reads and validates unencrypted RPF7 archives; lists, previews and extracts stored files; reports encrypted archives as locked. Game File Studio gets a read-only archive browser (folder tree, breadcrumbs, search, per-file support status, properties, preview, extract, extract into a ModForge folder in the workspace, a stage table saying what is unavailable).
+
+## Remaining limitations
+- **Profile switching**: the game-running check needs Windows (`tasklist`); elsewhere it says it cannot tell. Rollback restores installs and uninstalls through the same engine, so it is only as good as that engine; a real Windows run has not been done.
+- **Dependencies**: names and versions only, from package metadata (author claims). No verified source links exist, so none are shown.
+- **Updates**: only versions already in your library are offered. Nothing checks the internet.
+- **Workspace**: files extracted from archives into `mods\modforge-extracted` are recorded separately and are counted as "other files" by Workspace health, so reset and remove do not delete them. Creating the folder does not mean the game loads from it.
+- **Archives**: retail PC archives encrypt their table of contents. Those are reported as locked and nothing is read. Compressed files, resource files (models, textures) and files with their own encryption are listed, not extracted. No archive writing, so replace, rebuild/verify and in-game testing (stages 6 to 8) are unavailable. The RPF7 layout was written from public community descriptions and tested **only on synthetic archives**.
+- **Manifests** list mods by library id; importing only creates a profile from mods already in your library.
+- **Games**: only GTA V Legacy installs. Enhanced and RDR2 stay unavailable until their adapters are verified.
+- Not run against a real game install. Windows CI is the only Windows check.
+- The preview uses in-memory routing, so redirects were verified by route-matching.
+
+## Tests: simulated versus genuine
+Everything below is **simulated**: temporary game folders on disk with small stand-in files, and synthetic archives. No test here ran on a real GTA V install, and none ran in-game.
+
+| Area | Test |
+|---|---|
+| Profile switching | success + verified commit; failure part-way rolls back everything and verifies; recovery that cannot complete is reported incomplete; cut-short switch recovered on restart (and recovery is repeatable); insufficient disk; permission failure (backup location that cannot be written); game running (also re-checked at apply time); set that conflicts with itself refused at planning; mod needed by a remaining mod cannot be removed |
+| Workspace | detect/validate/measure/compare; per-file repair and refusal when the original changed; whole and single-file backup, restore, foreign and damaged backups refused; remove keeps unrelated and changed files; remove blocked while mods installed; reset rebuilds pristine files |
+| Archives | tree and support status; extraction with checksum; preview; encrypted/other-version archives locked; non-archives; truncated, huge-count, no-root, cyclic, out-of-range, overlapping and unsafe-name archives; every truncation and single-byte corruption handled without panic; real-file read leaves the archive byte-identical |
+| UI logic | archive tree, breadcrumbs (including loops), support labels, counts, search |
+| Windows | CI on a real Windows runner compiles and runs the same suites; process-list parsing is unit-tested on sample `tasklist` output |
+
+Counts: Rust suite 237 tests, UI logic suite 24 tests.

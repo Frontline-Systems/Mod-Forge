@@ -75,6 +75,13 @@ export interface FsEntry {
 export interface Listing { rel: string; parent: string | null; entries: FsEntry[]; truncated: boolean }
 export interface SearchResult { entries: FsEntry[]; truncated: boolean; visited: number }
 export interface RpfInfo { version: string; entryCount: number; namesLength: number; encryption: string; headerConsistent: boolean; byteOrder: string; note: string }
+export interface RpfHeader { version: string; entryCount: number; namesLength: number; encryption: "open" | "aes" | "ng" | "unknown"; encryptionWord: number }
+export interface RpfEntry { index: number; name: string; path: string; kind: "directory" | "binary" | "resource"; parent: number | null; children: number[]; offset: number; storedSize: number; size: number; compressed: boolean; encrypted: boolean; supported: boolean; reason: string | null }
+export interface RpfProblem { severity: "error" | "warn"; entry: number | null; message: string }
+export type RpfOpened = { state: "readable"; archive: { header: RpfHeader; entries: RpfEntry[]; problems: RpfProblem[] } } | { state: "locked"; header: RpfHeader; reason: string }
+export interface RpfView { opened: RpfOpened | null; stages: [string, "implemented" | "experimental" | "unavailable", string][]; size: number }
+export type RpfPreview = { kind: "text"; text: string; truncated: boolean } | { kind: "hex"; dump: string; truncated: boolean } | { kind: "unavailable"; reason: string }
+export interface RpfExtracted { dest: string; size: number; blake3: string; verified: boolean; placedInWorkspace: boolean }
 export interface FileInfo { entry: FsEntry; rpf: RpfInfo | null }
 export interface CmpSide { exists: boolean; size: number; blake3: string; modified: number | null }
 export interface DiffLine { kind: "same" | "add" | "del" | "gap"; left: number | null; right: number | null; text: string }
@@ -95,6 +102,15 @@ export interface FolderPlan {
   conflicts: FolderItem[]; sample: FolderItem[]; warnings: string[]; blockedReason: string | null;
 }
 export interface FolderResult { operationId: string; copied: number; bytes: number; alreadyPresent: number; conflictsSkipped: number; verified: boolean }
+export interface WsFile { rel: string; size: number; state: "ok" | "modified" | "missing" | "mod-owned"; repairable: boolean; originalMatches: boolean; detail: string }
+export interface WsReport {
+  modsDir: string; exists: boolean; structure: [string, boolean][]; valid: boolean; managedFiles: number; managedBytes: number; diskBytes: number;
+  otherFiles: number; otherBytes: number; ok: number; modified: number; missing: number; modOwned: number; files: WsFile[]; freeSpace: number | null; installedMods: string[]; notes: string[];
+}
+export interface WsEstimate { filesToCopy: number; requiredBytes: number; freeBytes: number | null; enough: boolean }
+export interface WsRemovePlan { willRemove: string[]; changed: string[]; modOwned: string[]; otherFiles: number; needBackup: string[]; blockers: string[] }
+export interface WsRemoveResult { removed: number; keptChanged: number; keptOther: number; foldersRemoved: number; backup: { fileCount: number; destDir: string; verified: boolean } | null }
+export interface WsBackup { id: string; label: string; destPath: string; fileCount: number; totalBytes: number; verified: boolean; createdAt: string }
 export interface FolderVerify { checked: number; problems: string[] }
 export interface ModRecord {
   id: string; name: string; version: string | null; gameId: string; libraryPath: string; fileCount: number;
@@ -129,6 +145,17 @@ export const studio = {
   exportFile: (installationId: number, rel: string, destDir: string) => call<Exported>("studio_export_file", { installationId, rel, destDir }),
   foldersPlan: (installationId: number) => call<FolderPlan>("mods_folder_plan", { installationId }),
   foldersExecute: (planId: string) => call<FolderResult>("mods_folder_execute", { planId, confirmed: true }),
+  rpfOpen: (installationId: number, rel: string) => call<RpfView>("rpf_open", { installationId, rel }),
+  rpfPreview: (installationId: number, rel: string, index: number) => call<RpfPreview>("rpf_preview", { installationId, rel, index }),
+  rpfExtract: (installationId: number, rel: string, index: number, toWorkspace: boolean) => call<RpfExtracted>("rpf_extract", { installationId, rel, index, toWorkspace }),
+  wsInspect: (installationId: number) => call<WsReport>("workspace_inspect", { installationId }),
+  wsEstimate: (installationId: number) => call<WsEstimate>("workspace_estimate", { installationId }),
+  wsRepair: (installationId: number, rel: string) => call<void>("workspace_repair_file", { installationId, rel, confirmed: true }),
+  wsBackup: (installationId: number, rels: string[] | null) => call<{ fileCount: number; verified: boolean; destDir: string }>("workspace_backup", { installationId, rels }),
+  wsBackups: () => call<WsBackup[]>("workspace_backups"),
+  wsRestore: (installationId: number, backupId: string) => call<{ restored: number; skippedIdentical: number }>("workspace_restore", { installationId, backupId, confirmed: true }),
+  wsRemovePlan: (installationId: number) => call<WsRemovePlan>("workspace_remove_plan", { installationId }),
+  wsRemove: (installationId: number, includeChanged: boolean, reset: boolean) => call<WsRemoveResult>("workspace_remove", { installationId, includeChanged, reset, confirmed: true }),
   foldersVerify: (installationId: number) => call<FolderVerify>("mods_folder_verify", { installationId }),
   modImport: (installationId: number, source: string) => call<ModRecord>("mod_import", { installationId, source }),
   modList: () => call<ModRecord[]>("mod_list"),

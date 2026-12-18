@@ -5,6 +5,7 @@ import { useApp } from "../../app/AppContext";
 import { Icon } from "../../components/Icon";
 import { Button, Empty, ErrorBanner, Panel, Pill } from "../../components/ui";
 import { msg } from "./shared";
+import { RpfBrowser } from "./RpfBrowser";
 import { ArchiveDialog, CompareDialog, FileBackupDialog, FileBackups } from "./FileTools";
 
 const FILTERS: { id: string; label: string; exts: string[] }[] = [
@@ -40,7 +41,7 @@ export function Explorer({ ctx, startRel = "" }: { ctx: StudioContext; startRel?
   const [sizeId, setSizeId] = useState("any");
   const [managedOnly, setManagedOnly] = useState(false);
   const [hist, setHist] = useState<{ stack: string[]; at: number }>({ stack: [startRel], at: 0 });
-  const [dlg, setDlg] = useState<"compare" | "backup" | "archive" | null>(null);
+  const [dlg, setDlg] = useState<"compare" | "backup" | "archive" | "rpf" | null>(null);
   const [bkKey, setBkKey] = useState(0);
 
   const load = useCallback(async (r: string) => {
@@ -202,6 +203,7 @@ export function Explorer({ ctx, startRel = "" }: { ctx: StudioContext; startRel?
               <Button small disabled={busy} onClick={doExport}>Export a copy</Button>
               {!sel.isDir && <Button small onClick={() => setDlg("compare")} title="Compare with the original ModForge holds, and check it against what ModForge installed">Compare / check integrity</Button>}
               {!sel.isDir && <Button small onClick={() => setDlg("backup")}>Back up this file</Button>}
+              {sel.ext === "rpf" && <Button small onClick={() => setDlg("rpf")} title="Browse the contents of this archive where ModForge can read them">Browse archive (read-only)</Button>}
               {sel.ext === "zip" && <Button small onClick={() => setDlg("archive")}>List contents (read-only)</Button>}
             </div>
             {!sel.isDir && !sel.isLink && <FileBackups installationId={id} rel={sel.rel} refreshKey={bkKey} />}
@@ -212,6 +214,7 @@ export function Explorer({ ctx, startRel = "" }: { ctx: StudioContext; startRel?
       </Panel>
       {dlg === "compare" && sel && <CompareDialog installationId={id} rel={sel.rel} onClose={() => setDlg(null)} />}
       {dlg === "backup" && sel && <FileBackupDialog installationId={id} rel={sel.rel} onClose={() => setDlg(null)} onDone={() => setBkKey((k) => k + 1)} />}
+      {dlg === "rpf" && sel && <RpfBrowser installationId={id} rel={sel.rel} hasWorkspace={!!ctx.modsFolder?.exists} onClose={() => setDlg(null)} />}
       {dlg === "archive" && sel && <ArchiveDialog installationId={id} rel={sel.rel} onClose={() => setDlg(null)} />}
     </div>
   );

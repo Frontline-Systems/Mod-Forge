@@ -17,6 +17,7 @@ pub mod mods;
 pub mod modsfolder;
 pub mod rpf;
 pub mod space;
+pub mod workspace;
 
 pub use mf_backup::Progress;
 

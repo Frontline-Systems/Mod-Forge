@@ -3,6 +3,7 @@ import { type StudioContext } from "../../lib/api";
 import { bytes, plural } from "../../lib/format";
 import { Button, Panel, Pill } from "../../components/ui";
 import { ModsFolder } from "./ModsFolder";
+import { WorkspaceManage } from "./WorkspaceManage";
 
 /** The mods folder for one game. Creating it is not the same as the game loading from it: that needs game-specific redirection, which is separate work. */
 export function Workspace({ ctx, refresh }: { ctx: StudioContext; refresh: () => Promise<void> }) {
@@ -10,11 +11,6 @@ export function Workspace({ ctx, refresh }: { ctx: StudioContext; refresh: () =>
   const ws = ctx.modsFolder;
   const cap = ctx.capabilities.find((c) => c.id === "mods_folder");
   const supported = cap?.support === "experimental";
-  const tools: { name: string; state: string; note: string }[] = [
-    { name: "Restore original files", state: "Per file or per mod", note: "Restore a single file from Game File Studio, or restore a mod's replaced originals by uninstalling it or using Repair Centre." },
-    { name: "Back up the workspace", state: "Use Backups", note: "The workspace copies are duplicates of your original files. Backups handles the files ModForge changes." },
-    { name: "Reset or remove the workspace", state: "Not available", note: "ModForge does not delete a mods folder on its own. Removing one needs a deletion workflow with its own approval step, which has not been built, so the folder is left for you to remove yourself." },
-  ];
   return (
     <div className="stack">
       <Panel title={`Mod workspace: ${ctx.game.name}`}>
@@ -30,9 +26,7 @@ export function Workspace({ ctx, refresh }: { ctx: StudioContext; refresh: () =>
         </div>
       </Panel>
       <ModsFolder ctx={ctx} refresh={refresh} />
-      <Panel title="Other workspace tools">
-        <div className="list">{tools.map((t) => <div className="list-row" key={t.name}><div className="row"><strong>{t.name}</strong><Pill>{t.state}</Pill></div><div className="muted small">{t.note}</div></div>)}</div>
-      </Panel>
+      <WorkspaceManage ctx={ctx} refresh={refresh} />
     </div>
   );
 }

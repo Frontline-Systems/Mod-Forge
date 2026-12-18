@@ -4,7 +4,7 @@ use mf_installer::adapters::{adapter, matches_rule};
 use mf_installer::import::{import_package, import_package_at};
 use mf_installer::package::{inspect, Limits};
 use mf_installer::{install, profiles, repair, suggest, switch};
-use mf_studio::{compare, modsfolder};
+use mf_studio::{compare, modsfolder, workspace};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -389,4 +389,134 @@ fn a_mod_that_a_remaining_mod_needs_cannot_be_removed_by_a_switch() {
     let plan = e.plan(&only_needs.id);
     assert!(plan.blockers.iter().any(|b| b.contains("Base") && b.contains("needs")), "{:?}", plan.blockers);
     assert!(installed(&e, &base) && installed(&e, &needs));
+}
+
+// ---------------------------------------------------------------- workspace management (simulated game folders)
+
+fn ws(e: &Env) -> workspace::Report { workspace::inspect(&e.db, "gta5-legacy", &e.game, &mut noop).unwrap() }
+
+#[test]
+fn workspace_is_detected_validated_measured_and_compared_with_the_recorded_originals() {
+    let e = env();
+    let r = ws(&e);
+    assert!(r.exists && r.valid, "{:?}", r.structure);
+    assert!(r.managed_files >= 2 && r.ok == r.managed_files && r.modified == 0 && r.missing == 0);
+    assert_eq!(r.disk_bytes, r.managed_bytes);
+    assert!(r.free_space.is_some());
+    // Damage one file, delete another, add an unrelated one.
+    std::fs::write(e.game.join("mods/x64a.rpf"), "tampered").unwrap();
+    std::fs::remove_file(e.game.join("mods/update/update.rpf")).unwrap();
+    write(&e.game.join("mods/my-notes.txt"), "mine");
+    let r = ws(&e);
+    assert_eq!((r.modified, r.missing, r.other_files), (1, 1, 1));
+    assert!(r.files.iter().find(|f| f.rel == "x64a.rpf").unwrap().state == "modified");
+    assert!(r.files.iter().all(|f| f.state == "ok" || f.repairable), "originals are untouched, so both can be repaired");
+    // A workspace that does not exist yet is reported as such, with an honest estimate for creating it.
+    let fresh = tempfile::tempdir().unwrap();
+    let g = mf_core::safety::canonical(fresh.path()).unwrap().join("GTAV");
+    for (p, c) in [("GTA5.exe", "e"), ("PlayGTAV.exe", "l"), ("update/update.rpf", "u"), ("x64a.rpf", "xxxx")] { write(&g.join(p), c); }
+    let r = workspace::inspect(&e.db, "gta5-legacy", &g, &mut noop).unwrap();
+    assert!(!r.exists && !r.valid && r.managed_files == 0);
+    let est = workspace::estimate("gta5-legacy", &g).unwrap();
+    assert!(est.files_to_copy >= 2 && est.required_bytes >= 5 && est.enough);
+}
+
+#[test]
+fn a_single_workspace_file_is_repaired_from_its_original_and_the_users_version_is_kept() {
+    let e = env();
+    std::fs::write(e.game.join("mods/x64a.rpf"), "tampered").unwrap();
+    assert!(workspace::repair_file(&e.db, "gta5-legacy", &e.game, "x64a.rpf", false).is_err(), "needs confirmation");
+    workspace::repair_file(&e.db, "gta5-legacy", &e.game, "x64a.rpf", true).unwrap();
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf")).unwrap(), "x");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf.modforge-replaced")).unwrap(), "tampered");
+    assert_eq!(ws(&e).modified, 0);
+    // If the game's original changed since (a game update), the file is not "repaired" from something that no longer matches.
+    std::fs::write(e.game.join("mods/x64a.rpf"), "tampered2").unwrap();
+    std::fs::write(e.game.join("x64a.rpf"), "UPDATED").unwrap();
+    let err = workspace::repair_file(&e.db, "gta5-legacy", &e.game, "x64a.rpf", true).unwrap_err().to_string();
+    assert!(err.contains("changed since it was copied"), "{err}");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf")).unwrap(), "tampered2", "nothing was touched");
+    assert!(!ws(&e).files.iter().find(|f| f.rel == "x64a.rpf").unwrap().repairable);
+    // Unknown files are refused.
+    assert!(workspace::repair_file(&e.db, "gta5-legacy", &e.game, "../GTA5.exe", true).is_err());
+}
+
+#[test]
+fn workspace_backup_and_restore_whole_and_single_file() {
+    let e = env();
+    write(&e.game.join("mods/my-notes.txt"), "mine");
+    let whole = workspace::backup(&e.game, &e.backups(), None, &mut noop).unwrap();
+    assert!(whole.verified && whole.file_count >= 3);
+    let one = workspace::backup(&e.game, &e.backups(), Some(&["x64a.rpf".to_string()]), &mut noop).unwrap();
+    assert_eq!(one.file_count, 1);
+    assert!(workspace::backup(&e.game, &e.backups(), Some(&["missing.rpf".to_string()]), &mut noop).is_err());
+    assert!(workspace::backup(&e.game, &e.backups(), Some(&["../GTA5.exe".to_string()]), &mut noop).is_err());
+    // Damage, then restore the whole backup.
+    std::fs::write(e.game.join("mods/x64a.rpf"), "tampered").unwrap();
+    std::fs::remove_file(e.game.join("mods/my-notes.txt")).unwrap();
+    let r = workspace::restore(&e.game, &whole.dest_dir, &e.root.join("safety"), true, &mut noop).unwrap();
+    assert!(r.restored >= 2);
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf")).unwrap(), "x");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/my-notes.txt")).unwrap(), "mine");
+    assert!(r.safety_backup.is_some(), "what was replaced was saved first");
+    // A backup of something else is refused.
+    let other = e.root.join("elsewhere"); write(&other.join("f.txt"), "f");
+    let foreign = mf_backup::execute(&mf_backup::plan_backup(&[other], &e.backups(), "foreign", mf_backup::Kind::Backup).unwrap(), &mut |_| {}).unwrap();
+    assert!(workspace::restore(&e.game, &foreign.dest_dir, &e.root.join("safety"), true, &mut noop).is_err());
+    // A damaged backup is refused rather than half-restored.
+    let data = whole.dest_dir.join(mf_backup::DATA_DIR);
+    let victim = walkdir::WalkDir::new(&data).into_iter().flatten().find(|x| x.file_type().is_file()).unwrap();
+    std::fs::write(victim.path(), "corrupt!!").unwrap();
+    std::fs::write(e.game.join("mods/x64a.rpf"), "tampered-again").unwrap();
+    assert!(workspace::restore(&e.game, &whole.dest_dir, &e.root.join("safety"), true, &mut noop).is_err());
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf")).unwrap(), "tampered-again");
+}
+
+#[test]
+fn removing_the_workspace_keeps_unrelated_and_changed_files_unless_told_otherwise() {
+    let e = env();
+    write(&e.game.join("mods/my-notes.txt"), "mine");
+    write(&e.game.join("mods/plugins/user.asi"), "asi");
+    std::fs::write(e.game.join("mods/x64a.rpf"), "I edited this").unwrap();
+    let plan = workspace::plan_remove(&e.db, "gta5-legacy", &e.game).unwrap();
+    assert!(plan.blockers.is_empty() && plan.changed == vec!["x64a.rpf".to_string()] && plan.other_files == 2);
+    assert!(workspace::remove(&e.db, "gta5-legacy", &e.game, &e.backups(), false, false, &mut noop).is_err(), "needs confirmation");
+    let r = workspace::remove(&e.db, "gta5-legacy", &e.game, &e.backups(), false, true, &mut noop).unwrap();
+    assert!(r.removed >= 1 && r.kept_changed == 1 && r.backup.is_none(), "unchanged files are recoverable from the originals");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf")).unwrap(), "I edited this");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/my-notes.txt")).unwrap(), "mine");
+    assert!(e.game.join("mods/plugins/user.asi").is_file());
+    assert!(!e.game.join("mods/update/update.rpf").exists());
+    // The game's own originals are never touched.
+    assert_eq!(std::fs::read_to_string(e.game.join("update/update.rpf")).unwrap(), "u");
+    // Removing the changed file too backs it up (verified) first.
+    let r = workspace::remove(&e.db, "gta5-legacy", &e.game, &e.backups(), true, true, &mut noop).unwrap();
+    let b = r.backup.expect("the changed file was backed up first");
+    assert!(b.verified && b.file_count == 1);
+    assert!(!e.game.join("mods/x64a.rpf").exists() && e.game.join("mods/my-notes.txt").is_file());
+}
+
+#[test]
+fn workspace_removal_is_refused_while_mods_are_installed() {
+    let e = env();
+    let a = make(&e, "a.zip", "Alpha", &[("update/x64/dlcpacks/a1/dlc.rpf", "A")]);
+    put_on(&e, &a);
+    let plan = workspace::plan_remove(&e.db, "gta5-legacy", &e.game).unwrap();
+    assert!(plan.blockers.iter().any(|b| b.contains("Alpha")));
+    assert!(workspace::remove(&e.db, "gta5-legacy", &e.game, &e.backups(), true, true, &mut noop).is_err());
+    assert!(e.game.join("mods/update/x64/dlcpacks/a1/dlc.rpf").is_file());
+}
+
+#[test]
+fn workspace_reset_rebuilds_pristine_files_and_keeps_unrelated_ones() {
+    let e = env();
+    write(&e.game.join("mods/my-notes.txt"), "mine");
+    std::fs::write(e.game.join("mods/x64a.rpf"), "broken").unwrap();
+    std::fs::remove_file(e.game.join("mods/update/update.rpf")).unwrap();
+    let (r, x) = workspace::reset(&e.db, "gta5-legacy", &e.game, &e.backups(), true, true, &mut noop).unwrap();
+    assert!(r.backup.is_some() && x.verified);
+    let after = ws(&e);
+    assert!(after.ok == after.managed_files && after.modified == 0 && after.missing == 0, "{after:?}");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/x64a.rpf")).unwrap(), "x");
+    assert_eq!(std::fs::read_to_string(e.game.join("mods/my-notes.txt")).unwrap(), "mine");
 }
