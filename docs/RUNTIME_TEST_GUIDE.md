@@ -35,3 +35,6 @@ Runtime Centre → **Uninstall Runtime** (game closed). Backups are kept under `
 ## Honest limits
 - The anti-cheat check is a name heuristic. The log lets us check it against your real module list.
 - Windows-side code (pipe, log, loader entry) has compiled but has never run in a real game until you do this.
+
+## Why this run matters
+This is baseline M0 for the planned ModForge Loader (see `docs/LOADER_SCOPE.md`, `docs/LOADER_TEST_PLAN.md`). Please note your Windows version, launcher (Steam/Rockstar/Epic), roughly how long Connected took, and whether you ran any other mods. Optional: for one launch, `DebugLog=1` in the loader's own `global.ini` makes it log what started plugin loading, which answers an open design question.
