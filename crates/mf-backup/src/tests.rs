@@ -30,7 +30,7 @@ fn do_backup(src: &Path, dest: &Path) -> BackupResult {
 #[test]
 fn plan_describes_files_without_touching_disk() {
     let (_t, src, dest) = fixture();
-    let plan = plan_backup(&[src.clone()], &dest, "My saves", Kind::Backup).unwrap();
+    let plan = plan_backup(std::slice::from_ref(&src), &dest, "My saves", Kind::Backup).unwrap();
     assert_eq!(plan.file_count, 3);
     assert_eq!(plan.total_bytes, 5 + 5 + 7);
     assert!(!dest.exists(), "planning must not create anything");
@@ -76,7 +76,7 @@ fn verification_catches_corruption() {
 fn unsafe_plans_are_blocked() {
     let (t, src, dest) = fixture();
     // destination inside the source
-    assert!(matches!(plan_backup(&[src.clone()], &src.join("out"), "x", Kind::Backup), Err(mf_core::Error::Blocked(_))));
+    assert!(matches!(plan_backup(std::slice::from_ref(&src), &src.join("out"), "x", Kind::Backup), Err(mf_core::Error::Blocked(_))));
     // missing source, relative paths, nothing selected, duplicates
     assert!(plan_backup(&[t.path().join("nope")], &dest, "x", Kind::Backup).is_err());
     assert!(plan_backup(&[PathBuf::from("relative")], &dest, "x", Kind::Backup).is_err());
@@ -94,7 +94,7 @@ fn unsafe_plans_are_blocked() {
 #[test]
 fn failed_backup_cleans_up_and_keeps_originals() {
     let (_t, src, dest) = fixture();
-    let plan = plan_backup(&[src.clone()], &dest, "x", Kind::Backup).unwrap();
+    let plan = plan_backup(std::slice::from_ref(&src), &dest, "x", Kind::Backup).unwrap();
     fs::remove_file(src.join("sub/b.sav")).unwrap(); // vanishes between preview and run
     assert!(execute(&plan, &mut noop).is_err());
     assert!(!plan.dest_dir.exists());

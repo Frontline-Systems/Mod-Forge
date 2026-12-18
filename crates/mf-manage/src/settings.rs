@@ -358,7 +358,7 @@ pub fn apply(db: &Db, a: &Adapter, plan: &SettingsPlan, backup_root: &Path, conf
         Ok((h, _)) if h == plan.file_hash => {}
         _ => return Err(Error::Blocked("The settings file changed since the preview (the game may have rewritten it). Preview again.".into())),
     }
-    let bp = plan_backup(&[plan.file.clone()], backup_root, &format!("pre-settings-{}", plan.game_id), Kind::Safety)?;
+    let bp = plan_backup(std::slice::from_ref(&plan.file), backup_root, &format!("pre-settings-{}", plan.game_id), Kind::Safety)?;
     let res = backup_execute(&bp, progress)?;
     db.insert_backup(&journal::backup_record(&res))?;
     let tmp = plan.file.with_extension("xml.modforge-part");

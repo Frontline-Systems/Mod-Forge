@@ -141,7 +141,7 @@ impl<'f> EditSession<'f> {
         for i in 0..common {
             if a[i] != b[i] {
                 changed += 1;
-                if first.map_or(true, |f| (i as u64) < f) { first = Some(i as u64); }
+                if first.is_none_or(|f| (i as u64) < f) { first = Some(i as u64); }
             }
         }
         DiffSummary { changed_bytes: changed, first_difference: first, length_before: a.len() as u64, length_after: b.len() as u64, changes: self.applied.clone() }
@@ -165,7 +165,7 @@ impl<'f> EditSession<'f> {
         }
         // 1. mandatory verified backup of the untouched original
         let label = format!("pre-edit-{}", self.path.file_name().and_then(|n| n.to_str()).unwrap_or("save"));
-        let plan = plan_backup(&[self.path.clone()], backup_root, &label, Kind::Backup)?;
+        let plan = plan_backup(std::slice::from_ref(&self.path), backup_root, &label, Kind::Backup)?;
         let res = execute(&plan, &mut |_| {})?;
         if !res.verified {
             return Err(Error::Verification("The safety backup could not be verified, so nothing was written.".into()));

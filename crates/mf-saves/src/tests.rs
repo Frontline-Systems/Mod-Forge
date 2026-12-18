@@ -353,7 +353,7 @@ fn backup_then_restore_brings_back_the_original_with_a_safety_backup() {
     let original = gta_bytes("Before", &noise(64, "a"));
     write(&p, &original);
     let dest = e.t.path().join("backups");
-    let plan = mf_backup::plan_backup(&[p.clone()], &dest, "Save: SGTA50000", Kind::Backup).unwrap();
+    let plan = mf_backup::plan_backup(std::slice::from_ref(&p), &dest, "Save: SGTA50000", Kind::Backup).unwrap();
     let mut cb = |_: &Progress| {};
     let done = mf_backup::execute(&plan, &mut cb).unwrap();
     assert!(done.verified);
@@ -435,7 +435,7 @@ fn a_save_can_be_compared_with_its_backup() {
     write(&f, &gta_bytes("Backed", &noise(64, "one")));
     scan(&e.db, Some(&e.docs()), None).unwrap();
     let id = e.db.list_saves().unwrap().remove(0).id;
-    let plan = mf_backup::plan_backup(&[f.clone()], &e.t.path().join("bk"), "Save: test", mf_backup::Kind::Backup).unwrap();
+    let plan = mf_backup::plan_backup(std::slice::from_ref(&f), &e.t.path().join("bk"), "Save: test", mf_backup::Kind::Backup).unwrap();
     let r = mf_backup::execute(&plan, &mut |_| {}).unwrap();
     assert!(compare_with_backup(&e.db, &id, &r.dest_dir).unwrap().identical);
     write(&f, &gta_bytes("Backed", &noise(64, "two")));

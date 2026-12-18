@@ -65,7 +65,7 @@ pub struct GtaVPc {
 }
 
 fn decode_title(bytes: &[u8]) -> Option<String> {
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
     let s = String::from_utf16(&units).ok()?;
     (!s.chars().any(|c| c.is_control())).then_some(s)
 }
@@ -119,7 +119,7 @@ impl SaveAdapter for GtaVPc {
         if title.is_none() {
             return Ok(mk(Identified::Unverified, "The header does not read as expected.", sections));
         }
-        if payload == 0 || payload % 16 != 0 {
+        if payload == 0 || !payload.is_multiple_of(16) {
             return Ok(mk(Identified::Unverified, "The data length is not a multiple of 16 bytes, which this format is reported to require.", sections));
         }
         Ok(mk(Identified::Matches, "Name, header and data length agree with the reported layout. Not verified against Rockstar documentation.", sections))
