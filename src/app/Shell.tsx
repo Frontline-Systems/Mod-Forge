@@ -1,11 +1,12 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { SECTIONS } from "../modules/settings/sections";
 import { inDesktopShell } from "../lib/api";
 import { Icon } from "../components/Icon";
-import type { IconName } from "../components/Icon";
 import { useApp } from "./AppContext";
 import { SeasonFX } from "./SeasonFX";
+import { Sidebar } from "./Sidebar";
+import { activeItem, readPrefs } from "./nav";
 
 async function win(action: "minimize" | "toggleMaximize" | "close") {
   if (!inDesktopShell()) return;
@@ -14,41 +15,12 @@ async function win(action: "minimize" | "toggleMaximize" | "close") {
   if (action === "minimize") await w.minimize(); else if (action === "close") await w.close(); else await w.toggleMaximize();
 }
 
-interface NavItem { label: string; to?: string; icon: IconName; note?: string; match: (path: string, search: string) => boolean }
-const at = (p: string) => (path: string) => path.startsWith(p);
-const NAV: { title: string | null; items: NavItem[] }[] = [
-  { title: null, items: [
-    { label: "Overview", to: "/overview", icon: "home", match: at("/overview") },
-    { label: "Games", to: "/library", icon: "gamepad", match: at("/library") },
-    { label: "Save Studio", to: "/saves", icon: "grid", match: at("/saves") },
-    { label: "Downloads", to: "/downloads", icon: "tray", match: at("/downloads") },
-  ] },
-  { title: null, items: [
-    { label: "Game File Studio", to: "/studio", icon: "studio", match: at("/studio") },
-    { label: "Mods Centre", to: "/mods/overview", icon: "layers", match: at("/mods") },
-    { label: "Repair Centre", to: "/repair", icon: "wrench", match: at("/repair") },
-    { label: "Runtime Centre", to: "/runtime", icon: "terminal", match: at("/runtime") },
-    { label: "ModForge Live", to: "/live", icon: "gamepad", match: at("/live") },
-    { label: "Backups", to: "/backups", icon: "backups", match: at("/backups") },
-  ] },
-  { title: null, items: [
-    { label: "FiveM Centre", icon: "terminal", note: "Soon", match: () => false },
-    { label: "Audio Studio", icon: "sliders", note: "Soon", match: () => false },
-    { label: "ModForge Store", icon: "tray", note: "Soon", match: () => false },
-  ] },
-  { title: null, items: [
-    { label: "Settings", to: "/settings", icon: "gear", match: (p) => p.startsWith("/settings") },
-    { label: "Logs & Diagnostics", to: "/settings?s=advanced", icon: "info", match: () => false },
-    { label: "About ModForge", to: "/settings?s=about", icon: "info", match: () => false },
-  ] },
-];
-
 function TopBar() {
   const nav = useNavigate();
   const loc = useLocation();
   const { crumb } = useApp();
   const [q, setQ] = useState("");
-  const title = NAV.flatMap((g) => g.items).find((i) => i.match(loc.pathname, loc.search))?.label ?? "ModForge";
+  const title = activeItem(loc.pathname, loc.search)?.label ?? "ModForge";
   const submit = (e: FormEvent) => { e.preventDefault(); nav(q.trim() ? `/library?q=${encodeURIComponent(q.trim())}` : "/library"); };
   return (
     <header className="topbar" data-tauri-drag-region>
@@ -100,11 +72,11 @@ function SettingsRail() {
 export function Shell() {
   const inSettings = useLocation().pathname.startsWith("/settings");
   const { info, settings, setSetting, season } = useApp();
-  const loc = useLocation();
+  const p = readPrefs(settings);
   return (
-    <div className={`shell ${inSettings ? "in-settings" : ""}`}>
+    <div className={`shell ${inSettings ? "in-settings" : ""}`} style={{ "--rail-w": `${p.collapsed && !inSettings ? 72 : p.width}px` } as CSSProperties}>
       <SeasonFX />
-      <nav className={`rail ${inSettings ? "in-settings" : ""}`} aria-label="Main">
+      <nav className={`rail sb ${inSettings ? "in-settings" : ""}`} aria-label="Main" data-layout={p.layout} data-collapsed={p.collapsed && !inSettings ? "true" : "false"} data-spacing={p.spacing} data-icons={p.icons || p.collapsed} data-anim={p.anim}>
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 48 36" aria-hidden="true">
             <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={{ stopColor: "var(--ember-hot)" }} /><stop offset="1" style={{ stopColor: "var(--ember)" }} /></linearGradient></defs>
@@ -114,22 +86,9 @@ export function Shell() {
           <div className="tagline">BY FRONTLINE SYSTEMS</div>
           {season && <div className="season-badge">{{ halloween: "Halloween Edition", christmas: "Festive Edition", newyear: "New Year Edition" }[season]}</div>}
         </div>
-        {inSettings ? <SettingsRail /> : NAV.map((g, gi) => (
-          <div className="nav-group" key={gi} style={gi === NAV.length - 1 ? { marginTop: "auto" } : undefined}>
-            {g.title && <div className="nav-title">{g.title}</div>}
-            {g.items.map((m) => m.to ? (
-              <Link key={m.label} to={m.to} className={`nav-link ${m.match(loc.pathname, loc.search) ? "active" : ""}`}>
-                <Icon name={m.icon} /><span>{m.label}</span>
-              </Link>
-            ) : (
-              <div key={m.label} className="nav-link locked" aria-disabled="true" title="Not available yet">
-                <Icon name={m.icon} /><span>{m.label}</span><span className="nav-note">{m.note}</span>
-              </div>
-            ))}
-          </div>
-        ))}
-        <div className="rail-foot"><strong>ModForge v{info.version}</strong><div>Fully free</div>
-          <button className="rail-collapse" aria-label={settings.sidebar_collapsed === "true" ? "Expand sidebar" : "Collapse sidebar"} title={settings.sidebar_collapsed === "true" ? "Expand sidebar" : "Collapse sidebar"} onClick={() => void setSetting("sidebar_collapsed", String(settings.sidebar_collapsed !== "true"))}><Icon name="up" size={14} /></button></div>
+        {inSettings ? <SettingsRail /> : <Sidebar />}
+        <div className="rail-foot"><div className="rail-ver"><strong>ModForge v{info.version}</strong><div>Fully Free</div></div>
+          <button className="rail-collapse" aria-label={p.collapsed ? "Expand sidebar" : "Collapse sidebar"} title={p.collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => void setSetting("sidebar_collapsed", String(!p.collapsed))}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M18 6l-6 6 6 6" /></svg></button></div>
       </nav>
       <div className="mainwrap">
         <TopBar />

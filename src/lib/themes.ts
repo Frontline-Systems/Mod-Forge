@@ -106,7 +106,7 @@ export function themeVars(t: Tokens, o: Options): Record<string, string> {
     "--bg": bg, "--surface": surface, "--sidebar-bg": o.blackBg ? "#000000" : t.sidebar,
     "--raised": mix(surface, "#ffffff", 0.06), "--line": t.border, "--line-strong": mix(t.border, "#ffffff", 0.1),
     "--text": t.text, "--muted": mix(t.text, bg, 0.35), "--faint": mix(t.text, bg, 0.58),
-    "--ember": t.primary, "--ember-hot": t.secondary, "--accent-rgb": rgbOf(t.primary),
+    "--ember": t.primary, "--on-ember": contrast(t.primary, "#ffffff") >= contrast(t.primary, "#101014") ? "#ffffff" : "#101014", "--ember-hot": t.secondary, "--accent-rgb": rgbOf(t.primary),
     "--gk": o.glow ? String(t.glow / 60) : "0", "--gr": o.gradient ? String(t.gradient / 60) : "0",
   };
 }

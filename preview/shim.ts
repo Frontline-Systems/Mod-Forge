@@ -4,13 +4,13 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 
 const settings: Record<string, string> = {
   theme: "forge", bg_style: "charcoal", custom_themes: "[]", seasonal_auto: "false", seasonal_dismissed: "", seasonal_fx: "true",
-  accent_glow: "true", gradient_fx: "true", page_transitions: "true", animate_headers: "true", sidebar_collapsed: "false", sidebar_labels: "true",
+  accent_glow: "true", gradient_fx: "true", page_transitions: "true", animate_headers: "true", sidebar_collapsed: "false", sidebar_labels: "false", sidebar_layout: "grouped", sidebar_width: "236", sidebar_spacing: "normal", sidebar_icons: "true", sidebar_headings: "true", sidebar_soon: "true", sidebar_anim: "true", sidebar_groups: "",
   ui_scale: "100", card_radius: "12", banner_mode: "original", banner_image: "", banner_pos_x: "50", banner_pos_y: "50",
   banner_brightness: "100", banner_overlay: "25", banner_height: "190",
   density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
 };
 const info = {
-  name: "ModForge", version: "0.4.21", os: "browser preview", arch: "n/a",
+  name: "ModForge", version: "0.4.22", os: "browser preview", arch: "n/a",
   dataDir: "(not available in preview)", dbPath: "(not available in preview)", logDir: "(not available in preview)",
   defaultBackupRoot: "(not available in preview)", backupRoot: "(not available in preview)", schemaVersion: 2,
 };

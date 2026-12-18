@@ -39,7 +39,17 @@ pub const DEFS: &[Def] = &[
     Def { key: "page_transitions", default: "true", kind: Kind::Bool },
     Def { key: "animate_headers", default: "true", kind: Kind::Bool },
     Def { key: "sidebar_collapsed", default: "false", kind: Kind::Bool },
-    Def { key: "sidebar_labels", default: "true", kind: Kind::Bool },
+    Def { key: "sidebar_labels", default: "false", kind: Kind::Bool },
+    // Sidebar (navigation) appearance. Layout A (grouped) is the default for new installations.
+    Def { key: "sidebar_layout", default: "grouped", kind: Kind::Enum(&["grouped", "expandable", "compact"]) },
+    Def { key: "sidebar_width", default: "236", kind: Kind::Int(200, 320) },
+    Def { key: "sidebar_spacing", default: "normal", kind: Kind::Enum(&["tight", "normal", "roomy"]) },
+    Def { key: "sidebar_icons", default: "true", kind: Kind::Bool },
+    Def { key: "sidebar_headings", default: "true", kind: Kind::Bool },
+    Def { key: "sidebar_soon", default: "true", kind: Kind::Bool },
+    Def { key: "sidebar_anim", default: "true", kind: Kind::Bool },
+    // Collapsed group ids for the expandable layout, comma separated.
+    Def { key: "sidebar_groups", default: "", kind: Kind::Text(120) },
     Def { key: "ui_scale", default: "100", kind: Kind::Int(90, 125) },
     Def { key: "card_radius", default: "12", kind: Kind::Int(4, 20) },
     Def { key: "banner_mode", default: "original", kind: Kind::Enum(&["original", "installed", "rotating", "seasonal", "custom", "off"]) },
@@ -128,6 +138,17 @@ pub fn validate(key: &str, value: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sidebar_settings_have_safe_defaults_and_limits() {
+        assert_eq!(def("sidebar_layout").unwrap().default, "grouped");
+        assert!(validate("sidebar_layout", "expandable").is_ok() && validate("sidebar_layout", "compact").is_ok());
+        assert!(validate("sidebar_layout", "wide").is_err());
+        assert!(validate("sidebar_width", "250").is_ok() && validate("sidebar_width", "100").is_err() && validate("sidebar_width", "999").is_err());
+        assert!(validate("sidebar_spacing", "roomy").is_ok() && validate("sidebar_spacing", "huge").is_err());
+        for k in ["sidebar_icons", "sidebar_headings", "sidebar_soon", "sidebar_anim"] { assert_eq!(def(k).unwrap().default, "true"); assert!(validate(k, "maybe").is_err()); }
+        assert!(validate("sidebar_groups", "modding,ingame").is_ok() && validate("sidebar_groups", &"x".repeat(200)).is_err());
+    }
+
     #[test]
     fn validates_values() {
         assert!(validate("theme", "black").is_ok());

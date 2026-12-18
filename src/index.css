@@ -511,20 +511,7 @@ table.files th { text-transform: uppercase; letter-spacing: 0.06em; font-size: 1
 :root[data-transitions="true"]:not([data-reduce-motion="true"]) .page { animation: pg-in .22s ease-out; }
 :root[data-glow="false"] *, :root[data-glow="false"] *::before, :root[data-glow="false"] *::after { text-shadow: none !important; }
 
-/* sidebar collapsed (not applied while Settings categories are showing) */
-:root[data-sidebar="collapsed"] .shell:not(.in-settings) { grid-template-columns: 84px 1fr; }
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .brand .wordmark, :root[data-sidebar="collapsed"] .rail:not(.in-settings) .brand .tagline,
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .rail-foot > strong, :root[data-sidebar="collapsed"] .rail:not(.in-settings) .rail-foot > div,
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .season-badge, :root[data-sidebar="collapsed"] .rail:not(.in-settings) .nav-note { display: none; }
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .brand-mark { width: 44px; height: 34px; }
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .nav-link { flex-direction: column; justify-content: center; gap: 4px; padding: 10px 4px; text-align: center; }
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .nav-link span { font-size: 10.5px; line-height: 1.15; white-space: normal; }
-:root[data-sidebar="collapsed"][data-sidebar-labels="false"] .rail:not(.in-settings) .nav-link span { display: none; }
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .rail-foot { padding: 6px; margin: 8px 4px 0; }
-:root[data-sidebar="collapsed"] .rail:not(.in-settings) .rail-collapse svg { transform: rotate(90deg); }
-.rail-foot { position: relative; } .rail-collapse { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
-.rail-collapse svg { transform: rotate(-90deg); } .rail-collapse:hover { color: var(--text); border-color: var(--ember); }
-.in-settings .rail-collapse { display: none; }
+
 .season-badge { margin: 6px auto 0; width: fit-content; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--ember); color: var(--ember-hot); background: rgba(var(--accent-rgb), .12); }
 
 /* banner */

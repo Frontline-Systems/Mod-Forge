@@ -11,17 +11,20 @@ import {
   type CustomTheme, type ThemeDef, type Tokens,
 } from "../../lib/themes";
 
-type Tab = "themes" | "custom" | "banner" | "interface" | "effects" | "access";
+type Tab = "themes" | "custom" | "banner" | "sidebar" | "interface" | "effects" | "access";
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "themes", label: "Themes", icon: "palette" }, { id: "custom", label: "Custom Colours", icon: "sliders" }, { id: "banner", label: "Overview Banner", icon: "gamepad" },
-  { id: "interface", label: "Interface", icon: "grid" }, { id: "effects", label: "Visual Effects", icon: "layers" }, { id: "access", label: "Accessibility", icon: "info" },
+  { id: "sidebar", label: "Sidebar", icon: "studio" }, { id: "interface", label: "Interface", icon: "grid" }, { id: "effects", label: "Visual Effects", icon: "layers" }, { id: "access", label: "Accessibility", icon: "info" },
 ];
+
+export const SIDEBAR_DEFAULTS: [string, string][] = [["sidebar_layout", "grouped"], ["sidebar_width", "236"], ["sidebar_spacing", "normal"], ["sidebar_icons", "true"], ["sidebar_headings", "true"], ["sidebar_soon", "true"], ["sidebar_anim", "true"], ["sidebar_groups", ""], ["sidebar_collapsed", "false"]];
 
 /** Defaults for "Restore" (must match the backend defaults). */
 const THEME_DEFAULTS: [string, string][] = [["theme", "forge"], ["bg_style", "charcoal"], ["seasonal_auto", "false"], ["seasonal_dismissed", ""]];
 const ALL_DEFAULTS: [string, string][] = [...THEME_DEFAULTS, ["density", "comfortable"], ["accent_glow", "true"], ["gradient_fx", "true"], ["page_transitions", "true"], ["animate_headers", "true"],
-  ["seasonal_fx", "true"], ["sidebar_collapsed", "false"], ["sidebar_labels", "true"], ["ui_scale", "100"], ["card_radius", "12"], ["reduce_motion", "false"],
+  ["seasonal_fx", "true"], ["sidebar_collapsed", "false"], ["sidebar_labels", "false"], ...SIDEBAR_DEFAULTS, ["ui_scale", "100"], ["card_radius", "12"], ["reduce_motion", "false"],
   ["banner_mode", "original"], ["banner_image", ""], ["banner_pos_x", "50"], ["banner_pos_y", "50"], ["banner_brightness", "100"], ["banner_overlay", "25"], ["banner_height", "190"]];
+
 
 /** A miniature of the ModForge window drawn from a theme's own tokens. */
 export function Mock({ t, big, season }: { t: Tokens; big?: boolean; season?: ThemeDef["season"] }) {
@@ -38,6 +41,12 @@ export function Mock({ t, big, season }: { t: Tokens; big?: boolean; season?: Th
       </div>
     </div>
   );
+}
+
+/** Tiny diagram of a sidebar layout, drawn in the current theme colours. */
+function LayoutMini({ kind }: { kind: "grouped" | "expandable" | "compact" }) {
+  const rows: [string, boolean][] = kind === "grouped" ? [["h", false], ["i", true], ["i", false], ["h", false], ["i", false], ["i", false]] : kind === "expandable" ? [["i", false], ["i", false], ["g", false], ["s", true], ["s", false], ["g", false]] : [["i", true], ["i", false], ["d", false], ["i", false], ["i", false], ["d", false]];
+  return <span className="sbp-mini" aria-hidden="true">{rows.map(([k, on], i) => <i key={i} className={`k-${k} ${on ? "on" : ""}`} />)}</span>;
 }
 
 function Slider({ label, value, min, max, step = 1, unit = "", onCommit }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onCommit: (v: number) => void }) {
@@ -136,12 +145,28 @@ export function Appearance() {
           </div>
           <p className="faint small">Images are never stretched: they fill the banner and crop. Large images are read once and kept in memory while ModForge is open.</p></section>}
 
+        {tab === "sidebar" && <section className="ap-panel"><Head icon="studio" title="Sidebar" sub="How the main navigation looks and behaves. Changes apply straight away and are remembered." />
+          <div className="sbp-layouts" role="radiogroup" aria-label="Sidebar layout">
+            {([["grouped", "A", "Grouped", "Labelled categories. The default."], ["expandable", "B", "Expandable", "Collapsible groups that remember how you left them."], ["compact", "C", "Compact", "No headings, subtle dividers."]] as const).map(([id, letter, name, hint]) => (
+              <button key={id} role="radio" aria-checked={s.sidebar_layout === id} className={s.sidebar_layout === id ? "on" : ""} onClick={() => void setSetting("sidebar_layout", id)}>
+                <LayoutMini kind={id} /><strong>{letter} · {name}</strong><small>{hint}</small></button>))}
+          </div>
+          <div className="ap-rows" style={{ marginTop: 14 }}>
+            <Row label="Navigation spacing"><Segmented label="Navigation spacing" value={s.sidebar_spacing as "tight" | "normal" | "roomy"} onChange={(v) => void setSetting("sidebar_spacing", v)} options={[{ value: "tight", label: "Tight" }, { value: "normal", label: "Normal" }, { value: "roomy", label: "Roomy" }]} /></Row>
+            <div className="ap-sliders"><Slider label="Sidebar width" value={Number(s.sidebar_width)} min={200} max={320} step={4} unit="px" onCommit={num("sidebar_width")} /></div>
+            <Toggle icon="grid" label="Collapsed (icons only)" hint="A narrow sidebar with icons and tooltips. Settings always shows its full list." on={on("sidebar_collapsed")} set={flag("sidebar_collapsed")} />
+            <Toggle icon="layers" label="Show icons" hint="Icons beside each destination. Always shown while the sidebar is collapsed." on={on("sidebar_icons")} set={flag("sidebar_icons")} />
+            <Toggle icon="info" label="Show section headings" hint="Category names in the Grouped layout. Expandable groups always keep their headings; Compact has none." on={on("sidebar_headings")} set={flag("sidebar_headings")} />
+            <Toggle icon="clock" label="Show Coming Soon modules" hint="FiveM Centre, Audio Studio and ModForge Store. They stay unavailable and never open anything." on={on("sidebar_soon")} set={flag("sidebar_soon")} />
+            <Toggle icon="refresh" label="Sidebar animations" hint="Smooth expand, collapse and resize. Reduce motion in Accessibility turns these off too." on={on("sidebar_anim")} set={flag("sidebar_anim")} />
+          </div>
+          <div className="row" style={{ marginTop: 12 }}><Button small variant="quiet" onClick={() => void setSettings(SIDEBAR_DEFAULTS).then(() => notify("ok", "Sidebar settings restored to defaults."))}>Restore sidebar defaults</Button></div>
+          <p className="faint small">The sidebar uses the colours of the selected theme, including seasonal themes. Your layout choice is kept when you change theme.</p></section>}
+
         {tab === "interface" && <section className="ap-panel"><Head icon="grid" title="Interface Customisation" sub="Layout and density. These are separate from the theme." />
           <div className="ap-rows">
             <Row label="Background"><Segmented label="Background mode" value={s.bg_style as "charcoal" | "black"} onChange={(v) => void setSetting("bg_style", v)} options={[{ value: "charcoal", label: "Charcoal" }, { value: "black", label: "True black" }]} /></Row>
             <Row label="Display density"><Segmented label="Density" value={s.density as "comfortable" | "compact"} onChange={(v) => void setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></Row>
-            <Toggle icon="grid" label="Collapsed sidebar" hint="A narrow sidebar with just icons. Settings always shows its full list." on={on("sidebar_collapsed")} set={flag("sidebar_collapsed")} />
-            <Toggle icon="info" label="Sidebar icon labels" hint="Small names under the icons when the sidebar is collapsed." on={on("sidebar_labels")} set={flag("sidebar_labels")} />
             <div className="ap-sliders"><Slider label="Interface scale" value={Number(s.ui_scale)} min={90} max={125} step={5} unit="%" onCommit={num("ui_scale")} />
               <Slider label="Card corner radius" value={Number(s.card_radius)} min={4} max={20} unit="px" onCommit={num("card_radius")} /></div>
           </div></section>}
