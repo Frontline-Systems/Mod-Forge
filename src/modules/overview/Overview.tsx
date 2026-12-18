@@ -99,6 +99,8 @@ export function Overview() {
           <Stat icon="layers" label="Installed Mods" value={String(mods)} />
           <Stat icon="file" label="Managed Saves" value={String(liveSaves.length)} />
           <Stat icon="backups" label="Backups" value={String(ov.stats.backups)} />
+          <Stat icon="wrench" label="Repairs" value={String(ov.recentActivity.filter((a) => /repair|restor/i.test(a.message)).length)} />
+          <Stat icon="downloads" label="Downloads" value="0" />
         </section>
 
         <section className="ov2-quick">
@@ -143,8 +145,8 @@ export function Overview() {
             <div className="ov2-tiles">
               <Tile icon="layers" title="Installed Mods" sub={`${plural(mods, "mod")} installed`} onClick={() => nav("/installer")} />
               <Tile icon="downloads" title="Mod Installer" sub="Install mods safely" onClick={() => nav("/installer")} />
-              <Tile icon="wrench" title="Repair Centre" sub="Fix and restore your games" onClick={() => nav("/repair")} />
-              <Tile icon="backups" title="Backups" sub={`${plural(ov.stats.backups, "backup")}${backupBytes ? ` · ${bytes(backupBytes)}` : ""}`} onClick={() => nav("/backups")} />
+              <div className="ov2-tile soon" title="Not available yet"><span className="ov2-tile-icon"><Icon name="refresh" size={26} /></span><span><strong>Mod Updates</strong><small>Coming soon</small></span></div>
+              <Tile icon="gamepad" title="Mod Library" sub="Mods by game" onClick={() => nav("/library")} />
             </div>
           </section>
         </div>
@@ -161,9 +163,13 @@ export function Overview() {
           </div>
         </section>
         <section className="ov2-panel">
-          <Head icon="folder" title="Backup Storage" sub="Space used by your ModForge backups." />
+          <Head icon="folder" title="Storage Overview" sub="Space used by your ModForge backups." />
           <div className="ov2-storage"><b>{bytes(backupBytes)}</b><span>{plural(backups.length, "backup")}</span></div>
           <p className="faint small" style={{ margin: "6px 0 0" }}>Stored in <span className="mono">{ov.backupRoot}</span></p>
+        </section>
+        <section className="ov2-panel">
+          <Head icon="sliders" title="PC Performance" sub="Live CPU, RAM and GPU monitoring is coming soon." />
+          <div className="ov2-gauges">{["CPU", "RAM", "GPU"].map((n) => <div className="ov2-gauge" key={n}><i />{n}<br />Not available</div>)}</div>
         </section>
         <section className="ov2-panel">
           <Head icon="studio" title="Featured Tools" sub="Essential ModForge features." />

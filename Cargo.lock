@@ -2047,7 +2047,7 @@ dependencies = [
 
 [[package]]
 name = "modforge"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "base64 0.22.1",
  "mf-artwork",

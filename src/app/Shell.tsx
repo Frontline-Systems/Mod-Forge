@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { SECTIONS } from "../modules/settings/sections";
 import { inDesktopShell } from "../lib/api";
 import { Icon } from "../components/Icon";
-import { groupTitles, modules, type ModuleDef } from "./modules";
+import type { IconName } from "../components/Icon";
 import { useApp } from "./AppContext";
 
 async function win(action: "minimize" | "toggleMaximize" | "close") {
@@ -13,19 +13,53 @@ async function win(action: "minimize" | "toggleMaximize" | "close") {
   if (action === "minimize") await w.minimize(); else if (action === "close") await w.close(); else await w.toggleMaximize();
 }
 
+interface NavItem { label: string; to?: string; icon: IconName; note?: string; match: (path: string, search: string) => boolean }
+const at = (p: string) => (path: string) => path.startsWith(p);
+const NAV: { title: string | null; items: NavItem[] }[] = [
+  { title: null, items: [
+    { label: "Overview", to: "/overview", icon: "home", match: at("/overview") },
+    { label: "Games", to: "/library", icon: "gamepad", match: at("/library") },
+    { label: "Save Studio", to: "/saves", icon: "grid", match: at("/saves") },
+    { label: "Downloads", to: "/downloads", icon: "tray", match: at("/downloads") },
+  ] },
+  { title: "Tools", items: [
+    { label: "Game File Studio", to: "/studio", icon: "studio", match: at("/studio") },
+    { label: "Mod Installer", to: "/installer", icon: "plus", match: at("/installer") },
+    { label: "Installed Mods", to: "/installer", icon: "layers", match: () => false },
+    { label: "Repair Centre", to: "/repair", icon: "wrench", match: at("/repair") },
+    { label: "Backups", to: "/backups", icon: "backups", match: at("/backups") },
+  ] },
+  { title: "Coming soon", items: [
+    { label: "FiveM Centre", icon: "terminal", note: "Soon", match: () => false },
+    { label: "Audio Studio", icon: "sliders", note: "Soon", match: () => false },
+    { label: "ModForge Store", icon: "tray", note: "Soon", match: () => false },
+  ] },
+  { title: null, items: [
+    { label: "Settings", to: "/settings", icon: "gear", match: (p) => p.startsWith("/settings") },
+    { label: "Logs & Diagnostics", to: "/settings?s=advanced", icon: "info", match: () => false },
+    { label: "About ModForge", to: "/settings?s=about", icon: "info", match: () => false },
+  ] },
+];
+
 function TopBar() {
   const nav = useNavigate();
   const loc = useLocation();
   const [q, setQ] = useState("");
-  const title = modules.find((m) => loc.pathname.startsWith(m.path))?.label ?? "ModForge";
+  const title = NAV.flatMap((g) => g.items).find((i) => i.match(loc.pathname, loc.search))?.label ?? "ModForge";
   const submit = (e: FormEvent) => { e.preventDefault(); nav(q.trim() ? `/library?q=${encodeURIComponent(q.trim())}` : "/library"); };
   return (
     <header className="topbar" data-tauri-drag-region>
+      <div className="tb-nav">
+        <button className="tb-btn" aria-label="Back" title="Back" onClick={() => nav(-1)}><Icon name="up" size={16} /></button>
+        <button className="tb-btn" aria-label="Forward" title="Forward" onClick={() => nav(1)}><Icon name="up" size={16} /></button>
+      </div>
       <div className="topbar-title" data-tauri-drag-region>{title}</div>
       <form className="topbar-search" onSubmit={submit} role="search">
         <Icon name="search" size={16} /><input aria-label="Search games" placeholder="Search your games…" value={q} onChange={(e) => setQ(e.target.value)} />
       </form>
       <div className="topbar-right" data-tauri-drag-region>
+        <button className="tb-btn" aria-label="Notifications" title="Notification settings" onClick={() => nav("/settings?s=notifications")}><Icon name="bell" size={18} /></button>
+        <button className="tb-btn" aria-label="Profiles" title="Profiles" onClick={() => nav("/profiles")}><Icon name="profiles" size={18} /></button>
         <button className="tb-btn" aria-label="Settings" title="Settings" onClick={() => nav("/settings")}><Icon name="gear" size={18} /></button>
         <span className="tb-sep" />
         <button className="tb-btn win" aria-label="Minimise" onClick={() => void win("minimize")}><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" strokeWidth="1.3" /></svg></button>
@@ -63,7 +97,7 @@ function SettingsRail() {
 export function Shell() {
   const inSettings = useLocation().pathname.startsWith("/settings");
   const { info } = useApp();
-  const groups = (["main", "tools", "system"] as ModuleDef["group"][]).map((g) => ({ g, items: modules.filter((m) => m.group === g && !m.hidden) })).filter((x) => x.items.length > 0);
+  const loc = useLocation();
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
@@ -73,21 +107,23 @@ export function Shell() {
             <path fill="url(#mfg)" d="M2 34 13 2l11 17L35 2l11 32h-8.5L33 17l-9 15-9-15-4.5 17z" />
           </svg>
           <div className="wordmark">MODFORGE</div>
-          <div className="tagline">Build. Mod. Play.</div>
+          <div className="tagline">BY FRONTLINE SYSTEMS</div>
         </div>
-        {inSettings ? <SettingsRail /> : groups.map(({ g, items }) => (
-          <div className="nav-group" key={g} style={g === "system" ? { marginTop: "auto" } : undefined}>
-            {groupTitles[g] && <div className="nav-title">{groupTitles[g]}</div>}
-            {items.map((m) => (
-              <NavLink key={m.id} to={m.path} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
-                <Icon name={m.icon} />
-                <span>{m.label}</span>
-                {m.note && <span className="nav-note">{m.note}</span>}
-              </NavLink>
+        {inSettings ? <SettingsRail /> : NAV.map((g, gi) => (
+          <div className="nav-group" key={gi} style={gi === NAV.length - 1 ? { marginTop: "auto" } : undefined}>
+            {g.title && <div className="nav-title">{g.title}</div>}
+            {g.items.map((m) => m.to ? (
+              <Link key={m.label} to={m.to} className={`nav-link ${m.match(loc.pathname, loc.search) ? "active" : ""}`}>
+                <Icon name={m.icon} /><span>{m.label}</span>
+              </Link>
+            ) : (
+              <div key={m.label} className="nav-link locked" aria-disabled="true" title="Not available yet">
+                <Icon name={m.icon} /><span>{m.label}</span><span className="nav-note">{m.note}</span>
+              </div>
             ))}
           </div>
         ))}
-        <div className="rail-foot"><strong>ModForge Alpha {info.version}</strong><div>Fully free</div></div>
+        <div className="rail-foot"><strong>ModForge v{info.version}</strong><div>Fully free</div></div>
       </nav>
       <div className="mainwrap">
         <TopBar />
