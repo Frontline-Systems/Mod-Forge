@@ -51,7 +51,7 @@ pub struct BundleManifest {
 }
 
 #[derive(Debug, Clone)]
-pub struct Bundle { pub manifest: BundleManifest, pub asi: Vec<u8>, pub loader: Option<Vec<u8>> }
+pub struct Bundle { pub manifest: BundleManifest, pub asi: Vec<u8>, pub loader: Option<Vec<u8>>, /** Licence and attribution text for the bundled loader (shown in Runtime Centre). */ pub notices: Option<String> }
 
 impl Bundle {
     /// Load and verify a bundle directory. `app_version` must equal the runtime version (versions travel together).
@@ -68,13 +68,15 @@ impl Bundle {
             Ok(b)
         };
         let asi = check(&manifest.asi)?;
-        let loader = match &manifest.loader {
+        let (loader, notices) = match &manifest.loader {
             Some(l) => {
-                if l.licence_file.is_empty() || !dir.join(&l.licence_file).is_file() { return Err(Error::Invalid("A bundled loader must ship with its licence file.".into())); }
-                Some(check(&l.file)?)
+                if l.licence_file.is_empty() || l.licence_file.contains(['/', '\\']) || l.licence_file.contains("..") || !dir.join(&l.licence_file).is_file() { return Err(Error::Invalid("A bundled loader must ship with its licence file.".into())); }
+                let text = String::from_utf8_lossy(&rd(&dir.join(&l.licence_file))?).into_owned();
+                if text.trim().is_empty() { return Err(Error::Invalid("The bundled loader's licence file is empty.".into())); }
+                (Some(check(&l.file)?), Some(text))
             }
-            None => None,
+            None => (None, None),
         };
-        Ok(Bundle { manifest, asi, loader })
+        Ok(Bundle { manifest, asi, loader, notices })
     }
 }

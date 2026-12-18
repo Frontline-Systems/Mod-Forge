@@ -326,7 +326,7 @@ export interface RuntimeInspection {
 }
 export interface RuntimePlan { action: RuntimeAction; steps: string[]; backups: string[]; warnings: string[]; blocked: string | null; inspection: RuntimeInspection }
 export interface RuntimeVerifyItem { name: string; status: "ok" | "missing" | "mismatch" | "other"; detail: string }
-export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderBundled: boolean; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
+export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderBundled: boolean; loaderVersion: string | null; loaderLicence: string | null; loaderSha256: string | null; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
 export interface RuntimeStatus {
   gameFolder: string | null; gameRunning: string | null; asiLoaderPresent: boolean; runtimeInstalled: boolean;
   installedHash: string | null; appRuntimeVersion: string;
@@ -342,6 +342,7 @@ export const runtime = {
   apply: (action: RuntimeAction) => call<string>("runtime_apply", { action, approved: true }),
   verify: () => call<RuntimeVerifyItem[]>("runtime_verify"),
   openLogs: () => call<void>("runtime_open_logs"),
+  notices: () => call<string>("runtime_notices"),
   safeMode: (on: boolean) => call<void>("runtime_safe_mode", { on }),
 };
 

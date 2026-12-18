@@ -38,7 +38,7 @@ pub struct RuntimeStatus {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BundleInfo { version: String, asi_sha256: String, loader_bundled: bool, native_access: bool, editions: Vec<String>, known_builds: usize, commit: Option<String> }
+pub struct BundleInfo { version: String, asi_sha256: String, loader_bundled: bool, loader_version: Option<String>, loader_licence: Option<String>, loader_sha256: Option<String>, native_access: bool, editions: Vec<String>, known_builds: usize, commit: Option<String> }
 
 fn runtime_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -106,7 +106,7 @@ pub async fn runtime_status(app: AppHandle, state: State<'_, AppState>) -> CmdRe
         let mut r = RuntimeStatus { app_runtime_version: env!("CARGO_PKG_VERSION").into(), log_path: runtime_dir().join("runtime.log").display().to_string(), ..Default::default() };
         r.log_tail = tail(&runtime_dir().join("runtime.log"), 40);
         match &bundle {
-            Ok(b) => r.bundle = Some(BundleInfo { version: b.manifest.runtime_version.clone(), asi_sha256: b.manifest.asi.sha256.clone(), loader_bundled: b.loader.is_some(), native_access: b.manifest.compat.native_access, editions: b.manifest.compat.editions.clone(), known_builds: b.manifest.compat.known_builds.len(), commit: b.manifest.commit.clone() }),
+            Ok(b) => r.bundle = Some(BundleInfo { version: b.manifest.runtime_version.clone(), asi_sha256: b.manifest.asi.sha256.clone(), loader_bundled: b.loader.is_some(), loader_version: b.manifest.loader.as_ref().map(|l| l.version.clone()), loader_licence: b.manifest.loader.as_ref().map(|l| l.licence.clone()), loader_sha256: b.manifest.loader.as_ref().map(|l| l.file.sha256.clone()), native_access: b.manifest.compat.native_access, editions: b.manifest.compat.editions.clone(), known_builds: b.manifest.compat.known_builds.len(), commit: b.manifest.commit.clone() }),
             Err(e) => r.bundle_error = Some(e.clone()),
         }
         if let (Some(f), Ok(b)) = (&folder, &bundle) {
@@ -164,6 +164,13 @@ pub async fn runtime_verify(app: AppHandle, state: State<'_, AppState>) -> CmdRe
     let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found.".into()))?;
     let bundle = load_bundle(&app).map_err(Error::Invalid)?;
     tauri::async_runtime::spawn_blocking(move || Ok(installer::verify(&folder, &bundle))).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// Licence and attribution text for the bundled ASI loader.
+#[tauri::command]
+pub fn runtime_notices(app: AppHandle) -> CmdResult<String> {
+    let b = load_bundle(&app).map_err(Error::Invalid)?;
+    b.notices.ok_or_else(|| Error::Invalid("This build does not bundle a third-party component.".into()))
 }
 
 /// Open the runtime log folder in Explorer.

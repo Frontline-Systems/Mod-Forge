@@ -116,6 +116,7 @@ fn main() {
             runtime::runtime_apply,
             runtime::runtime_verify,
             runtime::runtime_open_logs,
+            runtime::runtime_notices,
             runtime::runtime_safe_mode,
             saves::saves_recently_opened,
             saves::saves_report,

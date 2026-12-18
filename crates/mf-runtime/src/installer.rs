@@ -125,7 +125,10 @@ pub fn plan(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &Path, 
     if p.blocked.is_some() { return p; }
     if matches!(action, Action::Install | Action::Update | Action::Repair) {
         match (ins.loader, &bundle.loader) {
-            (LoaderState::Missing, Some(_)) => p.steps.push(format!("Add the bundled ASI loader ({LOADER_NAME}); no loader is present")),
+            (LoaderState::Missing, Some(_)) => {
+                let l = bundle.manifest.loader.as_ref();
+                p.steps.push(format!("Add the bundled ASI loader ({LOADER_NAME}, Ultimate ASI Loader {}, {} licence); no loader is present", l.map(|l| l.version.as_str()).unwrap_or("?"), l.map(|l| l.licence.as_str()).unwrap_or("?")));
+            }
             (LoaderState::Missing, None) => p.warnings.push(format!("No ASI loader ({LOADER_NAME}) is present and none is bundled. GTA V will not load the runtime until you add one (see the test guide).")),
             (LoaderState::Other, _) => p.warnings.push(format!("An existing {LOADER_NAME} was found and will not be touched. If it is an ASI loader the runtime will use it.")),
             (LoaderState::Bundled, _) => {}
@@ -251,7 +254,7 @@ mod tests {
             commit: None,
         }
     }
-    fn bundle(asi: &[u8], loader: Option<&[u8]>) -> Bundle { Bundle { manifest: manifest(asi, loader), asi: asi.to_vec(), loader: loader.map(|l| l.to_vec()) } }
+    fn bundle(asi: &[u8], loader: Option<&[u8]>) -> Bundle { Bundle { manifest: manifest(asi, loader), asi: asi.to_vec(), loader: loader.map(|l| l.to_vec()), notices: loader.map(|_| "notices".to_string()) } }
     struct Env { game: tempfile::TempDir, data: tempfile::TempDir }
     fn env() -> Env { let e = Env { game: tempfile::tempdir().unwrap(), data: tempfile::tempdir().unwrap() }; std::fs::write(e.game.path().join("GTA5.exe"), b"MZ").unwrap(); e }
     fn ok(_: &Path) -> Result<()> { Ok(()) }
@@ -393,5 +396,41 @@ mod tests {
         assert!(Bundle::load(d.path(), "1.0.0").is_err());
         std::fs::write(d.path().join("LICENSE-loader.txt"), b"MIT ...").unwrap();
         assert!(Bundle::load(d.path(), "1.0.0").is_ok());
+    }
+
+    #[test]
+    fn bundle_exposes_notices_and_refuses_empty_or_unsafe_licence_files() {
+        let d = tempfile::tempdir().unwrap();
+        let mut m = manifest(b"asi", Some(b"ldr"));
+        std::fs::write(d.path().join(ASI_NAME), b"asi").unwrap(); std::fs::write(d.path().join(LOADER_NAME), b"ldr").unwrap();
+        std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&m).unwrap()).unwrap();
+        std::fs::write(d.path().join("LICENSE-loader.txt"), b"   \n").unwrap();
+        assert!(Bundle::load(d.path(), "1.0.0").is_err(), "an empty licence file must be refused");
+        std::fs::write(d.path().join("LICENSE-loader.txt"), b"MIT License ...").unwrap();
+        assert_eq!(Bundle::load(d.path(), "1.0.0").unwrap().notices.as_deref(), Some("MIT License ..."));
+        m.loader.as_mut().unwrap().licence_file = "../LICENSE-loader.txt".into();
+        std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(Bundle::load(d.path(), "1.0.0").is_err(), "a licence path that leaves the bundle must be refused");
+    }
+
+    #[test]
+    fn plan_names_the_loader_version_and_licence_before_approval() {
+        let e = env(); let b = bundle(b"asi", Some(b"our-loader"));
+        let p = plan(Action::Install, e.game.path(), &b, e.data.path(), false);
+        assert!(p.steps.iter().any(|s| s.contains("Ultimate ASI Loader") && s.contains("MIT")), "{:?}", p.steps);
+    }
+
+    /// If the real bundle has been generated (scripts/build-runtime.mjs), it must load and verify.
+    #[test]
+    fn generated_bundle_loads_when_present() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/runtime");
+        if !dir.join("manifest.json").is_file() { return; }
+        let b = Bundle::load(&dir, env!("CARGO_PKG_VERSION")).expect("generated bundle must verify");
+        if let Some(l) = &b.manifest.loader {
+            assert_eq!(l.file.name, LOADER_NAME);
+            let n = b.notices.expect("a bundled loader needs notices");
+            assert!(n.contains("MIT License") && n.contains("Copyright (c) 2023 ThirteenAG"), "ThirteenAG licence missing from notices");
+            for lib in ["MinHook", "SafetyHook", "Zydis", "Hooking.Patterns", "miniz", "injector"] { assert!(n.contains(lib), "notices lack {lib}"); }
+        }
     }
 }

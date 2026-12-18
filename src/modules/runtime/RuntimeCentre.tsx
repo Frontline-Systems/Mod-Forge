@@ -19,6 +19,7 @@ export function RuntimeCentre() {
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<RuntimePlan | null>(null);
   const [ver, setVer] = useState<RuntimeVerifyItem[] | null>(null);
+  const [notices, setNotices] = useState<string | null>(null);
   const refresh = useCallback(async () => { try { setS(await runtime.status()); } catch (e) { notify("error", msg(e)); } }, [notify]);
   useEffect(() => { refresh(); const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [refresh]);
 
@@ -49,16 +50,25 @@ export function RuntimeCentre() {
           <Row k="Supports">GTA V {b.editions.join(", ")}, Story Mode only</Row>
           <Row k="Verified game builds">{b.knownBuilds === 0 ? "None yet (writes stay off)" : b.knownBuilds}</Row>
           <Row k="Native editing">{b.nativeAccess ? "Available" : "Not available in this build"}</Row>
-          <Row k="ASI loader">{b.loaderBundled ? "Included" : "Not included: separate prerequisite"}</Row>
+          <Row k="ASI loader">{b.loaderBundled
+            ? <>Included: Ultimate ASI Loader {b.loaderVersion} ({b.loaderLicence}) <Button variant="quiet" small disabled={busy} onClick={() => wrap(async () => setNotices(notices === null ? await runtime.notices() : null))}>{notices === null ? "View licence and notices" : "Hide notices"}</Button></>
+            : "Not included: separate prerequisite"}</Row>
+          {b.loaderBundled && b.loaderSha256 && <Row k="Loader integrity hash (SHA-256)">{b.loaderSha256.slice(0, 20)}…</Row>}
         </> : <p className="faint">{s.bundleError ?? "This build does not include the runtime."}</p>}
       </Panel>
+
+      {notices !== null && (
+        <Panel title="Third-party licences and notices">
+          <pre style={{ maxHeight: 360, overflow: "auto", whiteSpace: "pre-wrap", fontSize: 12, margin: 0 }}>{notices}</pre>
+        </Panel>
+      )}
 
       <Panel title="Game and installation">
         <Row k="GTA V Legacy folder">{s.gameFolder ?? "Not found. Add it under Games."}</Row>
         <Row k="Game process">{s.gameRunning ?? "Not running"}</Row>
         {ins && <>
           <Row k="Runtime in game folder">{FILE_STATE[ins.runtime]}{ins.installedVersion ? ` (v${ins.installedVersion})` : ""}</Row>
-          <Row k="ASI loader (dinput8.dll)">{ins.loader === "missing" ? "Missing: a separate prerequisite" : ins.loader === "bundled" ? "ModForge's bundled loader" : "Present (not ours, left untouched)"}</Row>
+          <Row k="ASI loader (dinput8.dll)">{ins.loader === "missing" ? (b?.loaderBundled ? "Not present: ModForge will add its bundled loader when you approve" : "Missing: a separate prerequisite") : ins.loader === "bundled" ? "ModForge's bundled loader" : "Present (not ours, left untouched)"}</Row>
           {ins.otherProxies.length > 0 && <Row k="Other proxy DLLs">{ins.otherProxies.join(", ")}</Row>}
           {ins.existingMods.length > 0 && <Row k="Existing mods (untouched)">{ins.existingMods.join(", ")}</Row>}
         </>}

@@ -21,13 +21,7 @@ projects' own docs were NOT read, so every licence row below is "as stated on th
 3. Script Hook V's own dinput8.dll is also an ASI loader; two loaders in one folder conflict. The test guide says to use one.
 4. Not verified: whether Ultimate ASI Loader works with the current Legacy build under the Rockstar launcher with BattlEye off. The test will show.
 
-## ASI loader redistribution review (2026-12-18) — result: NOT VERIFIED, so it stays a separate prerequisite
-Confirmed from the project page: licence labelled "MIT" (file `license`); no THIRD_PARTY notices file; the page names libvorbis 1.3.7, safetyhook,
-Hooking.Patterns, injector, d3d8to9 and Xidi with **no licence stated for any of them**; latest release v9.7.2 (a patch release; v9.7.1 fixed GTA V Legacy/Enhanced naming conflicts with Script Hook V and OpenRPF);
-17 proxy DLL names supported (dinput8, dsound, version, winhttp, winmm, wininet, d3d9/11/12 …); download links shown use rolling tags (`x64-latest`).
-Could NOT be confirmed (the licence file and releases pages were not reachable from the build environment):
-1. the MIT text and copyright line (needed to ship the notice);
-2. which of the named libraries are compiled into the release DLL and under what licences;
-3. a versioned release asset whose SHA-256 can be pinned (rolling tags change, so they cannot be pinned).
-**Pipeline is ready but switched off:** `scripts/loader.lock.json` has `redistributionVerified: false`. To enable: save the licence text under `third_party/ultimate-asi-loader/LICENSE`, review the bundled libraries, choose a versioned asset, record its SHA-256 and URL in the lock file, set the flag to true. The build then downloads the asset, refuses it if the hash differs, bundles `dinput8.dll` plus its licence, and refuses to build a manifest for a loader without a licence file.
-**Never duplicate loaders:** ModForge adds a bundled loader only when no `dinput8.dll` exists; an existing one (Script Hook V's, Ultimate's, or any other) is never replaced. Other proxy DLL names are reported as possible conflicts.
+## ASI loader redistribution review (2026-12-18), final result: BUNDLED
+Superseded the earlier "not verified" note. The licence text, copyright line, compiled-in libraries and a versioned asset were all read and pinned; see `docs/LOADER_REVIEW.md` for evidence, hashes and what remains unverified (never run in-game, binary not reproduced, signature chain not validated).
+Summary: Ultimate ASI Loader v10.1.3 (MIT, Copyright (c) 2023 ThirteenAG), x64 `dinput8.dll`, pinned by ZIP and DLL SHA-256. Notices for MinHook (BSD-2), SafetyHook (BSL-1.0), Zydis (MIT), injector (zlib-style), Hooking.Patterns (MIT) and miniz (MIT) ship with it.
+**Never duplicate loaders:** ModForge adds `dinput8.dll` only when none exists; an existing one (Script Hook V's, Ultimate's, any other) is never replaced. Other proxy DLL names are reported as possible conflicts. Uninstalling the runtime leaves the loader in place.

@@ -29,7 +29,9 @@ if (process.argv.includes("--verify")) {
     const b = readFileSync(join(out, f.name));
     if (b.length !== f.size || sha(b) !== f.sha256) die(`${f.name} does not match the manifest`);
   }
-  if (m.loader && !existsSync(join(out, m.loader.licenceFile))) die("bundled loader has no licence file");
+  if (m.loader && !existsSync(join(out, m.loader.licenceFile))) die("bundled loader has no notices file");
+  if (m.loader && !existsSync(join(out, "LICENSE-loader.txt"))) die("bundled loader has no licence text");
+  if (process.argv.includes("--require-loader") && !m.loader) die("the loader is required in this build but is not bundled");
   console.log(`runtime bundle OK: v${m.runtimeVersion}, asi ${m.asi.sha256.slice(0, 12)}…, loader ${m.loader ? "bundled" : "NOT bundled (separate prerequisite)"}`);
   process.exit(0);
 }
@@ -48,7 +50,7 @@ const dll = join(tdir, process.env.RUNTIME_TARGET ?? "", "release", "modforge_ru
 if (!existsSync(dll)) die("compiled library not found at " + dll);
 
 mkdirSync(out, { recursive: true });
-for (const f of ["modforge_runtime.asi", "dinput8.dll", "manifest.json", "LICENSE-loader.txt"]) rmSync(join(out, f), { force: true });
+for (const f of ["modforge_runtime.asi", "dinput8.dll", "manifest.json", "LICENSE-loader.txt", "THIRD_PARTY_NOTICES.txt"]) rmSync(join(out, f), { force: true });
 copyFileSync(dll, join(out, "modforge_runtime.asi"));
 const asiBytes = readFileSync(join(out, "modforge_runtime.asi"));
 
@@ -57,7 +59,7 @@ let loader = null;
 const lockPath = join(root, "scripts", "loader.lock.json");
 const lock = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, "utf8")) : null;
 if (lock?.redistributionVerified === true) {
-  const need = ["url", "zipSha256", "innerPath", "version", "licence", "licenceFile"];
+  const need = ["url", "zipSha256", "dllSha256", "innerPath", "version", "licence", "licenceFile", "licenceTextFile"];
   for (const k of need) if (!lock[k]) die(`loader.lock.json is missing "${k}"`);
   const licSrc = join(root, lock.licenceFile);
   if (!existsSync(licSrc)) die("loader licence file is missing: " + lock.licenceFile);
@@ -67,14 +69,19 @@ if (lock?.redistributionVerified === true) {
   if (sha(zip) !== lock.zipSha256) die("downloaded loader does not match the pinned hash; refusing to bundle it");
   const tmp = join(out, "_loader_tmp"); mkdirSync(tmp, { recursive: true });
   writeFileSync(join(tmp, "l.zip"), zip);
-  execFileSync("tar", ["-xf", "l.zip"], { cwd: tmp, stdio: "inherit" });
+  // bsdtar (Windows 10+, macOS) reads zips; GNU tar does not, so fall back to unzip
+  try { execFileSync("tar", ["-xf", "l.zip"], { cwd: tmp, stdio: "pipe" }); }
+  catch { execFileSync("unzip", ["-oq", "l.zip"], { cwd: tmp, stdio: "inherit" }); }
   const inner = join(tmp, lock.innerPath);
   if (!existsSync(inner)) die("loader file not found inside the archive: " + lock.innerPath);
+  if (sha(readFileSync(inner)) !== lock.dllSha256) die("the DLL inside the archive does not match the pinned hash; refusing to bundle it");
+  if (!existsSync(join(root, lock.licenceTextFile))) die("loader licence text is missing: " + lock.licenceTextFile);
   copyFileSync(inner, join(out, "dinput8.dll"));
-  copyFileSync(licSrc, join(out, "LICENSE-loader.txt"));
+  copyFileSync(licSrc, join(out, "THIRD_PARTY_NOTICES.txt"));
+  copyFileSync(join(root, lock.licenceTextFile), join(out, "LICENSE-loader.txt"));
   rmSync(tmp, { recursive: true, force: true });
   const lb = readFileSync(join(out, "dinput8.dll"));
-  loader = { name: "dinput8.dll", sha256: sha(lb), size: lb.length, version: lock.version, licence: lock.licence, licenceFile: "LICENSE-loader.txt" };
+  loader = { name: "dinput8.dll", sha256: sha(lb), size: lb.length, version: lock.version, licence: lock.licence, licenceFile: "THIRD_PARTY_NOTICES.txt" };
 } else {
   console.log("build-runtime: ASI loader NOT bundled (redistribution not verified). It stays a separate prerequisite.");
 }

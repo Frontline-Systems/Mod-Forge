@@ -12,8 +12,8 @@ Synthetic tests (already passing in CI/dev): protocol, token handshake, guards, 
 ## Steps (one download: the ModForge installer already contains the runtime)
 1. Close GTA V. In the Rockstar Games Launcher → Settings → Grand Theft Auto V, untick **BattlEye** (Rockstar's own Story Mode option). ModForge never changes this.
 2. Install ModForge (the Windows test build) and open **Runtime Centre**. "Runtime package" should show the bundled version (matching the app) and a hash.
-3. ASI loader: if "ASI loader (dinput8.dll)" says Missing, you still need one (separate prerequisite for now): Ultimate ASI Loader, x64 `dinput8.dll`, placed beside `GTA5.exe`. If a `dinput8.dll` is already there (e.g. Script Hook V's), leave it: ModForge will not touch it.
-4. Click **Install Runtime**, read the plan (what will be copied, what is backed up, any warnings), then **Approve and install**. Click **Verify Installation**: both lines should read ok/other.
+3. The ASI loader is included (Ultimate ASI Loader 10.1.3, MIT; "View licence and notices" shows the licences). You do not download anything. If a `dinput8.dll` is already beside `GTA5.exe` (Script Hook V's, for example), ModForge leaves it alone and uses it. Do not run two ASI loaders.
+4. Click **Install Runtime**, read the plan (the files to be added, what is backed up, any warnings), then **Approve and install**. Click **Verify Installation**: both lines should read ok/other.
 5. Start GTA V from the Rockstar launcher (not elevated), load Story Mode, wait until you are in the world.
 6. Alt-tab to Runtime Centre. Within ~5 seconds it should say **Connected**.
 
