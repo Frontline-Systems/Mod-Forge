@@ -6,6 +6,7 @@
 
 pub mod adapters;
 pub mod compare;
+pub mod edit;
 pub mod model;
 pub mod pc;
 pub mod report;
