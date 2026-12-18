@@ -7,7 +7,6 @@ import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
 import { Updates } from "./Updates";
 import { ArtworkSettings } from "./ArtworkSettings";
-import { Ps5Settings } from "./Ps5Settings";
 import { Button, PageHead, Panel, Pill, Segmented, Switch } from "../../components/ui";
 
 function Row({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
@@ -108,13 +107,12 @@ export function Settings() {
           <Row title="Editing" hint="PC saves are read-only until their formats are validated, and imports are always copies."><span /></Row>
         </div>
       </Panel>),
-    ps5: <Ps5Settings />,
     notifications: <Note title="Notifications">ModForge has no notifications in this version, so there is nothing to configure. Results of actions appear as messages on screen.</Note>,
     privacy: (
       <Panel title="Privacy & Security">
         <div className="list">
           <Row title="Telemetry" hint="ModForge does not collect or send usage data."><Pill tone="ok">None</Pill></Row>
-          <Row title="Network use" hint="Update checks (GitHub), game artwork (Steam and, if you add a key, SteamGridDB), and the Save Cloud status only if you set an address. Nothing else."><span /></Row>
+          <Row title="Network use" hint="Update checks (GitHub), game artwork (Steam and, if you add a key, SteamGridDB) only. Nothing else."><span /></Row>
           <Row title="Your files" hint="Game and save files are only changed after a preview you confirm, with a safety backup first."><span /></Row>
         </div>
       </Panel>),
@@ -154,7 +152,7 @@ export function Settings() {
 
   return (
     <div className="page" style={{ maxWidth: 1000 }}>
-      {current !== "ps5" && <PageHead title={SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
+      {<PageHead title={SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
       {content[current]}
     </div>
   );

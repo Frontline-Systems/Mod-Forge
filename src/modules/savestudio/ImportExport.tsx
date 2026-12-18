@@ -15,7 +15,7 @@ export function ImportExport() {
   async function doImport(path?: string, force = false) {
     try {
       const p = path ?? (await pickFile()); if (!p) return;
-      const r = await api.import(p, "pc", game);
+      const r = await api.import(p, game);
       const same = saves.find((s) => s.id !== r.id && s.blake3 === r.blake3 && !s.missing);
       if (same && !force) { setDup({ path: p, of: same }); }
       notify("ok", `Imported ${r.name} for ${gameTitle(game)} (hash verified). Your original was not changed and nothing was written to the game's folder.`);

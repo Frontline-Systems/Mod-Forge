@@ -67,7 +67,6 @@ const DXV: &[(i64, &str)] = &[(0, "DirectX 10"), (1, "DirectX 10.1"), (2, "Direc
 const ASPECT: &[(i64, &str)] = &[(0, "Auto"), (1, "3:2"), (2, "4:3"), (3, "5:3"), (4, "5:4"), (5, "16:9"), (6, "16:10")];
 const SHDIST: &[(i64, &str)] = &[(0, "Short"), (1, "Medium"), (2, "Long")];
 
-const NOTE_GTA: &str = "Community documentation: gta5 settings.xml.";
 
 /// The settings shared by GTA V's `settings.xml` (Legacy) and the same-schema file FiveM keeps.
 fn gta5_defs() -> Vec<Def> {

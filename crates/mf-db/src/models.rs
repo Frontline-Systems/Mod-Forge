@@ -180,23 +180,12 @@ pub struct SaveEvent {
 pub struct SaveStats {
     pub total: i64,
     pub pc: i64,
-    pub ps5: i64,
     pub missing: i64,
     pub with_backup: i64,
     pub backups: i64,
     pub latest_backup_at: Option<String>,
     pub imports: i64,
     pub exports: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ConsoleRecord {
-    pub id: String,
-    pub label: String,
-    pub model: String,
-    pub note: String,
-    pub created_at: String,
 }
 
 // ----- Phase 4: Smart Mod Installer -----

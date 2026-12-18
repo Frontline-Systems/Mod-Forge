@@ -1,4 +1,4 @@
-//! Game- and platform-specific knowledge lives only here. Each adapter reads a bounded header,
+//! Game-specific knowledge lives only here. Each adapter reads a bounded header,
 //! never the whole file into memory, and never writes.
 use crate::model::*;
 use mf_core::{Error, IoContext, Result};
@@ -172,98 +172,8 @@ impl SaveAdapter for Rdr2Pc {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// PS5: a package the user already has (for example an export from another tool). ModForge keeps
-// the original and reports what it can honestly say about it. It cannot decrypt anything.
-// ---------------------------------------------------------------------------------------------
-
-pub struct Gta6Ps5;
-pub struct Ps5Unrecognised;
-
-fn entropy_bits(path: &Path) -> Result<f64> {
-    let mut f = std::fs::File::open(path).ctx(|| format!("Could not open {}", path.display()))?;
-    let mut counts = [0u64; 256];
-    let mut buf = vec![0u8; 64 * 1024];
-    let mut total = 0u64;
-    while total < 1024 * 1024 {
-        let n = f.read(&mut buf).ctx(|| "Could not read the file".into())?;
-        if n == 0 { break; }
-        for &b in &buf[..n] { counts[b as usize] += 1; }
-        total += n as u64;
-    }
-    if total == 0 { return Ok(0.0); }
-    Ok(counts.iter().filter(|&&c| c > 0).map(|&c| { let p = c as f64 / total as f64; -p * p.log2() }).sum())
-}
-
-fn ps5_sections(path: &Path, size: u64) -> Result<Vec<Section>> {
-    let mut sections = file_sections(path, size, None);
-    let (head, _) = read_head(path, 4)?;
-    if head.starts_with(b"PK\x03\x04") {
-        sections.push(Section::new("payload", "Container", DataStatus::Unsupported, Some("ZIP archive".into()), Some("ModForge cannot open archives yet. Extract the save first, then import the file.")));
-        return Ok(sections);
-    }
-    let e = entropy_bits(path)?;
-    let (status, note) = if e >= 7.5 {
-        (DataStatus::Protected, "Looks encrypted or compressed (measured, not assumed). ModForge cannot read it and shows no values.")
-    } else {
-        (DataStatus::Unsupported, "Does not look encrypted, but ModForge has no validated reader for it.")
-    };
-    sections.push(Section::new("payload", "Contents", status, Some(format!("{e:.2} bits per byte of entropy")), Some(note)));
-    Ok(sections)
-}
-
-impl SaveAdapter for Gta6Ps5 {
-    fn id(&self) -> &'static str { "gta6-ps5" }
-    fn game_id(&self) -> &'static str { "gta6-ps5" }
-    fn game_name(&self) -> &'static str { "Grand Theft Auto VI (PS5)" }
-    fn platform(&self) -> Platform { Platform::Ps5 }
-    fn accepts_name(&self, name: &str) -> bool {
-        slot_index(name, "SARC").is_some() || name.eq_ignore_ascii_case("memory.dat")
-    }
-    fn inspect(&self, path: &Path) -> Result<Inspection> {
-        let (_, size) = read_head(path, 0)?;
-        let name = name_of(path);
-        let (identified, reason) = if self.accepts_name(&name) {
-            (Identified::Unverified, "Matched by file name only (SARC#### or memory.dat, as described by community tools). The format is not validated.")
-        } else {
-            (Identified::NoMatch, "The file name is not one used by the GTA VI PS5 save files described by community tools.")
-        };
-        Ok(Inspection {
-            adapter_id: self.id().into(), game_id: self.game_id().into(), game_name: self.game_name().into(),
-            platform: Platform::Ps5, identified, reason: reason.into(), sections: ps5_sections(path, size)?,
-        })
-    }
-    fn features(&self) -> Vec<Feature> {
-        vec![
-            Feature::new("Import and keep a package", Support::Experimental, "Copies the file, keeps the original, records it. Identification is by name."),
-            Feature::new("Back up and export copies", Support::Experimental, "File-level only."),
-            Feature::new("Read save contents", Support::NotSupported, "Protected data. ModForge has no validated or authorised way to read it."),
-            Feature::new("Edit, re-encrypt, send to console", Support::NotSupported, "Needs a processing capability ModForge does not have. See the PS5 Save Manager."),
-        ]
-    }
-}
-
-impl SaveAdapter for Ps5Unrecognised {
-    fn id(&self) -> &'static str { "ps5-unrecognised" }
-    fn game_id(&self) -> &'static str { "ps5-unknown" }
-    fn game_name(&self) -> &'static str { "Unrecognised PS5 package" }
-    fn platform(&self) -> Platform { Platform::Ps5 }
-    fn accepts_name(&self, _: &str) -> bool { false }
-    fn inspect(&self, path: &Path) -> Result<Inspection> {
-        let (_, size) = read_head(path, 0)?;
-        Ok(Inspection {
-            adapter_id: self.id().into(), game_id: self.game_id().into(), game_name: self.game_name().into(),
-            platform: Platform::Ps5, identified: Identified::NoMatch,
-            reason: "ModForge does not recognise this package. It is kept unchanged.".into(), sections: ps5_sections(path, size)?,
-        })
-    }
-    fn features(&self) -> Vec<Feature> {
-        vec![Feature::new("Keep, back up and export a copy", Support::Experimental, "Nothing is read from inside the file.")]
-    }
-}
-
 pub fn all() -> Vec<Box<dyn SaveAdapter>> {
-    vec![Box::new(GtaVPc { enhanced: false }), Box::new(GtaVPc { enhanced: true }), Box::new(Rdr2Pc), Box::new(Gta6Ps5), Box::new(Ps5Unrecognised)]
+    vec![Box::new(GtaVPc { enhanced: false }), Box::new(GtaVPc { enhanced: true }), Box::new(Rdr2Pc)]
 }
 
 pub fn by_id(id: &str) -> Option<Box<dyn SaveAdapter>> {
@@ -273,10 +183,4 @@ pub fn by_id(id: &str) -> Option<Box<dyn SaveAdapter>> {
 /// PC adapter for a game id, chosen by the game the save belongs to, never guessed from content.
 pub fn pc_for_game(game_id: &str) -> Option<Box<dyn SaveAdapter>> {
     all().into_iter().find(|a| a.platform() == Platform::Pc && a.game_id() == game_id)
-}
-
-/// The PS5 adapter for an import: a recognised name picks the game, anything else is "unrecognised".
-pub fn ps5_for(path: &Path) -> Box<dyn SaveAdapter> {
-    let g = Gta6Ps5;
-    if g.accepts_name(&name_of(path)) { Box::new(g) } else { Box::new(Ps5Unrecognised) }
 }

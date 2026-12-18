@@ -1,4 +1,4 @@
-//! Tests use synthetic fixtures only. They are built here, carry no Rockstar or Sony data, and the
+//! Tests use synthetic fixtures only. They are built here, carry no Rockstar data, and the
 //! GTA V layout they follow is the third-party description, so a pass means "consistent with that
 //! description", not "verified against the game".
 use crate::adapters;
@@ -215,7 +215,7 @@ fn pc_import_copies_verifies_and_leaves_the_original_alone() {
     let src = e.t.path().join("downloads/SGTA50007");
     let bytes = gta_bytes("Imp", &noise(48, "i"));
     write(&src, &bytes);
-    let rec = import(&e.db, &e.imports(), &src, Platform::Pc, Some("gta5-legacy")).unwrap();
+    let rec = import(&e.db, &e.imports(), &src, Some("gta5-legacy")).unwrap();
     assert_eq!(rec.origin, "import");
     assert_eq!(rec.identified, "matches");
     assert_eq!(fs::read(&rec.path).unwrap(), bytes);
@@ -229,61 +229,15 @@ fn pc_import_rejects_wrong_files_folders_and_unsafe_paths() {
     let e = env();
     let bad = e.t.path().join("readme.txt");
     write(&bad, b"hello");
-    assert!(import(&e.db, &e.imports(), &bad, Platform::Pc, Some("gta5-legacy")).is_err());
-    assert!(import(&e.db, &e.imports(), e.t.path(), Platform::Pc, Some("gta5-legacy")).is_err());
-    assert!(import(&e.db, &e.imports(), Path::new("SGTA50000"), Platform::Pc, Some("gta5-legacy")).is_err());
+    assert!(import(&e.db, &e.imports(), &bad, Some("gta5-legacy")).is_err());
+    assert!(import(&e.db, &e.imports(), e.t.path(), Some("gta5-legacy")).is_err());
+    assert!(import(&e.db, &e.imports(), Path::new("SGTA50000"), Some("gta5-legacy")).is_err());
     let ok = e.t.path().join("SGTA50000");
     write(&ok, &gta_bytes("T", &noise(32, "a")));
-    assert!(import(&e.db, &e.imports(), &ok, Platform::Pc, None).is_err());
-    assert!(import(&e.db, &e.imports(), &ok, Platform::Pc, Some("fivem")).is_err());
+    assert!(import(&e.db, &e.imports(), &ok, None).is_err());
+    assert!(import(&e.db, &e.imports(), &ok, Some("fivem")).is_err());
     assert!(!e.imports().exists() || fs::read_dir(e.imports()).unwrap().count() == 0);
     assert_eq!(e.db.list_saves().unwrap().len(), 0);
-}
-
-#[test]
-fn ps5_import_keeps_everything_but_claims_little() {
-    let e = env();
-    let named = e.t.path().join("SARC0003");
-    write(&named, &noise(64 * 1024, "ps5"));
-    let r = import(&e.db, &e.imports(), &named, Platform::Ps5, None).unwrap();
-    assert_eq!((r.platform.as_str(), r.game_id.as_str(), r.identified.as_str()), ("ps5", "gta6-ps5", "unverified"));
-    let (_, insp) = inspect(&e.db, &r.id).unwrap();
-    let c = insp.sections.iter().find(|s| s.label == "Contents").unwrap();
-    assert_eq!(c.status, DataStatus::Protected);
-    assert!(c.value.as_deref().unwrap().contains("entropy"));
-
-    let other = e.t.path().join("something.bin");
-    write(&other, &noise(2048, "x"));
-    let r2 = import(&e.db, &e.imports(), &other, Platform::Ps5, None).unwrap();
-    assert_eq!((r2.game_id.as_str(), r2.identified.as_str()), ("ps5-unknown", "no_match"));
-
-    let plain = e.t.path().join("memory.dat");
-    write(&plain, &vec![b'A'; 4096]);
-    let r3 = import(&e.db, &e.imports(), &plain, Platform::Ps5, None).unwrap();
-    let (_, i3) = inspect(&e.db, &r3.id).unwrap();
-    assert_eq!(i3.sections.iter().find(|s| s.label == "Contents").unwrap().status, DataStatus::Unsupported);
-
-    let zip = e.t.path().join("export.zip");
-    write(&zip, b"PK\x03\x04rest");
-    let r4 = import(&e.db, &e.imports(), &zip, Platform::Ps5, None).unwrap();
-    let (_, i4) = inspect(&e.db, &r4.id).unwrap();
-    assert!(i4.sections.iter().any(|s| s.label == "Container" && s.status == DataStatus::Unsupported));
-}
-
-#[test]
-fn no_ps5_capability_is_marked_supported_or_editable() {
-    for g in game_support().iter().filter(|g| g.platform == Platform::Ps5) {
-        for f in &g.features {
-            if f.label.contains("Edit") || f.label.contains("Read save contents") {
-                assert_eq!(f.support, Support::NotSupported, "{}", f.label);
-            }
-        }
-    }
-    for g in game_support() {
-        assert!(g.features.iter().all(|f| f.label != "Edit values" || f.support == Support::NotSupported), "{}", g.name);
-    }
-    let m = ps5_matrix();
-    assert!(!m.external.is_empty() && !m.unavailable.is_empty());
 }
 
 // ----- export -----
@@ -370,7 +324,7 @@ fn remove_forgets_scanned_saves_but_deletes_only_our_own_import_copies() {
 
     let src = e.t.path().join("SGTA50009");
     write(&src, &gta_bytes("T", &noise(32, "b")));
-    let rec = import(&e.db, &e.imports(), &src, Platform::Pc, Some("gta5-legacy")).unwrap();
+    let rec = import(&e.db, &e.imports(), &src, Some("gta5-legacy")).unwrap();
     assert!(Path::new(&rec.path).is_file());
     remove(&e.db, &e.imports(), &rec.id).unwrap();
     assert!(!Path::new(&rec.path).exists());
@@ -420,7 +374,7 @@ fn detection_report_has_metadata_but_no_payload_bytes_and_no_user_name() {
     let src = e.t.path().join("downloads/SGTA50009");
     let payload = noise(300, "secret-payload");
     write(&src, &gta_bytes("Report", &payload));
-    import(&e.db, &e.imports(), &src, Platform::Pc, Some("gta5-legacy")).unwrap();
+    import(&e.db, &e.imports(), &src, Some("gta5-legacy")).unwrap();
     let text = crate::report::build(&e.db, "0.3.0", "2026-12-17T00:00:00Z").unwrap();
     assert!(text.contains("SGTA50009") && text.contains("gta5-legacy") && text.contains("blake3:"));
     assert!(text.contains("Saves tracked: 1"));

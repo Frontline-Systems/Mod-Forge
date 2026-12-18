@@ -6,7 +6,7 @@ Status key: **Tested** = automated tests on temporary simulated folders. **Exper
 The dashboard embeds the existing screens: Game File Studio (Explorer, Mods folder, History), the Phase 4 Mod Installer, Library, Updates, Compatibility and Conflict screens, the Repair Centre, and the Backups tool. New code is limited to the library, the dashboard frame, graphics settings, launch settings, pre-launch checks and launching (crate `mf-manage`, migration 0006).
 
 ## Sidebar
-Overview, Games, Save Studio, PS5 Save Manager, Downloads, ModForge Store (future, unavailable), Settings. Game File Studio, Mod Installer, Repair Centre, Backups and Profiles remain routable but are no longer in the sidebar; Games is the hub. (Profiles was a foundation stub.)
+Overview, Games, Save Studio, Downloads, Settings. Game File Studio, Mod Installer, Repair Centre, Backups and Profiles remain routable but are no longer in the sidebar; Games is the hub. (Profiles was a foundation stub.)
 
 ## Games library
 | Feature | Status |

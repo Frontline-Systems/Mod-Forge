@@ -2,12 +2,10 @@ import type { ReactNode } from "react";
 import type { IconName } from "../components/Icon";
 import { Overview } from "../modules/overview/Overview";
 import { Games } from "../modules/games/Games";
-import { Store } from "../modules/store/Store";
 import { Downloads } from "../modules/downloads/Downloads";
 import { Profiles } from "../modules/profiles/Profiles";
 import { Studio } from "../modules/studio/Studio";
 import { SaveStudio } from "../modules/savestudio/SaveStudio";
-import { Ps5SaveManager } from "../modules/ps5/Ps5SaveManager";
 import { ModInstaller } from "../modules/installer/ModInstaller";
 import { RepairCentre } from "../modules/installer/RepairCentre";
 import { Backups } from "../modules/backups/Backups";
@@ -35,9 +33,7 @@ export const modules: ModuleDef[] = [
   { id: "overview", label: "Overview", path: "/overview", icon: "home", group: "main", element: <Overview /> },
   { id: "library", label: "Games", path: "/library", icon: "gamepad", group: "main", element: <Games /> },
   { id: "saves", label: "Save Studio", path: "/saves", icon: "grid", group: "main", element: <SaveStudio /> },
-  { id: "ps5", label: "PS5 Save Manager", path: "/ps5", icon: "pad", group: "main", element: <Ps5SaveManager /> },
   { id: "downloads", label: "Downloads", path: "/downloads", icon: "tray", group: "main", note: "Foundation", element: <Downloads /> },
-  { id: "store", label: "ModForge Store", path: "/store", icon: "store", group: "main", note: "Future", element: <Store /> },
   { id: "settings", label: "Settings", path: "/settings", icon: "gear", group: "system", element: <Settings /> },
   // Still routable (and used by the game dashboard) but no longer in the sidebar: Games is the hub.
   { id: "studio", label: "Game File Studio", path: "/studio", icon: "studio", group: "tools", hidden: true, element: <Studio /> },

@@ -250,25 +250,23 @@ export type DataStatus = "readable" | "editable" | "read-only" | "protected" | "
 export type SaveSupportLevel = "experimental" | "read-only" | "not-supported";
 export type Identified = "matches" | "unverified" | "no_match";
 export interface SaveRecord {
-  id: string; platform: "pc" | "ps5"; gameId: string; adapterId: string; name: string; path: string;
+  id: string; platform: "pc"; gameId: string; adapterId: string; name: string; path: string;
   origin: "scan" | "import"; importedFrom: string | null; size: number; blake3: string; modified: number | null;
   identified: Identified; note: string; missing: boolean; firstSeenAt: string; lastSeenAt: string;
 }
 export interface SaveSection { group: "file" | "header" | "payload"; label: string; status: DataStatus; value: string | null; note: string | null }
 export interface SaveInspection {
-  adapterId: string; gameId: string; gameName: string; platform: "pc" | "ps5"; identified: Identified; reason: string; sections: SaveSection[];
+  adapterId: string; gameId: string; gameName: string; platform: "pc"; identified: Identified; reason: string; sections: SaveSection[];
 }
 export interface SaveFeature { label: string; support: SaveSupportLevel; note: string }
-export interface GameSupport { gameId: string; name: string; platform: "pc" | "ps5"; features: SaveFeature[] }
-export interface MatrixItem { label: string; detail: string }
-export interface Ps5Matrix { independent: MatrixItem[]; external: MatrixItem[]; unavailable: MatrixItem[]; thirdPartyNotes: string[]; source: string }
+export interface GameSupport { gameId: string; name: string; platform: "pc"; features: SaveFeature[] }
 export interface SaveStats {
-  total: number; pc: number; ps5: number; missing: number; withBackup: number; backups: number;
+  total: number; pc: number; missing: number; withBackup: number; backups: number;
   latestBackupAt: string | null; imports: number; exports: number;
 }
 export interface SaveEvent { id: number; saveId: string | null; kind: string; detail: string; at: string }
 export interface SavesOverview {
-  stats: SaveStats; games: GameSupport[]; recentImports: SaveEvent[]; recentExports: SaveEvent[]; recentActivity: SaveEvent[]; cloudJobs: number | null;
+  stats: SaveStats; games: GameSupport[]; recentImports: SaveEvent[]; recentExports: SaveEvent[]; recentActivity: SaveEvent[];
 }
 export interface ScanReport {
   folders: { gameId: string; gameName: string; path: string; exists: boolean; found: number }[];
@@ -281,26 +279,6 @@ export interface SaveComparison {
   unreadable: string[];
 }
 export interface SavePaths { importsRoot: string; backupRoot: string }
-export type CloudState = "operational" | "degraded" | "offline" | "maintenance" | "not_configured" | "capability_unavailable";
-export interface CloudStatus {
-  state: CloudState; checkedAt: string | null; message: string | null;
-  status: {
-    updatedAt?: string; overall?: CloudState; components?: Record<string, CloudState>;
-    capabilities?: Record<string, CloudState>; incidents?: { title: string; since?: string }[]; workers?: { online?: number; total?: number };
-  } | null;
-}
-
-export interface ConsoleRecord { id: string; label: string; model: string; note: string; createdAt: string }
-export type ConsoleModel = "PS5" | "PS5 Digital" | "PS5 Pro" | "unspecified";
-
-export const consoles = {
-  list: () => call<ConsoleRecord[]>("consoles_list"),
-  add: (label: string, model: ConsoleModel, note: string) => call<ConsoleRecord>("consoles_add", { label, model, note }),
-  update: (id: string, label: string, model: ConsoleModel, note: string) => call<void>("consoles_update", { id, label, model, note }),
-  remove: (id: string) => call<void>("consoles_delete", { id }),
-  link: (saveId: string, consoleId: string | null) => call<void>("saves_set_console", { saveId, consoleId }),
-  links: () => call<[string, string][]>("saves_console_links"),
-};
 
 export interface SaveLocation { gameId: string; name: string; path: string; exists: boolean; count: number; custom: boolean }
 export interface HexRow { offset: number; hex: string; ascii: string }
@@ -318,14 +296,13 @@ export const saves = {
   backupIndex: () => call<SaveBackupEntry[]>("saves_backup_index"),
   compareBackup: (saveId: string, backupId: string) => call<SaveComparison>("saves_compare_backup", { saveId, backupId }),
   overview: () => call<SavesOverview>("saves_overview"),
-  support: () => call<{ games: GameSupport[]; ps5: Ps5Matrix }>("saves_support"),
   paths: () => call<SavePaths>("saves_paths"),
   history: () => call<SaveEvent[]>("saves_history"),
   report: (destDir: string) => call<string>("saves_report", { destDir }),
   scan: (extra?: { gameId: string; path: string }) => call<ScanReport>("saves_scan", { extra: extra ?? null }),
   list: () => call<SaveRecord[]>("saves_list"),
   inspect: (id: string) => call<{ record: SaveRecord; inspection: SaveInspection }>("saves_inspect", { id }),
-  import: (path: string, platform: "pc" | "ps5", gameId: string | null) => call<SaveRecord>("saves_import", { path, platform, gameId }),
+  import: (path: string, gameId: string) => call<SaveRecord>("saves_import", { path, gameId }),
   export: (id: string, destDir: string) => call<{ dest: string; size: number; blake3: string; exportedAt: string }>("saves_export", { id, destDir }),
   compare: (a: string, b: string) => call<SaveComparison>("saves_compare", { a, b }),
   remove: (id: string) => call<void>("saves_remove", { id, confirmed: true }),
@@ -335,21 +312,6 @@ export const saves = {
   restoreExecute: (planId: string, saveId: string) => call<RestoreResult>("saves_restore_execute", { planId, saveId, confirmed: true }),
 };
 
-export interface CloudOperation { id: string; state: string; note: string; available: boolean }
-export interface CloudConsent {
-  host: string; operation: string; fileName: string; bytes: number; blake3: string; gameId: string; platform: string;
-  retentionHours: number | null; maxUploadBytes: number | null; leavesPc: string[]; staysOnPc: string[];
-}
-export interface CloudJob { id: string; operation: string; state: string; result: unknown; error: string | null }
-
-export const cloud = {
-  capabilities: () => call<{ host: string; operations: CloudOperation[] }>("cloud_capabilities"),
-  consent: (id: string, operation: string) => call<CloudConsent>("cloud_consent_preview", { id, operation }),
-  submit: (id: string, operation: string, confirmedBlake3: string) => call<CloudJob>("cloud_submit", { id, operation, confirmedBlake3 }),
-  job: (jobId: string) => call<CloudJob>("cloud_job_status", { jobId }),
-  deleteJob: (jobId: string) => call<void>("cloud_job_delete", { jobId }),
-  status: () => call<CloudStatus>("cloud_status"),
-};
 
 export const api = {
   appInfo: () => call<AppInfo>("app_info"),

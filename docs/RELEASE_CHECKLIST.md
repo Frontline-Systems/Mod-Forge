@@ -20,21 +20,13 @@ The tag build creates a **draft** release. Installed copies cannot see a draft, 
 - [ ] Settings → change theme and backup folder; restart; settings persisted.
 
 ## 4. Save Studio (use COPIES of saves, never your only copy)
-- [ ] PC Save Manager → Scan this PC: finds your GTA V / RDR2 save folders (or says folder not found).
-- [ ] Save Explorer on one save: fields shown, payload marked Protected, nothing claims to be editable.
+- [ ] Save Studio → Overview → Scan for Saves: finds your GTA V / RDR2 save folders (or the Game Library says folder not found).
+- [ ] Save Explorer on one save: fields and hex shown, payload marked Protected, nothing claims to be editable.
+- [ ] Sidebar shows only Overview, Games, Save Studio, Downloads and Settings; Settings has no PS5 or Save Cloud category.
 - [ ] Back up a save; the backup shows Verified. Restore it onto a **copy**; confirm the file is identical.
 - [ ] Import a file; the original is untouched. Export a copy to a folder; refuses to overwrite.
-- [ ] PS5 Save Manager shows the "not available" banner; Save Editor, Character Studio, Vehicle Studio say not supported.
-- [ ] Settings → Save Cloud address empty: status says Not configured and Cloud processing says no capability / not configured. Nothing is uploaded.
+- [ ] Save Editor, Character Studio, Vehicle Studio and World & Progression say not available.
 
-- [ ] PC Save Manager → Create report… writes a text file with no save contents.
-
-## 4b. PS5 Save Manager
-- [ ] Sidebar has "PS5 Save Manager" with 14 section tabs.
-- [ ] Connect PS5 shows only "Not connected" as current; there is no fake Connect button.
-- [ ] My Consoles: add, edit, remove a label. Removing leaves saves alone.
-- [ ] Import any file as a PS5 package (a copy of any harmless file is fine): it appears in My Saves, Game Library groups it, Transfer History records it, original untouched.
-- [ ] Character Studio, Vehicle Studio and Save Studio say unavailable. Save Cloud says Not configured and nothing uploads.
 
 ## 5. Updating (needs two published releases, so use a pre-release test)
 - [ ] Install the previous published version.

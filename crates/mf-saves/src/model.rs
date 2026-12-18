@@ -5,13 +5,11 @@ use serde::Serialize;
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     Pc,
-    Ps5,
 }
 impl Platform {
     pub fn as_str(&self) -> &'static str {
         match self {
             Platform::Pc => "pc",
-            Platform::Ps5 => "ps5",
         }
     }
 }

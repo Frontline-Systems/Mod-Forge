@@ -117,7 +117,7 @@ pub fn scan_filtered(db: &Db, documents: Option<&Path>, extra: Option<(&str, &Pa
 }
 
 /// Copy a save file into ModForge's own imports folder and record it. The original is untouched.
-pub fn import(db: &Db, imports_root: &Path, src: &Path, platform: Platform, game_id: Option<&str>) -> Result<SaveRecord> {
+pub fn import(db: &Db, imports_root: &Path, src: &Path, game_id: Option<&str>) -> Result<SaveRecord> {
     safety::require_clean_absolute(src, "The save file")?;
     let meta = std::fs::symlink_metadata(src).map_err(|e| Error::Io { context: format!("Could not read {}", src.display()), source: e })?;
     if !meta.is_file() {
@@ -126,18 +126,12 @@ pub fn import(db: &Db, imports_root: &Path, src: &Path, platform: Platform, game
     if meta.len() == 0 || meta.len() > MAX_SAVE_BYTES {
         return Err(Error::Invalid("That file is empty or larger than the 256 MiB limit for saves".into()));
     }
-    let adapter: Box<dyn SaveAdapter> = match platform {
-        Platform::Pc => {
-            let g = game_id.ok_or_else(|| Error::Invalid("Choose which game and edition this save is for".into()))?;
-            let a = adapters::pc_for_game(g).ok_or_else(|| Error::Invalid("Unknown PC game".into()))?;
-            let insp = a.inspect(src)?;
-            if insp.identified == Identified::NoMatch {
-                return Err(Error::Invalid(format!("That file is not a {} save. {}", a.game_name(), insp.reason)));
-            }
-            a
-        }
-        Platform::Ps5 => adapters::ps5_for(src),
-    };
+    let g = game_id.ok_or_else(|| Error::Invalid("Choose which game and edition this save is for".into()))?;
+    let adapter = adapters::pc_for_game(g).ok_or_else(|| Error::Invalid("Unknown PC game".into()))?;
+    let insp = adapter.inspect(src)?;
+    if insp.identified == Identified::NoMatch {
+        return Err(Error::Invalid(format!("That file is not a {} save. {}", adapter.game_name(), insp.reason)));
+    }
     let id = ids::new_id();
     let dir = imports_root.join(&id);
     std::fs::create_dir_all(&dir).map_err(|e| Error::Io { context: "Could not create the imports folder".into(), source: e })?;
@@ -293,12 +287,11 @@ pub fn hex_view(db: &Db, id: &str, offset: u64, length: usize) -> Result<HexView
 /// A second, independent copy of a save inside ModForge's own imports folder. The game's folder is never written.
 pub fn duplicate(db: &Db, imports_root: &Path, id: &str) -> Result<SaveRecord> {
     let rec = db.get_save(id)?;
-    let platform = if rec.platform == "ps5" { Platform::Ps5 } else { Platform::Pc };
     let src = PathBuf::from(&rec.path);
     if !src.is_file() {
         return Err(Error::NotFound("That save file is no longer there".into()));
     }
-    let new = import(db, imports_root, &src, platform, Some(&rec.game_id))?;
+    let new = import(db, imports_root, &src, Some(&rec.game_id))?;
     db.add_save_event(Some(&new.id), "import", &format!("Duplicated {} into ModForge's own folder", rec.name))?;
     Ok(new)
 }

@@ -1,9 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>ModForge status widget demo</title>
-<style>body{font:15px system-ui;background:#16161a;color:#e8e6e3;padding:24px}[data-modforge-status]{max-width:420px;border:1px solid #333;border-radius:10px;padding:14px;margin:12px 0}
-.mf-status-head{display:flex;gap:8px;align-items:center}.mf-label{margin-left:auto}.mf-dot{width:10px;height:10px;border-radius:50%;background:#777}
-.mf-operational{background:#3fb97a}.mf-degraded,.mf-maintenance{background:#e0a030}.mf-offline{background:#d6453d}.mf-coming_soon,.mf-not_configured{background:#777}
-.mf-detail{color:#aaa;margin:8px 0 0}.mf-caps{color:#aaa;font-size:13px;padding-left:18px}</style>
-<h3>Not deployed (no data-api)</h3><div data-modforge-status></div>
-<h3>Local test service</h3><div data-modforge-status data-api="http://127.0.0.1:8787"></div>
-<h3>Unreachable</h3><div data-modforge-status data-api="http://127.0.0.1:9"></div>
-<script src="modforge-status.js"></script>

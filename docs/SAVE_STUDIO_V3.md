@@ -1,6 +1,6 @@
 # Save Studio V3 (PC)
 
-Save Studio is PC only. The PS5 Save Manager is a separate module (`src/modules/ps5`) and still shares the backup engine, `mf-saves` and the saves database. It was not changed apart from its imports.
+Save Studio is PC only and works entirely locally: no network service, account or console is involved.
 
 ## What works (real backend, tested)
 - **Detection**: default Documents folders per game and edition (GTA V Legacy, GTA V Enhanced, RDR2), folders the user chooses (`ss_dir_<game>` settings), single-game or all-game scan, scan on open (`ss_autoscan`). Scanning is read-only. Missing folders, missing files and exact duplicates are reported.

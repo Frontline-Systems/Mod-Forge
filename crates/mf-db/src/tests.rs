@@ -181,7 +181,7 @@ fn save_stats_count_real_rows_only() {
     db.add_save_event(Some("s1"), "import", "x").unwrap();
     db.set_save_missing("s2", true).unwrap();
     let s = db.save_stats().unwrap();
-    assert_eq!((s.total, s.pc, s.ps5, s.missing, s.with_backup, s.backups, s.imports, s.exports), (2, 1, 1, 1, 1, 2, 1, 0));
+    assert_eq!((s.total, s.pc, s.missing, s.with_backup, s.backups, s.imports, s.exports), (1, 1, 0, 1, 2, 1, 0));
     assert!(s.latest_backup_at.is_some());
     assert_eq!(db.backup_ids_for_save("s1").unwrap().len(), 2);
     db.delete_save("s1").unwrap();
@@ -190,15 +190,18 @@ fn save_stats_count_real_rows_only() {
 }
 
 #[test]
-fn consoles_are_labels_that_link_to_saves_without_touching_them() {
+fn rows_from_removed_console_features_stay_in_the_database_but_are_not_used() {
     let db = Db::open_in_memory().unwrap();
-    let c = db.add_console("Living room", "PS5", "").unwrap();
-    assert_eq!(db.list_consoles().unwrap().len(), 1);
-    db.update_console(&c.id, "Lounge", "PS5 Pro", "note").unwrap();
-    assert_eq!(db.list_consoles().unwrap()[0].label, "Lounge");
-    assert!(db.update_console("nope", "x", "y", "").is_err());
-    assert!(db.set_save_console("no-such-save", Some(&c.id)).is_err(), "cannot link to a save that is not there");
-    db.delete_console(&c.id).unwrap();
-    assert!(db.list_consoles().unwrap().is_empty());
-    assert!(db.save_console_links().unwrap().is_empty());
+    {
+        let c = db.conn().unwrap();
+        c.execute("INSERT INTO consoles(id,label,model,note,created_at) VALUES ('c1','Living room','PS5','','2026-12-01T00:00:00Z')", []).unwrap();
+        c.execute("INSERT INTO saves(id,platform,game_id,adapter_id,name,path,origin,size,blake3,identified,note,missing,first_seen_at,last_seen_at) VALUES ('old','ps5','gta6-ps5','gta6-ps5','SARC0003','/imports/old/SARC0003','import',10,'aa','unverified','',0,'','')", []).unwrap();
+        c.execute("INSERT INTO save_consoles(save_id,console_id) VALUES ('old','c1')", []).unwrap();
+    }
+    db.upsert_save(&sample_save("s1", "/a", "pc")).unwrap();
+    assert_eq!(db.list_saves().unwrap().len(), 1, "only PC saves are listed");
+    assert_eq!(db.save_stats().unwrap().total, 1);
+    let c = db.conn().unwrap();
+    let n = |sql: &str| -> i64 { c.query_row(sql, [], |r| r.get(0)).unwrap() };
+    assert_eq!((n("SELECT COUNT(*) FROM consoles"), n("SELECT COUNT(*) FROM saves WHERE platform='ps5'"), n("SELECT COUNT(*) FROM save_consoles")), (1, 1, 1), "nothing was deleted");
 }

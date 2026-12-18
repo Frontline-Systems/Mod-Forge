@@ -16,7 +16,7 @@ One shared service (`crates/mf-artwork` plus `src-tauri/src/artwork.rs`) supplie
 - The key is kept in the local ModForge database in plain text, readable by anyone who can read this user's profile. It is never returned to the interface or logged.
 - Not verified against the live providers from the build environment (no network). The provider logic is tested with a simulated network (10 tests); real-world behaviour needs a run on a PC with internet.
 - Screenshots of the UI use stand-in images.
-- Only game ids with a row in `crates/mf-artwork/src/games.rs` are supported; add a row to add a game. Recently Played, Save Studio and PS5 Save Manager do not exist yet or do not show game art; they will use the same service.
+- Only game ids with a row in `crates/mf-artwork/src/games.rs` are supported; add a row to add a game. Save Studio uses the same service.
 
 ## Provider research (17 Dec 2026)
 - **SteamGridDB:** free API, each user creates their own key in their SteamGridDB profile preferences (this is why ModForge asks users to paste their own and ships none). Third-party launcher tools use it the same way. Rate limits exist but are not published as numbers, so ModForge backs off on HTTP 429 and caches. I could not read SteamGridDB's own terms page from the build environment; read them before wider distribution. Artwork on SteamGridDB is uploaded by community creators and belongs to them or the game's owners.

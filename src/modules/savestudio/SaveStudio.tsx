@@ -30,7 +30,7 @@ const NAV: { id: Section; label: string; icon: IconName }[] = [
   { id: "settings", label: "Settings", icon: "gear" },
 ];
 
-/** Save Studio V3: PC games only. The PS5 Save Manager is a separate module. */
+/** Save Studio V3: PC games only. */
 export function SaveStudio() {
   const { settings, notify } = useApp();
   const [section, setSection] = useState<Section>("overview");
@@ -47,7 +47,7 @@ export function SaveStudio() {
   const reload = useCallback(async () => {
     try {
       const [s, l, b] = await Promise.all([api.list(), api.locations(), api.backupIndex()]);
-      setSaves(s.filter((x) => x.platform === "pc")); setLocations(l); setBackups(b); setError(null);
+      setSaves(s); setLocations(l); setBackups(b); setError(null);
     } catch (e) { setError(msg(e)); } finally { setLoaded(true); }
   }, []);
 

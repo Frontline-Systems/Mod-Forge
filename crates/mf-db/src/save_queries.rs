@@ -1,5 +1,5 @@
 //! Save Studio persistence (migration 0003).
-use crate::{dberr, ConsoleRecord, Db, SaveEvent, SaveRecord, SaveStats};
+use crate::{dberr, Db, SaveEvent, SaveRecord, SaveStats};
 use mf_core::{time, Error, Result};
 use rusqlite::{params, OptionalExtension, Row};
 
@@ -52,9 +52,11 @@ impl Db {
             .ok_or_else(|| Error::NotFound("That save is not in Save Studio".into()))
     }
 
+    /// PC saves only. Rows recorded by earlier versions for other platforms stay in the database untouched
+    /// (and so do their imported files), but ModForge no longer lists or counts them.
     pub fn list_saves(&self) -> Result<Vec<SaveRecord>> {
         let c = self.conn()?;
-        let mut st = c.prepare(&format!("SELECT {COLS} FROM saves ORDER BY game_id, name COLLATE NOCASE")).map_err(dberr)?;
+        let mut st = c.prepare(&format!("SELECT {COLS} FROM saves WHERE platform='pc' ORDER BY game_id, name COLLATE NOCASE")).map_err(dberr)?;
         let rows = st.query_map([], row).map_err(dberr)?;
         rows.collect::<rusqlite::Result<_>>().map_err(dberr)
     }
@@ -71,58 +73,6 @@ impl Db {
         c.execute("DELETE FROM save_backups WHERE save_id=?1", [id]).map_err(dberr)?;
         c.execute("DELETE FROM save_consoles WHERE save_id=?1", [id]).map_err(dberr)?;
         Ok(())
-    }
-
-    // ----- consoles: local labels only -----
-
-    pub fn list_consoles(&self) -> Result<Vec<ConsoleRecord>> {
-        let c = self.conn()?;
-        let mut st = c.prepare("SELECT id,label,model,note,created_at FROM consoles ORDER BY created_at, label").map_err(dberr)?;
-        let v = st.query_map([], |r| Ok(ConsoleRecord { id: r.get(0)?, label: r.get(1)?, model: r.get(2)?, note: r.get(3)?, created_at: r.get(4)? })).map_err(dberr)?;
-        v.collect::<rusqlite::Result<_>>().map_err(dberr)
-    }
-
-    pub fn add_console(&self, label: &str, model: &str, note: &str) -> Result<ConsoleRecord> {
-        let rec = ConsoleRecord { id: mf_core::ids::new_id(), label: label.into(), model: model.into(), note: note.into(), created_at: time::now_iso() };
-        let c = self.conn()?;
-        c.execute("INSERT INTO consoles(id,label,model,note,created_at) VALUES (?1,?2,?3,?4,?5)", params![rec.id, rec.label, rec.model, rec.note, rec.created_at]).map_err(dberr)?;
-        Ok(rec)
-    }
-
-    pub fn update_console(&self, id: &str, label: &str, model: &str, note: &str) -> Result<()> {
-        let c = self.conn()?;
-        let n = c.execute("UPDATE consoles SET label=?2, model=?3, note=?4 WHERE id=?1", params![id, label, model, note]).map_err(dberr)?;
-        if n == 0 { return Err(Error::NotFound("That console is not in your list".into())); }
-        Ok(())
-    }
-
-    /// Removes the label and its links. Saves themselves are untouched.
-    pub fn delete_console(&self, id: &str) -> Result<()> {
-        let c = self.conn()?;
-        c.execute("DELETE FROM save_consoles WHERE console_id=?1", [id]).map_err(dberr)?;
-        c.execute("DELETE FROM consoles WHERE id=?1", [id]).map_err(dberr)?;
-        Ok(())
-    }
-
-    pub fn set_save_console(&self, save_id: &str, console_id: Option<&str>) -> Result<()> {
-        let c = self.conn()?;
-        match console_id {
-            None => { c.execute("DELETE FROM save_consoles WHERE save_id=?1", [save_id]).map_err(dberr)?; }
-            Some(cid) => {
-                let ok: i64 = c.query_row("SELECT COUNT(*) FROM consoles WHERE id=?1", [cid], |r| r.get(0)).map_err(dberr)?;
-                let have: i64 = c.query_row("SELECT COUNT(*) FROM saves WHERE id=?1", [save_id], |r| r.get(0)).map_err(dberr)?;
-                if ok == 0 || have == 0 { return Err(Error::NotFound("Unknown console or save".into())); }
-                c.execute("INSERT INTO save_consoles(save_id,console_id) VALUES (?1,?2) ON CONFLICT(save_id) DO UPDATE SET console_id=excluded.console_id", params![save_id, cid]).map_err(dberr)?;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn save_console_links(&self) -> Result<Vec<(String, String)>> {
-        let c = self.conn()?;
-        let mut st = c.prepare("SELECT save_id, console_id FROM save_consoles").map_err(dberr)?;
-        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(dberr)?;
-        v.collect::<rusqlite::Result<_>>().map_err(dberr)
     }
 
     pub fn link_save_backup(&self, save_id: &str, backup_id: &str) -> Result<()> {
@@ -169,10 +119,9 @@ impl Db {
         let c = self.conn()?;
         let n = |sql: &str| -> Result<i64> { c.query_row(sql, [], |r| r.get(0)).map_err(dberr) };
         Ok(SaveStats {
-            total: n("SELECT COUNT(*) FROM saves")?,
+            total: n("SELECT COUNT(*) FROM saves WHERE platform='pc'")?,
             pc: n("SELECT COUNT(*) FROM saves WHERE platform='pc'")?,
-            ps5: n("SELECT COUNT(*) FROM saves WHERE platform='ps5'")?,
-            missing: n("SELECT COUNT(*) FROM saves WHERE missing=1")?,
+            missing: n("SELECT COUNT(*) FROM saves WHERE platform='pc' AND missing=1")?,
             with_backup: n("SELECT COUNT(DISTINCT save_id) FROM save_backups")?,
             backups: n("SELECT COUNT(*) FROM save_backups")?,
             latest_backup_at: c.query_row("SELECT MAX(created_at) FROM save_backups", [], |r| r.get(0)).map_err(dberr)?,
