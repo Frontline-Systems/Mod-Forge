@@ -45,6 +45,7 @@ const NAV: { title: string | null; items: NavItem[] }[] = [
 function TopBar() {
   const nav = useNavigate();
   const loc = useLocation();
+  const { crumb } = useApp();
   const [q, setQ] = useState("");
   const title = NAV.flatMap((g) => g.items).find((i) => i.match(loc.pathname, loc.search))?.label ?? "ModForge";
   const submit = (e: FormEvent) => { e.preventDefault(); nav(q.trim() ? `/library?q=${encodeURIComponent(q.trim())}` : "/library"); };
@@ -54,7 +55,7 @@ function TopBar() {
         <button className="tb-btn" aria-label="Back" title="Back" onClick={() => nav(-1)}><Icon name="up" size={16} /></button>
         <button className="tb-btn" aria-label="Forward" title="Forward" onClick={() => nav(1)}><Icon name="up" size={16} /></button>
       </div>
-      <div className="topbar-title" data-tauri-drag-region>{title}</div>
+      <div className="topbar-title" data-tauri-drag-region>{title}{crumb && <><span className="crumb-sep">›</span><span className="crumb">{crumb}</span></>}</div>
       <form className="topbar-search" onSubmit={submit} role="search">
         <Icon name="search" size={16} /><input aria-label="Search games" placeholder="Search your games…" value={q} onChange={(e) => setQ(e.target.value)} />
       </form>

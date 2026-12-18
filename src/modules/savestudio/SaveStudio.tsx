@@ -7,7 +7,8 @@ import { Ctx, msg, type Section } from "./ctx";
 import { Overview } from "./Overview";
 import { Library } from "./Library";
 import { MySaves } from "./MySaves";
-import { Editor, Character, Vehicle, World } from "./Workspaces";
+import { Editor, Vehicle, World } from "./Workspaces";
+import { CharacterStudio } from "./CharacterStudio";
 import { Explorer } from "./Explorer";
 import { Compare } from "./Compare";
 import { BackupManager, RestoreCentre } from "./Backups";
@@ -32,7 +33,7 @@ const NAV: { id: Section; label: string; icon: IconName }[] = [
 
 /** Save Studio V3: PC games only. */
 export function SaveStudio() {
-  const { settings, notify } = useApp();
+  const { settings, notify, setCrumb } = useApp();
   const [section, setSection] = useState<Section>("overview");
   const [saves, setSaves] = useState<SaveRecord[]>([]);
   const [locations, setLocations] = useState<SaveLocation[]>([]);
@@ -70,8 +71,11 @@ export function SaveStudio() {
     if (settings.ss_autoscan !== "false") void scan();
   }, [loaded, settings.ss_autoscan, scan]);
 
+  useEffect(() => { setCrumb(section === "overview" ? null : NAV.find((n) => n.id === section)?.label ?? null); }, [section, setCrumb]);
+  useEffect(() => () => setCrumb(null), [setCrumb]);
+
   const body: Record<Section, ReactNode> = {
-    overview: <Overview />, library: <Library />, saves: <MySaves />, editor: <Editor />, character: <Character />, vehicle: <Vehicle />,
+    overview: <Overview />, library: <Library />, saves: <MySaves />, editor: <Editor />, character: <CharacterStudio />, vehicle: <Vehicle />,
     world: <World />, explorer: <Explorer />, compare: <Compare />, backups: <BackupManager />, restore: <RestoreCentre />,
     "import-export": <ImportExport />, settings: <StudioSettings />,
   };

@@ -19,6 +19,9 @@ interface Ctx {
   /** The theme actually showing right now (preview, automatic season, or the saved choice). */
   active: ThemeDef;
   season: Season | null;
+  /** Optional second breadcrumb level shown in the top bar (e.g. a Save Studio section). */
+  crumb: string | null;
+  setCrumb: (c: string | null) => void;
 }
 
 const AppCtx = createContext<Ctx | null>(null);
@@ -33,6 +36,7 @@ export function AppProvider({ info: initialInfo, initial, children }: { info: Ap
   const [settings, setSettings] = useState(initial);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
+  const [crumb, setCrumb] = useState<string | null>(null);
 
   const notify = useCallback((tone: Toast["tone"], text: string) => {
     const id = Date.now() + Math.random();
@@ -87,7 +91,7 @@ export function AppProvider({ info: initialInfo, initial, children }: { info: Ap
     return () => document.removeEventListener("visibilitychange", f);
   }, []);
 
-  const value = useMemo(() => ({ info, settings, setSetting, refreshInfo, notify, setSettings: setSettingsMany, customThemes, preview, setPreview, active, season }), [info, settings, setSetting, refreshInfo, notify, setSettingsMany, customThemes, preview, active, season]);
+  const value = useMemo(() => ({ info, settings, setSetting, refreshInfo, notify, setSettings: setSettingsMany, customThemes, preview, setPreview, active, season, crumb, setCrumb }), [info, settings, setSetting, refreshInfo, notify, setSettingsMany, customThemes, preview, active, season, crumb]);
   return (
     <AppCtx.Provider value={value}>
       {children}

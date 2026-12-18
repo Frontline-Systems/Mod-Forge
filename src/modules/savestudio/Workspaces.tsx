@@ -56,11 +56,6 @@ function Capabilities() {
   );
 }
 
-export const Character = () => (
-  <Workspace title="Character Studio" ids={["Michael, Franklin and Trevor (GTA V)", "Arthur Morgan and John Marston (RDR2)"]}
-    lede="Clothing, outfits, accessories, hairstyles, tattoos, uniforms and outfit presets live inside each game's encrypted save data. ModForge has not validated how any of it is stored, so it will not guess at clothing IDs or combinations, and no character preview is shown."
-    needs={["Character selection", "Clothing & outfits", "Accessories", "Hairstyles & facial hair", "Tattoos", "Uniforms", "Outfit presets", "Import / export outfits"]} />
-);
 export const Vehicle = () => (
   <Workspace title="Vehicle Studio" ids={[]}
     lede="Saved vehicles, garages, colours, wheels, upgrades, plates and liveries are stored inside encrypted save data. No verified vehicle data source is connected, so nothing is listed or changed."
