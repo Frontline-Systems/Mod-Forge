@@ -119,7 +119,6 @@ export const GAME_ADAPTERS: GameAdapterInfo[] = [
   { id: "gta5-legacy", name: "GTA V Legacy", support: "preview", note: "Initial target. Story Mode only. The menu is a simulation until the ModForge ASI Loader and Native Game API exist." },
   { id: "gta5-enhanced", name: "GTA V Enhanced", support: "planned", note: "Planned. Its mod layout has not been verified, so no feature list is claimed." },
   { id: "rdr2", name: "Red Dead Redemption 2", support: "planned", note: "Planned. No feature list is claimed until an adapter is written and verified." },
-  { id: "fivem", name: "FiveM", support: "planned", note: "Planned as a separate integration through authorised server-installed resources. It never uses the Story Mode ASI loader, and every privileged action must be validated by the server." },
 ];
 
 // ------------------------------------------------------------------ themes

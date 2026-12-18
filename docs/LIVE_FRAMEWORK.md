@@ -24,8 +24,8 @@ disabled and labelled as simulated. The in-game menu itself does not exist yet.
 ## Honest limits
 - Simulated data only: the five saved vehicle names come from the design sheet and are labelled "simulated".
 - Install / Update / Repair are disabled: there is no in-game menu build to manage. No settings are synchronised with a game yet.
-- Only GTA V Legacy has a (simulated) menu. Enhanced, RDR2 and future games are listed as planned; FiveM will use separate, server-installed
-  resources and never the Story Mode loader.
+- Only GTA V Legacy has a (simulated) menu. Enhanced, RDR2 and future single-player PC games are listed as planned.
+- **FiveM is out of scope for ModForge Live in this phase.** All FiveM functionality (player, staff, server-owner and emergency menus, resource integration, dispatch/MDT, permissions, server branding) will be built separately in FiveM Centre as a dedicated FiveM Edition using authorised server resources with server-side permissions. FiveM Centre stays "Coming Soon". The menu model, navigation, themes and layouts are kept generic so that edition can reuse them.
 - Gamepad navigation uses the browser Gamepad API and has not been tried with a physical controller in this build environment.
 - The preview runs in the Desktop webview; how the in-game renderer draws these layouts is a later decision and depends on the loader and Native Game API.
 
