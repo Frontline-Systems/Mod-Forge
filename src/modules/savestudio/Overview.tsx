@@ -112,14 +112,14 @@ export function Overview() {
       </div>
 
       <h3 className="ss-h">Supported game information</h3>
-      <table className="fx">
+      <div className="wk-scroll"><table className="fx">
         <thead><tr><th>Game</th><th>Detect</th><th>Inspect</th><th>Back up and restore</th><th>Edit</th></tr></thead>
         <tbody>{caps.map((g) => {
           const c = (id: string) => g.capabilities.find((x) => x.id === id)?.support;
           const t = (s?: string) => (s === "experimental" ? "Experimental" : s === "read-only" ? "Read-only" : "Not yet");
           return <tr key={g.gameId}><td>{g.name} {g.edition === "PC" ? "" : g.edition}</td><td>{t(c("detect"))}</td><td>{t(c("metadata"))}</td><td>{t(c("backup"))}</td><td>{t(c("edit"))}</td></tr>;
         })}</tbody>
-      </table>
+      </table></div>
       <p className="faint small" style={{ marginTop: 8 }}>Save Studio is for single-player PC saves. Formats come from community descriptions and are not yet confirmed against the games.</p>
     </div>
   );

@@ -83,13 +83,13 @@ export function CharacterStudio() {
       <div className="ss2-row cs-low">
         <section className="ss2-panel">
           <div className="ss2-head"><span><Icon name="gamepad" size={22} /></span><h3>Supported Games</h3></div>
-          <table className="cs-table"><thead><tr><th>Game</th><th>Reading Values</th><th>Editing</th><th>Why</th></tr></thead>
+          <div className="wk-scroll"><table className="cs-table"><thead><tr><th>Game</th><th>Reading Values</th><th>Editing</th><th>Why</th></tr></thead>
             <tbody>{PC_GAMES.map((g) => {
               const c = caps.find((x) => x.gameId === g.id)?.capabilities ?? [];
               const read = c.find((x) => x.id === "read"), edit = c.find((x) => x.id === "edit");
               const lab = (s?: string) => (s === "experimental" ? "Experimental" : s === "read-only" ? "Read-only" : "Not supported yet");
               return <tr key={g.id}><td><span className="cs-game"><span className="ss2-thumb sm"><Art gameId={g.id} name={artName(g.id)} /></span>{gameTitle(g.id)}</span></td><td><Dot>{lab(read?.support)}</Dot></td><td><Dot>{lab(edit?.support)}</Dot></td><td className="muted small">{read?.note}</td></tr>;
-            })}</tbody></table>
+            })}</tbody></table></div>
         </section>
         <section className="ss2-panel">
           <div className="ss2-head"><span><Icon name="layers" size={22} /></span><h3>Outfit Presets</h3><span className="ss2-pill gold">0 Presets</span></div>
