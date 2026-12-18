@@ -66,11 +66,11 @@
 
 /* components table */
 .rc-table { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.rc-tr { display: grid; grid-template-columns: 1.25fr 1.6fr 0.9fr; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); gap: 10px; }
+.rc-tr { display: grid; grid-template-columns: 1.15fr 1.5fr 1.05fr; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); gap: 10px; }
 .rc-tr:first-child { border-top: 0; background: var(--raised); color: var(--muted); font-size: 14px; }
 .rc-tr b { color: var(--text); }
 .rc-tr .dd { color: var(--muted); font-size: 14px; }
-.rc-st { display: inline-flex; align-items: center; gap: 6px; justify-self: end; border-radius: 999px; padding: 4px 14px; font-size: 14px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--muted); }
+.rc-st { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; justify-self: end; border-radius: 999px; padding: 4px 14px; font-size: 14px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--muted); }
 .rc-st::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
 .rc-st.ok { color: var(--ok); border-color: rgba(61, 220, 107, .5); background: rgba(61, 220, 107, .08); }
 .rc-st.warn { color: var(--warn); border-color: rgba(224, 164, 55, .5); background: rgba(224, 164, 55, .08); }

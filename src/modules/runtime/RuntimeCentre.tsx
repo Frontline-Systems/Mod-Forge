@@ -178,8 +178,10 @@ export function RuntimeCentre() {
           <p className="rc-sub">The components installed for GTA V Legacy.</p>
           <div className="rc-table">
             <div className="rc-tr"><span>Component</span><span>Details</span><span style={{ justifySelf: "end", paddingRight: 30 }}>Status</span></div>
+            <div className="rc-tr"><b>ModForge ASI Loader</b><span className="dd">First-party component · independent loader</span><span className="rc-st">In development</span></div>
             <div className="rc-tr"><b>ModForge Core Runtime</b><span className="dd">v{ins?.installedVersion ?? b?.version ?? "?"} · First-party component</span><span className={`rc-st ${compRuntime[0]}`}>{compRuntime[1]}</span></div>
-            <div className="rc-tr"><b>Ultimate ASI Loader</b><span className="dd">{ins?.loader === "other" ? "Not ModForge's copy · Third-party component" : `v${b?.loaderVersion ?? "?"} · Third-party component`}</span><span className={`rc-st ${compLoader[0]}`}>{compLoader[1]}</span></div>
+            <div className="rc-tr"><b>Ultimate ASI Loader</b><span className="dd">{ins?.loader === "other" ? "Not ModForge's copy · Third-party component" : `v${b?.loaderVersion ?? "?"} · Third-party component (temporary default)`}</span><span className={`rc-st ${compLoader[0]}`}>{compLoader[1]}</span></div>
+            {["Native Game API", "In-game Menu", "Script Framework"].map((n) => <div className="rc-tr" key={n}><b>{n}</b><span className="dd">First-party component · planned, not available</span><span className="rc-st">Planned</span></div>)}
           </div>
         </section>
 
