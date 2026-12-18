@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { saves as api } from "../../lib/api";
 import { bytes, plural, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
@@ -13,7 +13,9 @@ const Bolt = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" s
 
 export function Overview() {
   const { season } = useApp();
-  const { saves, locations, backups, caps, go, scan, scanning, select } = useStudio();
+  const { saves, locations, backups, caps, go, scan, scanning, select, openedTick } = useStudio();
+  const { data: opened, reload: reloadOpened } = useLoad(() => api.recentlyOpened(5));
+  useEffect(() => { if (openedTick > 0) void reloadOpened(); }, [openedTick, reloadOpened]);
   const { data } = useLoad(api.overview);
   const live = saves.filter((s) => !s.missing);
   const detected = PC_GAMES.filter((g) => locations.some((l) => l.gameId === g.id && l.exists));
@@ -27,7 +29,8 @@ export function Overview() {
     for (const s of live) { const d = seen.get(s.blake3); if (d) w.push({ id: s.id, text: `${s.name} is an exact duplicate of ${d}` }); else seen.set(s.blake3, s.name); }
     return w;
   }, [saves, live]);
-  const recent = [...live].sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0)).slice(0, 5);
+  // Recently accessed = when the user actually opened it in Save Studio, not the file modification date.
+  const recent = (opened ?? []).filter((o) => !o.save.missing);
   const mine = new Set(saves.map((s) => s.id));
   const total = backups.filter((b) => mine.has(b.saveId) && b.backup.kind === "backup");
   const activity = (data?.recentActivity ?? []).slice(0, 6);
@@ -75,11 +78,11 @@ export function Overview() {
       <div className="ss2-row two">
         <section className="ss2-panel">
           <div className="ss2-head"><span><Icon name="clock" size={22} /></span><h3>Recently accessed saves</h3><button className="ss2-link" onClick={() => go("saves")}>View All →</button></div>
-          {recent.length === 0 ? <Empty title="No saves tracked yet">Scan for saves, or import a save file.</Empty> : (
-            <ul className="ss2-list">{recent.slice(0, 4).map((s) => (
+          {recent.length === 0 ? <Empty title="Nothing opened yet">Saves you open in Save Studio appear here.</Empty> : (
+            <ul className="ss2-list">{recent.slice(0, 4).map(({ save: s, openedAt }) => (
               <li key={s.id}><Mini gameId={s.gameId} />
                 <span className="ss2-grow"><b className="mono">{s.name}</b><small>{gameTitle(s.gameId)}</small></span>
-                <small className="ss2-meta">{s.modified ? when(new Date(s.modified * 1000).toISOString()) : "—"}<br />{bytes(s.size)}</small>
+                <small className="ss2-meta">Opened {when(openedAt)}<br />{bytes(s.size)}</small>
                 <button className="ss2-dots" aria-label={`Open ${s.name} in the explorer`} title="Open in Save Explorer" onClick={() => { select(s.id); go("explorer"); }}>···</button>
               </li>))}</ul>)}
         </section>

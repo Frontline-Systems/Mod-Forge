@@ -298,6 +298,8 @@ export const saves = {
   overview: () => call<SavesOverview>("saves_overview"),
   paths: () => call<SavePaths>("saves_paths"),
   history: () => call<SaveEvent[]>("saves_history"),
+  touch: (id: string) => call<void>("saves_touch", { id }),
+  recentlyOpened: (limit = 8) => call<{ save: SaveRecord; openedAt: string }[]>("saves_recently_opened", { limit }),
   report: (destDir: string) => call<string>("saves_report", { destDir }),
   scan: (extra?: { gameId: string; path: string }) => call<ScanReport>("saves_scan", { extra: extra ?? null }),
   list: () => call<SaveRecord[]>("saves_list"),

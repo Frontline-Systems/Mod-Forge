@@ -285,3 +285,11 @@ pub struct SettingsChange {
     pub restored: bool,
     pub at: String,
 }
+
+/// A save plus when the user last opened it in Save Studio.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedSave {
+    pub save: SaveRecord,
+    pub opened_at: String,
+}

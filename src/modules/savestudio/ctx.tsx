@@ -17,6 +17,8 @@ export interface StudioCtx {
   scanning: boolean;
   selected: string | null;
   select: (id: string | null) => void;
+  /** Bumps whenever the user opens a save, so lists of recently opened saves refresh. */
+  openedTick: number;
   go: (s: Section) => void;
 }
 export const Ctx = createContext<StudioCtx | null>(null);

@@ -320,3 +320,15 @@ pub async fn saves_report(app: AppHandle, state: State<'_, AppState>, dest_dir: 
 pub fn saves_history(state: State<'_, AppState>) -> CmdResult<Vec<SaveEvent>> {
     Ok(state.0.db.recent_save_events(&[], 200)?)
 }
+
+// ----- opened tracking -----
+/// Record that the user opened a save in Save Studio (ModForge history only; never touches the save).
+#[tauri::command]
+pub fn saves_touch(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    Ok(state.0.db.touch_save(&id)?)
+}
+
+#[tauri::command]
+pub fn saves_recently_opened(state: State<'_, AppState>, limit: Option<usize>) -> CmdResult<Vec<mf_db::OpenedSave>> {
+    Ok(state.0.db.recently_opened(limit.unwrap_or(8).min(50))?)
+}

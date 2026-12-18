@@ -42,6 +42,12 @@ export function SaveStudio() {
   const [loaded, setLoaded] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [openedTick, setOpenedTick] = useState(0);
+  // Selecting a save is "opening" it: record that in ModForge's own history (never touches the save file).
+  const select = (id: string | null) => {
+    setSelected(id);
+    if (id) api.touch(id).then(() => setOpenedTick((n) => n + 1)).catch(() => {});
+  };
   const [error, setError] = useState<string | null>(null);
   const did = useRef(false);
 
@@ -80,7 +86,7 @@ export function SaveStudio() {
     "import-export": <ImportExport />, settings: <StudioSettings />,
   };
   return (
-    <Ctx.Provider value={{ saves, locations, backups, caps, loaded, reload, scan, scanning, selected, select: setSelected, go: setSection }}>
+    <Ctx.Provider value={{ saves, locations, backups, caps, loaded, reload, scan, scanning, selected, select, openedTick, go: setSection }}>
       <div className="page ss-wrap"><div className="ss">
         <nav className="ss-nav" aria-label="Save Studio">
           <div className="ss-nav-title"><span className="ss-nav-ico"><Icon name="file" size={26} /></span><div>Save Studio<span>PC game save management</span></div></div>

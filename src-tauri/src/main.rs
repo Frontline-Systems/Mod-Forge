@@ -105,6 +105,8 @@ fn main() {
             saves::saves_overview,
             saves::saves_paths,
             saves::saves_history,
+            saves::saves_touch,
+            saves::saves_recently_opened,
             saves::saves_report,
             saves::saves_scan,
             saves::saves_list,

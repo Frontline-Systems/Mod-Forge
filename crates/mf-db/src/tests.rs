@@ -11,10 +11,10 @@ fn migrations_apply_once() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("t.db");
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.schema_version().unwrap(), 6);
+    assert_eq!(db.schema_version().unwrap(), 7);
     drop(db);
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.applied_migrations().unwrap().len(), 6);
+    assert_eq!(db.applied_migrations().unwrap().len(), 7);
     assert_eq!(db.quick_check().unwrap(), "ok");
 }
 
@@ -204,4 +204,25 @@ fn rows_from_removed_console_features_stay_in_the_database_but_are_not_used() {
     let c = db.conn().unwrap();
     let n = |sql: &str| -> i64 { c.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!((n("SELECT COUNT(*) FROM consoles"), n("SELECT COUNT(*) FROM saves WHERE platform='ps5'"), n("SELECT COUNT(*) FROM save_consoles")), (1, 1, 1), "nothing was deleted");
+}
+
+#[test]
+fn recently_opened_tracks_opens_not_file_dates() {
+    let db = Db::open_in_memory().unwrap();
+    let mut a = sample_save("s1", "/a", "pc");
+    a.modified = Some(9_000_000); // newest file
+    let mut b = sample_save("s2", "/b", "pc");
+    b.modified = Some(1);
+    db.upsert_save(&a).unwrap();
+    db.upsert_save(&b).unwrap();
+    db.upsert_save(&sample_save("s3", "/c", "ps5")).unwrap();
+    assert!(db.recently_opened(10).unwrap().is_empty(), "nothing opened yet");
+    db.touch_save("s2").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    db.touch_save("s1").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    db.touch_save("s2").unwrap();
+    let r = db.recently_opened(10).unwrap();
+    assert_eq!(r.iter().map(|o| o.save.id.as_str()).collect::<Vec<_>>(), ["s2", "s1"]);
+    assert!(db.touch_save("nope").is_err());
 }

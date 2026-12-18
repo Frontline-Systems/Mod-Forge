@@ -1,5 +1,5 @@
 //! Save Studio persistence (migration 0003).
-use crate::{dberr, Db, SaveEvent, SaveRecord, SaveStats};
+use crate::{dberr, Db, OpenedSave, SaveEvent, SaveRecord, SaveStats};
 use mf_core::{time, Error, Result};
 use rusqlite::{params, OptionalExtension, Row};
 
@@ -14,6 +14,30 @@ fn row(r: &Row) -> rusqlite::Result<SaveRecord> {
 }
 
 impl Db {
+    /// Record that the user opened a save. Opening never changes the save; this only writes ModForge's own history.
+    pub fn touch_save(&self, id: &str) -> Result<()> {
+        self.get_save(id)?; // must exist
+        let c = self.conn()?;
+        c.execute("INSERT INTO save_access(save_id, opened_at) VALUES (?1, ?2)", params![id, time::now_iso()]).map_err(dberr)?;
+        // Keep the history bounded.
+        c.execute("DELETE FROM save_access WHERE id NOT IN (SELECT id FROM save_access ORDER BY id DESC LIMIT 2000)", []).map_err(dberr)?;
+        Ok(())
+    }
+
+    /// PC saves the user opened, newest first, one row per save.
+    pub fn recently_opened(&self, limit: usize) -> Result<Vec<OpenedSave>> {
+        let c = self.conn()?;
+        let cols = COLS.split(',').map(|x| format!("s.{x}")).collect::<Vec<_>>().join(",");
+        let mut st = c
+            .prepare(&format!(
+                "SELECT {cols}, MAX(a.opened_at) AS last FROM saves s JOIN save_access a ON a.save_id = s.id
+                 WHERE s.platform='pc' AND s.missing=0 GROUP BY s.id ORDER BY last DESC LIMIT ?1"
+            ))
+            .map_err(dberr)?;
+        let rows = st.query_map([limit as i64], |r| Ok(OpenedSave { save: row(r)?, opened_at: r.get(16)? })).map_err(dberr)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(dberr)
+    }
+
     pub fn save_by_path(&self, path: &str) -> Result<Option<SaveRecord>> {
         let c = self.conn()?;
         c.query_row(&format!("SELECT {COLS} FROM saves WHERE path=?1 COLLATE NOCASE"), [path], row).optional().map_err(dberr)

@@ -41,6 +41,8 @@ mockIPC((cmd, args) => {
       recentImports: [], recentExports: [], recentActivity: [] };
     case "saves_list": return [];
     case "saves_history": return [];
+    case "saves_touch": return null;
+    case "saves_recently_opened": return [];
     case "saves_paths": return { importsRoot: "(not available in preview)", backupRoot: "(not available in preview)" };
     case "plugin:event|listen": return 0;
     case "plugin:event|unlisten": return null;
