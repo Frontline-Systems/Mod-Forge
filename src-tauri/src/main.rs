@@ -170,6 +170,8 @@ fn main() {
             artwork::artwork_restore,
             artwork::artwork_clear_cache,
             artwork::artwork_set_key,
+            artwork::banner_load,
+            commands::set_settings_many,
             manage::cover_set,
             manage::cover_clear,
             manage::scan_preview,

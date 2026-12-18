@@ -115,6 +115,23 @@ fn data_url(bytes: Vec<u8>) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
+/// Read a user-chosen banner image. Only png/jpeg/webp content is accepted (checked by content, not name),
+/// at most 40 MB, so 4K artwork works. Returns a data URL for the page to display.
+#[tauri::command]
+pub async fn banner_load(path: String) -> CmdResult<String> {
+    const MAX: u64 = 40 * 1024 * 1024;
+    blocking(move || {
+        let p = Path::new(&path);
+        let meta = std::fs::metadata(p).map_err(|_| Error::Other("That image could not be opened.".into()))?;
+        if !meta.is_file() || meta.len() > MAX {
+            return Err(Error::Other("Choose an image file under 40 MB.".into()));
+        }
+        let bytes = std::fs::read(p).map_err(|_| Error::Other("That image could not be read.".into()))?;
+        data_url(bytes).ok_or_else(|| Error::Other("That file is not a PNG, JPEG or WebP image.".into()))
+    })
+    .await
+}
+
 fn local_steam_names(kind: Kind) -> &'static [&'static str] {
     match kind {
         Kind::Cover => &["library_600x900.jpg"],

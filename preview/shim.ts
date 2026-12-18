@@ -3,10 +3,14 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 
 const settings: Record<string, string> = {
-  theme: "forge", bg_style: "charcoal", accent_glow: "true", page_transitions: "true", animate_headers: "true", custom_accent: "", custom_bg: "", density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
+  theme: "forge", bg_style: "charcoal", custom_themes: "[]", seasonal_auto: "false", seasonal_dismissed: "", seasonal_fx: "true",
+  accent_glow: "true", gradient_fx: "true", page_transitions: "true", animate_headers: "true", sidebar_collapsed: "false", sidebar_labels: "true",
+  ui_scale: "100", card_radius: "12", banner_mode: "original", banner_image: "", banner_pos_x: "50", banner_pos_y: "50",
+  banner_brightness: "100", banner_overlay: "25", banner_height: "190",
+  density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
 };
 const info = {
-  name: "ModForge", version: "0.4.7", os: "browser preview", arch: "n/a",
+  name: "ModForge", version: "0.4.9", os: "browser preview", arch: "n/a",
   dataDir: "(not available in preview)", dbPath: "(not available in preview)", logDir: "(not available in preview)",
   defaultBackupRoot: "(not available in preview)", backupRoot: "(not available in preview)", schemaVersion: 2,
 };
@@ -23,6 +27,8 @@ mockIPC((cmd, args) => {
   switch (cmd) {
     case "app_info": return info;
     case "get_settings": return settings;
+    case "set_settings_many": { for (const [k, v] of (args as { items: [string, string][] }).items) settings[k] = v; return { ...settings }; }
+    case "banner_load": return "";
     case "set_setting": { const a = args as { key: string; value: string }; settings[a.key] = a.value; return { ...settings }; }
     case "overview":
       return { version: info.version, supportedGames: 4, backupRoot: info.backupRoot, recentActivity: [],

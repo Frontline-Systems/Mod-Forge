@@ -8,6 +8,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { ErrorBanner } from "../../components/ui";
 import { Art } from "../games/shared";
 import { pick, useArtwork } from "../../lib/artwork";
+import { Banner } from "./Banner";
 
 type Data = { ov: OverviewData; games: CardGame[]; saves: SaveRecord[]; backups: BackupRecord[] };
 
@@ -49,7 +50,7 @@ const iconFor = (msg: string): IconName => /backup/i.test(msg) ? "backups" : /sc
 
 export function Overview() {
   const nav = useNavigate();
-  const { notify } = useApp();
+  const { notify, settings } = useApp();
   const { art } = useArtwork();
   const { data, error, reload } = useLoad<Data>(load);
   const [scanning, setScanning] = useState(false);
@@ -74,13 +75,13 @@ export function Overview() {
   const warnSaves = saves.filter((s) => s.missing || s.identified !== "matches").length;
   const backupBytes = backups.reduce((a, b) => a + b.totalBytes, 0);
   const cards = games.flatMap((g) => (g.installations.length ? g.installations.map((i) => ({ g, i })) : [])).slice(0, 4);
-  const heroes = games.filter((g) => g.installations.length).map((g) => pick(art, g.id, ["hero", "banner", "cover"])).filter(Boolean).slice(0, 3) as string[];
+  const heroes = games.filter((g) => g.installations.length).map((g) => pick(art, g.id, ["hero", "banner", "cover"])).filter(Boolean)as string[];
 
   return (
     <div className="page ov2">
       <div className="ov2-main">
-        <section className="ov2-hero">
-          <div className="ov2-hero-art" aria-hidden="true">{heroes.map((src) => <img key={src} src={src} alt="" />)}</div>
+        <section className="ov2-hero" style={{ minHeight: Number(settings.banner_height) }}>
+          <Banner heroes={heroes} />
           <div className="ov2-hero-text">
             <svg className="ov2-hero-logo" viewBox="0 0 64 56" aria-hidden="true" fill="none" strokeLinejoin="round">
               <path d="M4 52 14 6l18 22L50 6l10 46" stroke="#f2f2f2" strokeWidth="5" />

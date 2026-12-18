@@ -1,179 +1,275 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "../../app/AppContext";
 import { Icon, type IconName } from "../../components/Icon";
 import { Button, Segmented, Switch } from "../../components/ui";
-import { THEMES, customTheme, themeById, validHex, type ThemeDef } from "../../lib/themes";
+import { pickImage } from "../../lib/api";
+import { useArtwork } from "../../lib/artwork";
+import { Banner } from "../overview/Banner";
+import { Scene } from "../overview/Scenes";
+import {
+  NAME_RE, SEASONAL, STANDARD, activeSeason, contrast, newId, parseThemeJson, resolveTheme, themeToJson, writeCustomList,
+  type CustomTheme, type ThemeDef, type Tokens,
+} from "../../lib/themes";
 
-type Tab = "themes" | "custom" | "interface" | "effects" | "access";
+type Tab = "themes" | "custom" | "banner" | "interface" | "effects" | "access";
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "themes", label: "Themes", icon: "palette" },
-  { id: "custom", label: "Custom Theme", icon: "sliders" },
-  { id: "interface", label: "Interface", icon: "grid" },
-  { id: "effects", label: "Visual Effects", icon: "layers" },
-  { id: "access", label: "Accessibility", icon: "info" },
+  { id: "themes", label: "Themes", icon: "palette" }, { id: "custom", label: "Custom Colours", icon: "sliders" }, { id: "banner", label: "Overview Banner", icon: "gamepad" },
+  { id: "interface", label: "Interface", icon: "grid" }, { id: "effects", label: "Visual Effects", icon: "layers" }, { id: "access", label: "Accessibility", icon: "info" },
 ];
-const SEASONAL = ["Halloween", "Christmas", "New Year"];
 
-/** A small mock of the app drawn in a theme's own colours. */
-function Mock({ t, big }: { t: Pick<ThemeDef, "bg" | "surface" | "accent" | "hot">; big?: boolean }) {
+/** Defaults for "Restore" (must match the backend defaults). */
+const THEME_DEFAULTS: [string, string][] = [["theme", "forge"], ["bg_style", "charcoal"], ["seasonal_auto", "false"], ["seasonal_dismissed", ""]];
+const ALL_DEFAULTS: [string, string][] = [...THEME_DEFAULTS, ["density", "comfortable"], ["accent_glow", "true"], ["gradient_fx", "true"], ["page_transitions", "true"], ["animate_headers", "true"],
+  ["seasonal_fx", "true"], ["sidebar_collapsed", "false"], ["sidebar_labels", "true"], ["ui_scale", "100"], ["card_radius", "12"], ["reduce_motion", "false"],
+  ["banner_mode", "original"], ["banner_image", ""], ["banner_pos_x", "50"], ["banner_pos_y", "50"], ["banner_brightness", "100"], ["banner_overlay", "25"], ["banner_height", "190"]];
+
+/** A miniature of the ModForge window drawn from a theme's own tokens. */
+export function Mock({ t, big, season }: { t: Tokens; big?: boolean; season?: ThemeDef["season"] }) {
+  const line = (w: string, o = 0.5) => <i style={{ width: w, background: t.text, opacity: o }} />;
   return (
-    <div className={`ap-mock ${big ? "big" : ""}`} style={{ background: t.bg }} aria-hidden="true">
-      <div className="ap-mock-side" style={{ background: t.surface }}><i style={{ background: t.accent }} /><i /><i /><i /></div>
+    <div className={`ap-mock ${big ? "big" : ""}`} style={{ background: t.bg, borderColor: t.border }} aria-hidden="true">
+      <div className="ap-mock-side" style={{ background: t.sidebar, borderColor: t.border }}>
+        <b style={{ background: t.primary }} />{line("80%")}{line("60%")}{line("72%")}{line("55%")}
+      </div>
       <div className="ap-mock-main">
-        <div className="ap-mock-hero" style={{ background: `linear-gradient(110deg, ${t.accent}, ${t.hot} 55%, ${t.bg})` }} />
-        <div className="ap-mock-row">{[0, 1, 2, 3].map((k) => <b key={k} style={{ background: t.surface, borderColor: k === 0 ? t.accent : "transparent" }} />)}</div>
-        <div className="ap-mock-row"><b style={{ background: t.surface }} /><b style={{ background: t.surface }} /></div>
+        <div className="ap-mock-hero" style={{ background: `linear-gradient(110deg, ${t.primary}, ${t.secondary} 60%, ${t.bg})` }}>{season && <Scene kind={season} />}</div>
+        <div className="ap-mock-row">{[0, 1, 2, 3].map((k) => <span key={k} style={{ background: t.surface, borderColor: k === 0 ? t.primary : t.border }}><i style={{ background: t.text, opacity: 0.55 }} /><em style={{ background: k === 0 ? t.primary : t.secondary }} /></span>)}</div>
+        <div className="ap-mock-row two"><span style={{ background: t.surface, borderColor: t.border }}>{line("70%", .45)}{line("50%", .3)}</span><span style={{ background: t.surface, borderColor: t.border }}><em style={{ background: t.primary, width: "60%" }} />{line("45%", .3)}</span></div>
       </div>
     </div>
   );
 }
 
+function Slider({ label, value, min, max, step = 1, unit = "", onCommit }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onCommit: (v: number) => void }) {
+  const [v, setV] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => setV(value), [value]);
+  return (
+    <label className="ap-slider"><span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={v} aria-label={label}
+        onChange={(e) => { const n = Number(e.target.value); setV(n); clearTimeout(timer.current); timer.current = setTimeout(() => onCommit(n), 120); }} />
+      <b>{v}{unit}</b></label>
+  );
+}
+
+function Toggle({ icon, label, hint, on, set }: { icon: IconName; label: string; hint: string; on: boolean; set: (v: boolean) => void }) {
+  return <div className="ap-tog"><span><Icon name={icon} size={18} /></span><div><strong>{label}</strong><small>{hint}</small></div><Switch label={label} checked={on} onChange={set} /></div>;
+}
+const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="ap-qrow"><span>{label}</span>{children}</div>;
+const Head = ({ icon, title, sub, small }: { icon: IconName; title: string; sub?: string; small?: boolean }) => <div className={`ap-phead ${small ? "small" : ""}`}><Icon name={icon} size={small ? 24 : 28} /><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div></div>;
+
 export function Appearance() {
-  const { settings, setSetting } = useApp();
+  const { settings: s, setSetting, setSettings, customThemes, preview, setPreview, active, notify } = useApp();
+  const { art } = useArtwork();
   const [tab, setTab] = useState<Tab>("themes");
-  const [preview, setPreview] = useState<string | null>(null);
-  const applied = settings.theme === "charcoal" || settings.theme === "black" ? "forge" : settings.theme;
-  const customOk = validHex(settings.custom_accent) && validHex(settings.custom_bg);
-  const [cAccent, setCAccent] = useState(validHex(settings.custom_accent) ? settings.custom_accent : "#E51E35");
-  const [cBg, setCBg] = useState(validHex(settings.custom_bg) ? settings.custom_bg : "#101014");
+  const savedId = useMemo(() => resolveTheme(s.theme, customThemes).id, [s.theme, customThemes]);
+  const seasonNow = activeSeason(new Date());
+  useEffect(() => () => setPreview(null), [setPreview]);
+  const heroes = useMemo(() => Object.values(art).map((a) => a.hero ?? a.banner).filter(Boolean) as string[], [art]);
 
-  // Previewing shows a theme without saving it; leaving the page puts the saved theme back.
-  useEffect(() => {
-    if (!preview) return;
-    const el = document.documentElement;
-    el.dataset.theme = preview;
-    el.style.removeProperty("--bg");
-    return () => { el.dataset.theme = settings.theme; };
-  }, [preview, settings.theme]);
-
-  const shown: Pick<ThemeDef, "bg" | "surface" | "accent" | "hot"> =
-    preview ? themeById(preview) : applied === "custom" && customOk ? customTheme(settings.custom_accent, settings.custom_bg) : themeById(applied);
-  const apply = async (id: string) => { setPreview(null); await setSetting("theme", id); };
-
-  async function restoreTheme() {
+  // Choosing a theme by hand also stops automatic seasonal switching for the rest of the current season.
+  const apply = async (id: string) => {
     setPreview(null);
-    await setSetting("theme", "forge"); await setSetting("bg_style", "charcoal");
-    await setSetting("custom_accent", ""); await setSetting("custom_bg", "");
-  }
-  async function restoreAll() {
-    await restoreTheme();
-    await setSetting("density", "comfortable"); await setSetting("accent_glow", "true");
-    await setSetting("page_transitions", "true"); await setSetting("animate_headers", "true"); await setSetting("reduce_motion", "false");
-  }
-  async function applyCustom() {
-    await setSetting("custom_accent", cAccent); await setSetting("custom_bg", cBg); await setSetting("theme", "custom"); setPreview(null);
-  }
-
-  const toggles: { key: string; label: string; icon: IconName; hint: string }[] = [
-    { key: "accent_glow", label: "Accent Glow Effects", icon: "layers", hint: "Soft glow around active items, buttons and cards." },
-    { key: "page_transitions", label: "Page Transitions", icon: "refresh", hint: "A short fade when you move between pages." },
-    { key: "animate_headers", label: "Animate Headers", icon: "up", hint: "The line animation under page titles." },
-  ];
-  const Toggle = ({ k }: { k: string }) => {
-    const d = toggles.find((x) => x.key === k)!;
-    return <div className="ap-tog"><span><Icon name={d.icon} size={18} /></span><div><strong>{d.label}</strong><small>{d.hint}</small></div><Switch label={d.label} checked={settings[k] === "true"} onChange={(v) => setSetting(k, String(v))} /></div>;
+    await setSettings([["theme", id], ["seasonal_dismissed", seasonNow?.key ?? ""]]);
   };
+  const on = (k: string) => s[k] === "true";
+  const flag = (k: string) => (v: boolean) => void setSetting(k, String(v));
+  const num = (k: string) => (v: number) => void setSetting(k, String(v));
+
+  function ThemeCard({ t }: { t: ThemeDef }) {
+    const isOn = savedId === t.id, peek = preview === t.id;
+    return (
+      <article className={`ap-card ${isOn ? "on" : ""} ${peek ? "peek" : ""}`} aria-label={t.label}>
+        <Mock t={t.tokens} season={t.season} />
+        {isOn && <span className="ap-tick" title="Selected"><Icon name="check" size={14} /></span>}
+        <div className="ap-card-title"><strong>{t.label}</strong>{t.isDefault && <span className="ap-default">DEFAULT</span>}</div>
+        <p>{t.blurb}</p>
+        <div className="ap-sw">{t.swatches.map((c) => <i key={c} style={{ background: c }} title={c} />)}</div>
+        <div className="ap-card-btns">
+          <button onClick={() => setPreview(peek ? null : t.id)}><Icon name="search" size={14} />{peek ? "Stop preview" : "Preview"}</button>
+          <button className={isOn ? "applied" : ""} disabled={isOn} onClick={() => void apply(t.id)}>{isOn ? <><Icon name="check" size={14} />Applied</> : "Apply"}</button>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="ap">
       <div className="ap-left">
-        <div className="ap-tabs" role="tablist">
+        <div className="ap-tabs" role="tablist" aria-label="Appearance sections">
           {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}><Icon name={t.icon} size={17} />{t.label}</button>)}
         </div>
 
-        {tab === "themes" && (
-          <section className="ap-panel">
-            <div className="ap-phead"><Icon name="layers" size={28} /><div><h2>Standard Themes</h2><p>Choose from our official ModForge themes. Each theme changes the look and feel across the entire application.</p></div></div>
-            <div className="ap-grid">
-              {THEMES.map((t) => {
-                const on = applied === t.id;
-                return (
-                  <article key={t.id} className={`ap-card ${on ? "on" : ""} ${preview === t.id ? "peek" : ""}`}>
-                    <Mock t={t} />
-                    {on && <span className="ap-tick"><Icon name="check" size={14} /></span>}
-                    <div className="ap-card-title"><strong>{t.label}</strong>{t.isDefault && <span className="ap-default">DEFAULT</span>}</div>
-                    <p>{t.blurb}</p>
-                    <div className="ap-sw">{t.swatches.map((c) => <i key={c} style={{ background: c }} title={c} />)}</div>
-                    <div className="ap-card-btns">
-                      <button onClick={() => setPreview(preview === t.id ? null : t.id)}><Icon name="search" size={14} />{preview === t.id ? "Stop preview" : "Preview"}</button>
-                      <button className={on ? "applied" : ""} disabled={on} onClick={() => void apply(t.id)}>{on ? <><Icon name="check" size={14} />Applied</> : "Apply"}</button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-            {preview && <div className="ap-previewbar">Previewing {themeById(preview).label}. It isn't saved until you press Apply.<Button small onClick={() => void apply(preview)}>Apply</Button><Button small variant="quiet" onClick={() => setPreview(null)}>Cancel</Button></div>}
-          </section>
-        )}
+        {tab === "themes" && <>
+          <section className="ap-panel"><Head icon="layers" title="Standard Themes" sub="Choose from our official ModForge themes. Each theme changes the look and feel across the entire application." />
+            <div className="ap-grid">{STANDARD.map((t) => <ThemeCard key={t.id} t={t} />)}</div></section>
+          <section className="ap-panel"><Head icon="clock" title="Seasonal Themes" sub="Free all year round. Pick one any time, or let ModForge switch automatically." />
+            <div className="ap-grid">{SEASONAL.map((t) => <ThemeCard key={t.id} t={t} />)}</div>
+            <div className="ap-rows" style={{ marginTop: 12 }}>
+              <Toggle icon="refresh" label="Switch seasonal themes automatically" hint="Off by default. Uses Halloween from 20 Oct to 1 Nov, Christmas from 15 to 26 Dec and New Year from 27 Dec to 3 Jan, then returns to your own theme." on={on("seasonal_auto")} set={flag("seasonal_auto")} />
+              <Toggle icon="layers" label="Seasonal visual effects" hint="Fog, snow, lights and sparkle while a seasonal theme is showing. They never block clicks." on={on("seasonal_fx")} set={flag("seasonal_fx")} />
+            </div></section>
+          {customThemes.length > 0 && <section className="ap-panel"><Head icon="sliders" title="My Themes" sub="Your own custom themes." />
+            <div className="ap-grid">{customThemes.map((c) => <ThemeCard key={c.id} t={resolveTheme(`custom:${c.id}`, customThemes)} />)}</div></section>}
+          {preview && <div className="ap-previewbar">Previewing {resolveTheme(preview, customThemes).label}. It isn't saved until you press Apply.<Button small onClick={() => void apply(preview)}>Apply</Button><Button small variant="quiet" onClick={() => setPreview(null)}>Cancel</Button></div>}
+        </>}
 
-        {tab === "custom" && (
-          <section className="ap-panel">
-            <div className="ap-phead"><Icon name="sliders" size={28} /><div><h2>Custom Theme</h2><p>Pick your own accent and background colours. The surfaces and highlight are worked out from them.</p></div></div>
-            <div className="ap-custom">
-              <label>Accent colour<input type="color" value={cAccent} onChange={(e) => setCAccent(e.target.value)} /><span className="mono">{cAccent.toUpperCase()}</span></label>
-              <label>Background colour<input type="color" value={cBg} onChange={(e) => setCBg(e.target.value)} /><span className="mono">{cBg.toUpperCase()}</span></label>
-              <div className="ap-custom-prev"><Mock t={customTheme(cAccent, cBg)} big /></div>
-            </div>
-            <div className="row" style={{ gap: 10, marginTop: 14 }}>
-              <Button onClick={() => void applyCustom()}>{applied === "custom" ? "Update custom theme" : "Apply custom theme"}</Button>
-              <span className="faint small">Choose a fairly dark background so text stays readable.</span>
-            </div>
-          </section>
-        )}
+        {tab === "custom" && <CustomThemes />}
 
-        {tab === "interface" && (
-          <section className="ap-panel">
-            <div className="ap-phead"><Icon name="grid" size={28} /><div><h2>Interface</h2><p>How dense and how dark the app looks.</p></div></div>
-            <div className="ap-rows">
-              <div className="ap-qrow"><span>Background Style</span><Segmented label="Background style" value={settings.bg_style as "charcoal" | "black"} onChange={(v) => setSetting("bg_style", v)} options={[{ value: "charcoal", label: "Charcoal" }, { value: "black", label: "Black" }]} /></div>
-              <div className="ap-qrow"><span>Display Density</span><Segmented label="Density" value={settings.density as "comfortable" | "compact"} onChange={(v) => setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></div>
-              <Toggle k="page_transitions" />
-            </div>
-          </section>
-        )}
+        {tab === "banner" && <section className="ap-panel"><Head icon="gamepad" title="Overview Banner" sub="The banner works on its own and does not change with the theme." />
+          <div className="ap-banner-prev" style={{ height: Number(s.banner_height) }}><Banner heroes={heroes} /><div className="ap-banner-label">Preview</div></div>
+          <div className="ap-modes" role="radiogroup" aria-label="Banner source">
+            {([["original", "ModForge Original", "Our sunset city skyline."], ["installed", "Installed game artwork", "Artwork of your first installed game."], ["rotating", "Rotating game artwork", "Cycles through your games."], ["seasonal", "Seasonal artwork", "Halloween, Christmas or New Year scenes."], ["custom", "Custom local image", "Your own PNG, JPEG or WebP, up to 4K."], ["off", "Disable banner", "Just the welcome text."]] as const).map(([id, name, hint]) => (
+              <button key={id} role="radio" aria-checked={s.banner_mode === id} className={s.banner_mode === id ? "on" : ""} onClick={() => void setSetting("banner_mode", id)}><strong>{name}</strong><small>{hint}</small></button>))}
+          </div>
+          {s.banner_mode === "custom" && <div className="row" style={{ gap: 10, margin: "10px 0" }}>
+            <Button onClick={async () => { try { const p = await pickImage(); if (p) await setSetting("banner_image", p); } catch (e) { notify("error", String(e)); } }}>Choose image…</Button>
+            <span className="muted small mono" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{s.banner_image || "No image chosen."}</span>
+            {s.banner_image && <Button small variant="quiet" onClick={() => void setSetting("banner_image", "")}>Remove</Button>}</div>}
+          {(s.banner_mode === "installed" || s.banner_mode === "rotating") && heroes.length === 0 && <p className="muted small">No game artwork is available yet, so the original banner is shown.</p>}
+          <div className="ap-sliders">
+            <Slider label="Horizontal position" value={Number(s.banner_pos_x)} min={0} max={100} unit="%" onCommit={num("banner_pos_x")} />
+            <Slider label="Vertical position" value={Number(s.banner_pos_y)} min={0} max={100} unit="%" onCommit={num("banner_pos_y")} />
+            <Slider label="Brightness" value={Number(s.banner_brightness)} min={40} max={140} unit="%" onCommit={num("banner_brightness")} />
+            <Slider label="Overlay darkness" value={Number(s.banner_overlay)} min={0} max={80} unit="%" onCommit={num("banner_overlay")} />
+            <Slider label="Banner height" value={Number(s.banner_height)} min={120} max={360} step={10} unit="px" onCommit={num("banner_height")} />
+          </div>
+          <p className="faint small">Images are never stretched: they fill the banner and crop. Large images are read once and kept in memory while ModForge is open.</p></section>}
 
-        {tab === "effects" && (
-          <section className="ap-panel">
-            <div className="ap-phead"><Icon name="layers" size={28} /><div><h2>Visual Effects</h2><p>Turn decoration on or off. None of these affect how ModForge works.</p></div></div>
-            <div className="ap-rows"><Toggle k="accent_glow" /><Toggle k="animate_headers" /><Toggle k="page_transitions" /></div>
-          </section>
-        )}
+        {tab === "interface" && <section className="ap-panel"><Head icon="grid" title="Interface Customisation" sub="Layout and density. These are separate from the theme." />
+          <div className="ap-rows">
+            <Row label="Background"><Segmented label="Background mode" value={s.bg_style as "charcoal" | "black"} onChange={(v) => void setSetting("bg_style", v)} options={[{ value: "charcoal", label: "Charcoal" }, { value: "black", label: "True black" }]} /></Row>
+            <Row label="Display density"><Segmented label="Density" value={s.density as "comfortable" | "compact"} onChange={(v) => void setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></Row>
+            <Toggle icon="grid" label="Collapsed sidebar" hint="A narrow sidebar with just icons. Settings always shows its full list." on={on("sidebar_collapsed")} set={flag("sidebar_collapsed")} />
+            <Toggle icon="info" label="Sidebar icon labels" hint="Small names under the icons when the sidebar is collapsed." on={on("sidebar_labels")} set={flag("sidebar_labels")} />
+            <div className="ap-sliders"><Slider label="Interface scale" value={Number(s.ui_scale)} min={90} max={125} step={5} unit="%" onCommit={num("ui_scale")} />
+              <Slider label="Card corner radius" value={Number(s.card_radius)} min={4} max={20} unit="px" onCommit={num("card_radius")} /></div>
+          </div></section>}
 
-        {tab === "access" && (
-          <section className="ap-panel">
-            <div className="ap-phead"><Icon name="info" size={28} /><div><h2>Accessibility</h2><p>Options for comfort and readability.</p></div></div>
-            <div className="ap-rows">
-              <div className="ap-tog"><span><Icon name="x" size={18} /></span><div><strong>Reduce Motion</strong><small>Turns off animations and transitions.</small></div><Switch label="Reduce motion" checked={settings.reduce_motion === "true"} onChange={(v) => setSetting("reduce_motion", String(v))} /></div>
-              <div className="ap-qrow"><span>Display Density</span><Segmented label="Density" value={settings.density as "comfortable" | "compact"} onChange={(v) => setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></div>
-              <Toggle k="accent_glow" />
-            </div>
-          </section>
-        )}
+        {tab === "effects" && <section className="ap-panel"><Head icon="layers" title="Visual Effects" sub="Decoration only. None of it changes how ModForge works." />
+          <div className="ap-rows">
+            <Toggle icon="layers" label="Accent glow effects" hint="Soft glow around active items, buttons and cards." on={on("accent_glow")} set={flag("accent_glow")} />
+            <Toggle icon="palette" label="Gradient effects" hint="Colour gradients in banners, panels and the sidebar." on={on("gradient_fx")} set={flag("gradient_fx")} />
+            <Toggle icon="refresh" label="Page transition animations" hint="A short fade when you move between pages." on={on("page_transitions")} set={flag("page_transitions")} />
+            <Toggle icon="up" label="Animated page heading underline" hint="The line animation under page titles." on={on("animate_headers")} set={flag("animate_headers")} />
+            <Toggle icon="clock" label="Seasonal visual effects" hint="Fog, snow, lights and sparkle with seasonal themes." on={on("seasonal_fx")} set={flag("seasonal_fx")} />
+          </div></section>}
+
+        {tab === "access" && <section className="ap-panel"><Head icon="info" title="Accessibility" sub="Options for comfort and readability." />
+          <div className="ap-rows">
+            <Toggle icon="x" label="Reduce motion" hint="Turns off all decorative animation, including seasonal effects, page transitions and rotating banners." on={on("reduce_motion")} set={flag("reduce_motion")} />
+            <Row label="Display density"><Segmented label="Density" value={s.density as "comfortable" | "compact"} onChange={(v) => void setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></Row>
+            <div className="ap-sliders"><Slider label="Interface scale" value={Number(s.ui_scale)} min={90} max={125} step={5} unit="%" onCommit={num("ui_scale")} /></div>
+          </div>
+          <p className="faint small">Keyboard focus is always shown with a visible outline in the theme's accent colour. Custom themes warn you when text would be hard to read.</p></section>}
       </div>
 
       <aside className="ap-right">
-        <section className="ap-live">
-          <Mock t={shown} big />
-          <div className="ap-live-text"><strong>LIVE PREVIEW</strong><small>{preview ? `Previewing ${themeById(preview).label}` : "See how your selected theme looks across ModForge."}</small></div>
-        </section>
-        <section className="ap-panel">
-          <div className="ap-phead small"><Icon name="clock" size={24} /><div><h2>Seasonal Themes</h2><p>Seasonal themes with unique visuals and effects.</p></div></div>
-          <div className="ap-season">{SEASONAL.map((n) => <div key={n} className="ap-season-card" title="Coming soon"><Icon name="lock" size={18} /><strong>{n}</strong><small>Coming soon</small></div>)}</div>
-        </section>
-        <section className="ap-panel">
-          <div className="ap-phead small"><Icon name="gear" size={24} /><div><h2>Quick Settings</h2></div></div>
+        <section className="ap-live"><div className="ap-live-banner" style={{ height: 96 }}><Banner heroes={heroes} /></div>
+          <Mock t={active.tokens} big season={active.season} />
+          <div className="ap-live-text"><strong>LIVE PREVIEW</strong><small>{preview ? `Previewing ${active.label}` : `${active.label} is showing now.`}</small></div></section>
+        <section className="ap-panel"><Head small icon="gear" title="Quick Settings" />
           <div className="ap-rows">
-            <div className="ap-qrow"><span>Background Style</span><Segmented label="Background style" value={settings.bg_style as "charcoal" | "black"} onChange={(v) => setSetting("bg_style", v)} options={[{ value: "charcoal", label: "Charcoal" }, { value: "black", label: "Black" }]} /></div>
-            <div className="ap-qrow"><span>Display Density</span><Segmented label="Density" value={settings.density as "comfortable" | "compact"} onChange={(v) => setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></div>
-            {["accent_glow", "page_transitions", "animate_headers"].map((k) => <div className="ap-qrow" key={k}><span>{toggles.find((x) => x.key === k)!.label}</span><Switch label={k} checked={settings[k] === "true"} onChange={(v) => setSetting(k, String(v))} /></div>)}
-            <div className="ap-qrow"><span>Reduce Motion</span><Switch label="Reduce motion" checked={settings.reduce_motion === "true"} onChange={(v) => setSetting("reduce_motion", String(v))} /></div>
-          </div>
-        </section>
+            <Row label="Background"><Segmented label="Background mode" value={s.bg_style as "charcoal" | "black"} onChange={(v) => void setSetting("bg_style", v)} options={[{ value: "charcoal", label: "Charcoal" }, { value: "black", label: "Black" }]} /></Row>
+            <Row label="Display density"><Segmented label="Density" value={s.density as "comfortable" | "compact"} onChange={(v) => void setSetting("density", v)} options={[{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }]} /></Row>
+            {[["accent_glow", "Accent glow effects"], ["gradient_fx", "Gradient effects"], ["page_transitions", "Page transitions"], ["animate_headers", "Animate headers"], ["seasonal_fx", "Seasonal effects"], ["reduce_motion", "Reduce motion"]].map(([k, l]) =>
+              <Row key={k} label={l}><Switch label={l} checked={on(k)} onChange={flag(k)} /></Row>)}
+          </div></section>
         <div className="ap-restore">
-          <button onClick={() => void restoreTheme()}><Icon name="refresh" size={16} />Restore Theme Defaults</button>
-          <button className="hot" onClick={() => void restoreAll()}><Icon name="refresh" size={16} />Restore All Appearance</button>
+          <button onClick={() => { setPreview(null); void setSettings(THEME_DEFAULTS).then(() => notify("ok", "Theme settings restored to Forge Red.")); }}><Icon name="refresh" size={16} />Restore Theme Defaults</button>
+          <button className="hot" onClick={() => { setPreview(null); void setSettings(ALL_DEFAULTS).then(() => notify("ok", "Appearance restored to defaults. Your saved custom themes were kept.")); }}><Icon name="refresh" size={16} />Restore All Appearance</button>
         </div>
       </aside>
     </div>
+  );
+}
+
+// ---------------- Custom theme creator ----------------
+const BLANK: Tokens = { ...STANDARD[0].tokens };
+const FIELDS: { k: keyof Tokens; label: string }[] = [
+  { k: "primary", label: "Primary accent" }, { k: "secondary", label: "Secondary accent" }, { k: "bg", label: "Application background" }, { k: "surface", label: "Card background" },
+  { k: "sidebar", label: "Sidebar background" }, { k: "border", label: "Border" }, { k: "text", label: "Text" },
+];
+
+function CustomThemes() {
+  const { settings, setSettings, customThemes, notify } = useApp();
+  const [draft, setDraft] = useState<{ id: string | null; name: string; tokens: Tokens }>({ id: null, name: "My theme", tokens: BLANK });
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const t = draft.tokens;
+  const nameOk = NAME_RE.test(draft.name.trim());
+  const c1 = contrast(t.text, t.bg), c2 = contrast(t.text, t.surface);
+  const lowContrast = Math.min(c1, c2) < 4.5;
+  const save = (list: CustomTheme[], extra: [string, string][] = []) => setSettings([["custom_themes", writeCustomList(list)], ...extra]);
+
+  async function saveDraft(asCopy: boolean) {
+    if (!nameOk) { notify("error", "Use 1–40 letters, numbers, spaces or - _ . & ' for the name."); return; }
+    if (customThemes.length >= 24 && (asCopy || !draft.id)) { notify("error", "You can keep up to 24 custom themes."); return; }
+    const name = draft.name.trim();
+    const id = !asCopy && draft.id ? draft.id : newId(name);
+    const next = !asCopy && draft.id ? customThemes.map((c) => (c.id === id ? { id, name, tokens: t } : c)) : [...customThemes, { id, name, tokens: t }];
+    await save(next, [["theme", `custom:${id}`]]);
+    setDraft({ id, name, tokens: t });
+    notify("ok", `Saved “${name}” and applied it.`);
+  }
+  const download = (c: CustomTheme) => {
+    const blob = new Blob([JSON.stringify(themeToJson(c), null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${c.name.replace(/[^\p{L}\p{N} _-]/gu, "")}.modforge-theme.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  const copy = async (c: CustomTheme) => { try { await navigator.clipboard.writeText(JSON.stringify(themeToJson(c), null, 2)); notify("ok", "Theme copied to the clipboard."); } catch { notify("error", "Could not copy. Use Export instead."); } };
+  async function importFile(f: File | undefined) {
+    if (!f) return;
+    try {
+      if (f.size > 16 * 1024) throw new Error("That file is too large to be a ModForge theme.");
+      const r = parseThemeJson(JSON.parse(await f.text()));
+      if (!r.ok) throw new Error(r.error);
+      if (customThemes.length >= 24) throw new Error("You can keep up to 24 custom themes.");
+      const id = newId(r.name);
+      await save([...customThemes, { id, name: r.name, tokens: r.tokens }]);
+      notify("ok", `Imported “${r.name}”. Nothing was applied yet.`);
+    } catch (e) { notify("error", e instanceof SyntaxError ? "That file is not valid JSON." : e instanceof Error ? e.message : String(e)); }
+    if (file.current) file.current.value = "";
+  }
+  async function remove(c: CustomTheme) {
+    setConfirmDel(null);
+    await save(customThemes.filter((x) => x.id !== c.id), settings.theme === `custom:${c.id}` ? [["theme", "forge"]] : []);
+    if (draft.id === c.id) setDraft({ id: null, name: "My theme", tokens: BLANK });
+  }
+
+  return (
+    <section className="ap-panel"><Head icon="sliders" title="Custom Colours" sub="Build your own theme. Themes are plain colour settings. Imported files can't contain code." />
+      <div className="ap-editor">
+        <div className="ap-fields">
+          <label className="ap-name">Theme name<input className="input" value={draft.name} maxLength={40} onChange={(e) => setDraft({ ...draft, name: e.target.value })} aria-invalid={!nameOk} /></label>
+          {FIELDS.map((f) => <label key={f.k} className="ap-color"><span>{f.label}</span><input type="color" aria-label={f.label} value={t[f.k] as string} onChange={(e) => setDraft({ ...draft, tokens: { ...t, [f.k]: e.target.value } })} /><code>{(t[f.k] as string).toUpperCase()}</code></label>)}
+          <div className="ap-sliders"><Slider label="Glow intensity" value={t.glow} min={0} max={100} onCommit={(v) => setDraft((d) => ({ ...d, tokens: { ...d.tokens, glow: v } }))} />
+            <Slider label="Gradient intensity" value={t.gradient} min={0} max={100} onCommit={(v) => setDraft((d) => ({ ...d, tokens: { ...d.tokens, gradient: v } }))} /></div>
+          {lowContrast && <p className="ap-warn">Text is hard to read on these backgrounds (contrast {Math.min(c1, c2).toFixed(1)}:1; aim for 4.5:1 or more).</p>}
+        </div>
+        <div className="ap-editor-prev"><Mock t={t} big /><div className="ap-swlist">{[t.bg, t.surface, t.primary, t.secondary].map((c) => <i key={c} style={{ background: c }} />)}</div></div>
+      </div>
+      <div className="row" style={{ gap: 10, margin: "14px 0", flexWrap: "wrap" }}>
+        <Button onClick={() => void saveDraft(false)}>{draft.id ? "Save changes" : "Save & apply"}</Button>
+        {draft.id && <Button variant="quiet" onClick={() => void saveDraft(true)}>Save as copy</Button>}
+        <Button variant="quiet" onClick={() => setDraft({ id: null, name: "My theme", tokens: BLANK })}>New theme</Button>
+        <Button variant="quiet" onClick={() => file.current?.click()}>Import…</Button>
+        <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => void importFile(e.target.files?.[0])} />
+      </div>
+      <h3 className="ap-sub">Saved custom themes</h3>
+      {customThemes.length === 0 ? <p className="muted small">None yet. Save one above, or import a theme file.</p> : (
+        <div className="ap-list">{customThemes.map((c) => (
+          <div key={c.id} className="ap-list-row">
+            <span className="ap-swlist">{[c.tokens.bg, c.tokens.surface, c.tokens.primary, c.tokens.secondary].map((x) => <i key={x} style={{ background: x }} />)}</span>
+            <strong>{c.name}{settings.theme === `custom:${c.id}` && <em className="ap-default" style={{ marginLeft: 8 }}>IN USE</em>}</strong>
+            <span className="ap-list-btns">
+              <Button small onClick={() => void setSettings([["theme", `custom:${c.id}`]])}>Apply</Button>
+              <Button small variant="quiet" onClick={() => setDraft({ id: c.id, name: c.name, tokens: c.tokens })}>Edit</Button>
+              <Button small variant="quiet" onClick={() => { const name = `${c.name} copy`.slice(0, 40); void save([...customThemes, { id: newId(name), name, tokens: c.tokens }]); }}>Duplicate</Button>
+              <Button small variant="quiet" onClick={() => download(c)}>Export</Button>
+              <Button small variant="quiet" onClick={() => void copy(c)}>Copy</Button>
+              {confirmDel === c.id ? <><Button small variant="danger" onClick={() => void remove(c)}>Delete</Button><Button small variant="quiet" onClick={() => setConfirmDel(null)}>Keep</Button></> : <Button small variant="quiet" onClick={() => setConfirmDel(c.id)}>Delete</Button>}
+            </span>
+          </div>))}</div>)}
+    </section>
   );
 }

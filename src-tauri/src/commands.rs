@@ -81,6 +81,20 @@ pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Cm
     all_settings(&state)
 }
 
+/// Apply several settings together. Every value is validated first, so either all are saved or none.
+#[tauri::command]
+pub fn set_settings_many(state: State<'_, AppState>, items: Vec<(String, String)>) -> CmdResult<BTreeMap<String, String>> {
+    let mut checked = Vec::with_capacity(items.len());
+    for (k, v) in &items {
+        checked.push((k.clone(), settings::validate(k, v)?));
+    }
+    for (k, v) in &checked {
+        state.0.db.set_setting(k, v)?;
+    }
+    tracing::info!(count = checked.len(), "settings changed");
+    all_settings(&state)
+}
+
 // ----- overview & diagnostics -----
 
 #[derive(Serialize)]

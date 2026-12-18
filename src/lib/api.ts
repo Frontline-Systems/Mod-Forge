@@ -317,6 +317,8 @@ export const api = {
   appInfo: () => call<AppInfo>("app_info"),
   getSettings: () => call<Settings>("get_settings"),
   setSetting: (key: string, value: string) => call<Settings>("set_setting", { key, value }),
+  setSettings: (items: [string, string][]) => call<Settings>("set_settings_many", { items }),
+  bannerLoad: (path: string) => call<string>("banner_load", { path }),
   overview: () => call<Overview>("overview"),
   listActivity: (limit = 50) => call<Activity[]>("list_activity", { limit }),
   diagnostics: () => call<Diagnostics>("diagnostics"),

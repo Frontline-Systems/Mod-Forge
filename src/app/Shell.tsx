@@ -5,6 +5,7 @@ import { inDesktopShell } from "../lib/api";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
 import { useApp } from "./AppContext";
+import { SeasonFX } from "./SeasonFX";
 
 async function win(action: "minimize" | "toggleMaximize" | "close") {
   if (!inDesktopShell()) return;
@@ -96,11 +97,12 @@ function SettingsRail() {
 
 export function Shell() {
   const inSettings = useLocation().pathname.startsWith("/settings");
-  const { info } = useApp();
+  const { info, settings, setSetting, season } = useApp();
   const loc = useLocation();
   return (
-    <div className="shell">
-      <nav className="rail" aria-label="Main">
+    <div className={`shell ${inSettings ? "in-settings" : ""}`}>
+      <SeasonFX />
+      <nav className={`rail ${inSettings ? "in-settings" : ""}`} aria-label="Main">
         <div className="brand">
           <svg className="brand-mark" viewBox="0 0 48 36" aria-hidden="true">
             <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={{ stopColor: "var(--ember-hot)" }} /><stop offset="1" style={{ stopColor: "var(--ember)" }} /></linearGradient></defs>
@@ -108,6 +110,7 @@ export function Shell() {
           </svg>
           <div className="wordmark">MODFORGE</div>
           <div className="tagline">BY FRONTLINE SYSTEMS</div>
+          {season && <div className="season-badge">{{ halloween: "Halloween Edition", christmas: "Festive Edition", newyear: "New Year Edition" }[season]}</div>}
         </div>
         {inSettings ? <SettingsRail /> : NAV.map((g, gi) => (
           <div className="nav-group" key={gi} style={gi === NAV.length - 1 ? { marginTop: "auto" } : undefined}>
@@ -123,7 +126,8 @@ export function Shell() {
             ))}
           </div>
         ))}
-        <div className="rail-foot"><strong>ModForge v{info.version}</strong><div>Fully free</div></div>
+        <div className="rail-foot"><strong>ModForge v{info.version}</strong><div>Fully free</div>
+          <button className="rail-collapse" aria-label={settings.sidebar_collapsed === "true" ? "Expand sidebar" : "Collapse sidebar"} title={settings.sidebar_collapsed === "true" ? "Expand sidebar" : "Collapse sidebar"} onClick={() => void setSetting("sidebar_collapsed", String(settings.sidebar_collapsed !== "true"))}><Icon name="up" size={14} /></button></div>
       </nav>
       <div className="mainwrap">
         <TopBar />
