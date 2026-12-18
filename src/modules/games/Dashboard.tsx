@@ -6,9 +6,7 @@ import { useApp } from "../../app/AppContext";
 import { Icon } from "../../components/Icon";
 import { Button, Empty, ErrorBanner, Panel, Pill } from "../../components/ui";
 import { Explorer } from "../studio/Explorer";
-import { ModsFolder } from "../studio/ModsFolder";
-import { History } from "../studio/History";
-import { CompatChecker, Conflicts, ImportPanel, InstallHistory, Library, Updates } from "../installer/ModInstaller";
+import { useNavigate } from "react-router-dom";
 import { RepairBody } from "../installer/RepairCentre";
 import { Backups } from "../backups/Backups";
 import { msg, supportText } from "../studio/shared";
@@ -18,8 +16,8 @@ import { Graphics, type Draft } from "./Graphics";
 import { LaunchDialog, LaunchSettings, PreLaunch } from "./Launch";
 
 const sections = [
-  ["overview", "Overview"], ["files", "Game Files"], ["graphics", "Graphics Settings"], ["mods", "Installed Mods"], ["installer", "Mod Installer"],
-  ["compat", "Compatibility Checker"], ["backups", "Backups"], ["repair", "Repair Centre"], ["launch", "Launch Settings"], ["prelaunch", "Pre-Launch Check"],
+  ["overview", "Overview"], ["files", "Game Files"], ["graphics", "Graphics Settings"], ["mods", "Mods"],
+  ["backups", "Backups"], ["repair", "Repair Centre"], ["launch", "Launch Settings"], ["prelaunch", "Pre-Launch Check"],
 ] as const;
 type Section = (typeof sections)[number][0];
 
@@ -75,11 +73,9 @@ export function Dashboard({ installationId, onBack }: { installationId: number; 
         <div role="tabpanel" className="stack">
           {!ctx.validation.valid && section !== "overview" && section !== "launch" && <div className="banner warn">This folder no longer matches {ctx.game.name}. Use Locate Folder in the Games library. File operations are unavailable until it validates.</div>}
           {section === "overview" && <OverviewPane sum={sum} ctx={ctx} go={go} />}
-          {section === "files" && ctx.validation.valid && <FilesPane ctx={ctx} refresh={refresh} />}
+          {section === "files" && ctx.validation.valid && <FilesPane ctx={ctx} />}
           {section === "graphics" && <Graphics installationId={installationId} draft={draft} setDraft={setDraft} />}
-          {section === "mods" && ctx.validation.valid && <><Library ctx={ctx} refresh={refresh} installedOnly />{sum.updatesAvailable > 0 && <div className="banner warn">{plural(sum.updatesAvailable, "update")} available. Open Mod Installer, then Updates.</div>}</>}
-          {section === "installer" && ctx.validation.valid && <InstallerPane ctx={ctx} refresh={refresh} />}
-          {section === "compat" && ctx.validation.valid && <><CompatChecker ctx={ctx} /><Conflicts ctx={ctx} /></>}
+          {section === "mods" && ctx.validation.valid && <ModsPane sum={sum} />}
           {section === "backups" && <BackupsPane path={sum.installation.path} />}
           {section === "repair" && ctx.validation.valid && <RepairBody ctx={ctx} />}
           {section === "launch" && <LaunchSettings installationId={installationId} />}
@@ -91,6 +87,7 @@ export function Dashboard({ installationId, onBack }: { installationId: number; 
 }
 
 function OverviewPane({ sum, ctx, go }: { sum: GameSummary; ctx: StudioContext; go: (s: string) => void }) {
+  const nav = useNavigate();
   const hist = useLoad(() => manage.launchHistory(sum.installation.id));
   return (
     <>
@@ -102,7 +99,7 @@ function OverviewPane({ sum, ctx, go }: { sum: GameSummary; ctx: StudioContext; 
         <div className="caps">{ctx.capabilities.map((c) => (<div className="cap" key={c.id} title={c.note}><span className="name">{c.label}</span><span className={`tag ${c.support === "experimental" ? "exp" : c.support === "not-supported" ? "off" : ""}`}>{supportText[c.support]}</span></div>))}
           <div className="cap"><span className="name">Graphics settings</span><span className={`tag ${sum.graphicsStatus === "research-required" ? "off" : "exp"}`}>{sum.graphicsStatus === "experimental" ? "Experimental" : sum.graphicsStatus === "read-only" ? "Read-only" : "Research required"}</span></div></div>
         <div className="row" style={{ marginTop: 14, flexWrap: "wrap" }}>
-          <Button small onClick={() => go("prelaunch")}>Pre-Launch Check</Button><Button small onClick={() => go("installer")}>Install a mod</Button><Button small onClick={() => go("repair")}>Repair Centre</Button>
+          <Button small onClick={() => go("prelaunch")}>Pre-Launch Check</Button><Button small onClick={() => nav("/mods/install")}>Install a mod</Button><Button small onClick={() => go("repair")}>Repair Centre</Button>
         </div>
       </Panel>
       <Panel title="Recent launches">
@@ -112,28 +109,31 @@ function OverviewPane({ sum, ctx, go }: { sum: GameSummary; ctx: StudioContext; 
   );
 }
 
-function FilesPane({ ctx, refresh }: { ctx: StudioContext; refresh: () => Promise<void> }) {
-  const [t, setT] = useState<"explorer" | "folder" | "history">("explorer");
+function FilesPane({ ctx }: { ctx: StudioContext }) {
+  const nav = useNavigate();
   return (
     <>
-      <div className="row">{([["explorer", "Browse files"], ["folder", "Mods folder"], ["history", "File operation history"]] as const).map(([id, l]) => <Button key={id} small variant={t === id ? "primary" : "quiet"} onClick={() => setT(id)}>{l}</Button>)}</div>
-      {t === "explorer" && <Explorer ctx={ctx} />}
-      {t === "folder" && <ModsFolder ctx={ctx} refresh={refresh} />}
-      {t === "history" && <History />}
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <span className="faint small">Mods folder and operation history are in Mods Centre:</span>
+        <Button small variant="quiet" onClick={() => nav("/mods/workspace")}>Mod Workspace</Button><Button small variant="quiet" onClick={() => nav("/mods/history")}>Installation History</Button>
+      </div>
+      <Explorer ctx={ctx} />
     </>
   );
 }
 
-function InstallerPane({ ctx, refresh }: { ctx: StudioContext; refresh: () => Promise<void> }) {
-  const [t, setT] = useState<"import" | "library" | "updates" | "history">("import");
+/** Mod management lives in Mods Centre; this is only a doorway so there is one place that does the work. */
+function ModsPane({ sum }: { sum: GameSummary }) {
+  const nav = useNavigate();
   return (
-    <>
-      <div className="row">{([["import", "Import and install"], ["library", "Mod Library"], ["updates", "Updates"], ["history", "Installation History"]] as const).map(([id, l]) => <Button key={id} small variant={t === id ? "primary" : "quiet"} onClick={() => setT(id)}>{l}</Button>)}</div>
-      {t === "import" && <ImportPanel ctx={ctx} go={() => setT("library")} />}
-      {t === "library" && <Library ctx={ctx} refresh={refresh} installedOnly={false} />}
-      {t === "updates" && <Updates ctx={ctx} />}
-      {t === "history" && <InstallHistory />}
-    </>
+    <Panel title="Mods">
+      <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>{plural(sum.installedMods, "mod")} installed. {sum.updatesAvailable > 0 ? `${plural(sum.updatesAvailable, "update")} available.` : "No updates available."} Installing, updating, profiles, conflicts and the mods folder are managed in Mods Centre.</p>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <Button variant="primary" onClick={() => nav("/mods/overview")}>Open Mods Centre</Button>
+        <Button onClick={() => nav("/mods/my-mods")}>My Mods</Button><Button onClick={() => nav("/mods/install")}>Install Mods</Button>
+        <Button onClick={() => nav("/mods/conflicts")}>Conflicts</Button><Button onClick={() => nav("/mods/updates")}>Updates</Button>
+      </div>
+    </Panel>
   );
 }
 

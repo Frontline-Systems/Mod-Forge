@@ -138,6 +138,7 @@ export const studio = {
   uninstallExecute: (planId: string) => call<RevertReport>("mod_uninstall_execute", { planId, confirmed: true }),
   modRemove: (modId: string) => call<void>("mod_remove", { modId }),
   operations: (limit = 100) => call<Operation[]>("operations_list", { limit }),
+  operationFiles: (id: string) => call<{ total: number; files: { rel: string; size: number; state: string; hadBackup: boolean }[] }>("operation_files", { id }),
   recover: (id: string) => call<RevertReport>("operation_recover", { id, confirmed: true }),
 };
 

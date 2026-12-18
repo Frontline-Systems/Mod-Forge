@@ -2,10 +2,11 @@
 // Compiles with the project's own tsc into a temp folder; nothing is written to the repo.
 import { readdirSync, readFileSync, statSync, mkdtempSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const out = mkdtempSync(join(tmpdir(), "mf-uitest-"));
 const files = [];
 const tests = [];

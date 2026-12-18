@@ -109,7 +109,7 @@ export function Overview() {
           <div className="ov2-quick-title"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg><div><strong>Quick Actions</strong><small>Common tasks and tools</small></div></div>
           <button className="ov2-qa primary" onClick={() => nav("/library")}><Icon name="plus" size={16} />Add Game</button>
           <button className="ov2-qa" onClick={scan} disabled={scanning}><Icon name="search" size={16} />{scanning ? "Scanning…" : "Scan for Games"}</button>
-          <button className="ov2-qa" onClick={() => nav("/installer")}><Icon name="layers" size={16} />Install Mod</button>
+          <button className="ov2-qa" onClick={() => nav("/mods/install")}><Icon name="layers" size={16} />Install Mod</button>
           <button className="ov2-qa" onClick={() => nav("/repair")}><Icon name="wrench" size={16} />Repair Game</button>
           <button className="ov2-qa" onClick={() => nav("/saves")}><Icon name="file" size={16} />Open Save Studio</button>
         </section>
@@ -145,8 +145,8 @@ export function Overview() {
           <section className="ov2-panel">
             <Head icon="layers" title="Mod Management" sub="Install, manage and organise your mods." />
             <div className="ov2-tiles">
-              <Tile icon="layers" title="Installed Mods" sub={`${plural(mods, "mod")} installed`} onClick={() => nav("/installer")} />
-              <Tile icon="downloads" title="Mod Installer" sub="Install mods safely" onClick={() => nav("/installer")} />
+              <Tile icon="layers" title="My Mods" sub={`${plural(mods, "mod")} installed`} onClick={() => nav("/mods/my-mods")} />
+              <Tile icon="downloads" title="Mods Centre" sub="Install and manage mods safely" onClick={() => nav("/mods/overview")} />
               <div className="ov2-tile soon" title="Not available yet"><span className="ov2-tile-icon"><Icon name="refresh" size={26} /></span><span><strong>Mod Updates</strong><small>Coming soon</small></span></div>
               <Tile icon="gamepad" title="Mod Library" sub="Mods by game" onClick={() => nav("/library")} />
             </div>

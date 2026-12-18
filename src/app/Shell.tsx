@@ -25,8 +25,7 @@ const NAV: { title: string | null; items: NavItem[] }[] = [
   ] },
   { title: null, items: [
     { label: "Game File Studio", to: "/studio", icon: "studio", match: at("/studio") },
-    { label: "Mod Installer", to: "/installer", icon: "plus", match: at("/installer") },
-    { label: "Installed Mods", to: "/installer", icon: "layers", match: () => false },
+    { label: "Mods Centre", to: "/mods/overview", icon: "layers", match: at("/mods") },
     { label: "Repair Centre", to: "/repair", icon: "wrench", match: at("/repair") },
     { label: "Runtime Centre", to: "/runtime", icon: "terminal", match: at("/runtime") },
     { label: "ModForge Live", to: "/live", icon: "gamepad", match: at("/live") },

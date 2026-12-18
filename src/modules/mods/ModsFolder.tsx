@@ -3,7 +3,7 @@ import { studio, type FolderPlan, type FolderResult, type StudioContext } from "
 import { bytes, plural } from "../../lib/format";
 import { useApp } from "../../app/AppContext";
 import { Button, Empty, ErrorBanner, Panel, Pill, Progress as Bar } from "../../components/ui";
-import { WORKFLOW, msg, phaseText, useProgress } from "./shared";
+import { WORKFLOW, msg, phaseText, useProgress } from "../studio/shared";
 
 export function ModsFolder({ ctx, refresh }: { ctx: StudioContext; refresh: () => Promise<void> }) {
   const id = ctx.installation.id;
@@ -19,7 +19,7 @@ export function ModsFolder({ ctx, refresh }: { ctx: StudioContext; refresh: () =
   const { p, track } = useProgress();
 
   if (cap?.support !== "experimental") {
-    return <Panel title="Mods folder manager"><Empty title="Not available for this game">{cap?.note ?? "Not supported."}</Empty></Panel>;
+    return <Panel title="Mod workspace"><Empty title="Not available for this game">{cap?.note ?? "Not supported."}</Empty></Panel>;
   }
 
   async function preview() {
@@ -45,7 +45,7 @@ export function ModsFolder({ ctx, refresh }: { ctx: StudioContext; refresh: () =
 
   return (
     <div className="stack">
-      <Panel title="Mods folder" aside={<Pill tone="warn">Experimental</Pill>}>
+      <Panel title="Create or repair the mods folder" aside={<Pill tone="warn">Experimental</Pill>}>
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>
           Creates a <span className="mono">mods</span> folder inside the game folder and copies the update content and x64 archives into it, so mods can be applied there instead of to your original files.
           Your original files are only read. Nothing in the mods folder is ever overwritten.
@@ -63,7 +63,9 @@ export function ModsFolder({ ctx, refresh }: { ctx: StudioContext; refresh: () =
         {busy === "verify" && p && <div style={{ marginTop: 12 }}><Bar done={p.doneBytes} total={p.totalBytes} /></div>}
         {verify && (
           <div className={`banner ${verify.problems.length ? "warn" : "ok"}`} style={{ marginTop: 12 }}>
-            {verify.problems.length === 0 ? `All ${plural(verify.checked, "file")} match what ModForge copied.` : `${plural(verify.problems.length, "problem")} found: ${verify.problems.slice(0, 5).join("; ")}`}
+            {verify.problems.length === 0 ? `All ${plural(verify.checked, "file")} match what ModForge copied. No modified or missing files.` : (
+              <><strong>{plural(verify.problems.length, "file")} modified, missing or unreadable</strong> out of {verify.checked} checked. "Preview what is missing" re-copies missing files from your original game files; files that differ are never overwritten.
+                <ul style={{ margin: "6px 0 0", maxHeight: 220, overflow: "auto" }}>{verify.problems.map((p) => <li key={p} className="mono-sm">{p}</li>)}</ul></>)}
           </div>
         )}
       </Panel>

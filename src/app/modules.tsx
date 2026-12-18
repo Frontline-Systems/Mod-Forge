@@ -6,7 +6,7 @@ import { Downloads } from "../modules/downloads/Downloads";
 import { Profiles } from "../modules/profiles/Profiles";
 import { Studio } from "../modules/studio/Studio";
 import { SaveStudio } from "../modules/savestudio/SaveStudio";
-import { ModInstaller } from "../modules/installer/ModInstaller";
+import { ModsCentre } from "../modules/mods/ModsCentre";
 import { RepairCentre } from "../modules/installer/RepairCentre";
 import { RuntimeCentre } from "../modules/runtime/RuntimeCentre";
 import { LiveSettings } from "../modules/live/LiveSettings";
@@ -39,7 +39,7 @@ export const modules: ModuleDef[] = [
   { id: "settings", label: "Settings", path: "/settings", icon: "gear", group: "system", element: <Settings /> },
   // Still routable (and used by the game dashboard) but no longer in the sidebar: Games is the hub.
   { id: "studio", label: "Game File Studio", path: "/studio", icon: "studio", group: "tools", hidden: true, element: <Studio /> },
-  { id: "installer", label: "Mod Installer", path: "/installer", icon: "plus", group: "tools", hidden: true, element: <ModInstaller /> },
+  { id: "mods", label: "Mods Centre", path: "/mods/:section?", icon: "layers", group: "tools", hidden: true, element: <ModsCentre /> },
   { id: "runtime", label: "Runtime Centre", path: "/runtime", icon: "terminal", group: "tools", hidden: true, element: <RuntimeCentre /> },
   { id: "live", label: "In-Game Menu", path: "/live", icon: "gamepad", group: "tools", hidden: true, element: <LiveSettings /> },
   { id: "repair", label: "Repair Centre", path: "/repair", icon: "refresh", group: "tools", hidden: true, element: <RepairCentre /> },

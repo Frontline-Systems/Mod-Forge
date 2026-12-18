@@ -1,23 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api, studio, type StudioContext } from "../../lib/api";
 import { useLoad } from "../../lib/useLoad";
 import { Empty, ErrorBanner, PageHead, Panel, Pill } from "../../components/ui";
 import { Explorer } from "./Explorer";
-import { ModsFolder } from "./ModsFolder";
-import { Mods } from "./Mods";
-import { History } from "./History";
 import { msg, supportText } from "./shared";
 
-type Tab = "explorer" | "folder" | "mods" | "history";
-const tabs: { id: Tab; label: string }[] = [
-  { id: "explorer", label: "Explorer" }, { id: "folder", label: "Mods folder" }, { id: "mods", label: "Mods" }, { id: "history", label: "History" },
-];
+
 
 export function Studio() {
   const { data: games, error } = useLoad(api.listGames);
-  const [instId, setInstId] = useState<number | null>(null);
-  const [tab, setTab] = useState<Tab>("explorer");
+  // Mods Centre can open the explorer at a place (its Workspace page opens the mods folder).
+  const from = (useLocation().state ?? {}) as { inst?: number; startRel?: string };
+  const [instId, setInstId] = useState<number | null>(from.inst ?? null);
   const [ctx, setCtx] = useState<StudioContext | null>(null);
   const [ctxError, setCtxError] = useState<string | null>(null);
 
@@ -32,7 +27,7 @@ export function Studio() {
   }, [instId]);
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const head = <PageHead title="Game File Studio" lede="Browse game files and manage modifications. Browsing is read-only. Every change is previewed, confirmed and recorded." />;
+  const head = <PageHead title="Game File Studio" lede="Explore game files, inspect archives and text files, compare a file with its original, and back up or restore single files. Browsing is read-only." />;
   if (error) return <div className="page">{head}<ErrorBanner message={error} /></div>;
   if (!games) return <div className="page">{head}</div>;
   if (options.length === 0) {
@@ -79,16 +74,12 @@ export function Studio() {
         )}
       </Panel>
 
-      <div className="tabs" role="tablist">
-        {tabs.map((t) => <button key={t.id} role="tab" className="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
-      </div>
+      <div className="banner" style={{ marginTop: 14 }}>Installing mods, the mods folder, profiles, updates and conflicts now live in <Link to="/mods/overview" style={{ color: "var(--ember-hot)" }}>Mods Centre</Link>
+        {" "}(<Link to="/mods/install" style={{ color: "var(--ember-hot)" }}>Install</Link>, <Link to="/mods/workspace" style={{ color: "var(--ember-hot)" }}>Workspace</Link>, <Link to="/mods/history" style={{ color: "var(--ember-hot)" }}>History</Link>).</div>
 
       {ctx && instId !== null && (
-        tab === "history" ? <History /> :
         !ctx.validation.valid ? <Panel><Empty title="Unavailable">Fix the game folder first.</Empty></Panel> :
-        tab === "explorer" ? <Explorer key={instId} ctx={ctx} /> :
-        tab === "folder" ? <ModsFolder ctx={ctx} refresh={refresh} /> :
-        <Mods ctx={ctx} />
+        <Explorer key={instId} ctx={ctx} startRel={from.startRel ?? ""} />
       )}
     </div>
   );

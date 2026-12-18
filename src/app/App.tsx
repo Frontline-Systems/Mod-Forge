@@ -54,6 +54,8 @@ export function App() {
           <Route element={<Shell />}>
             <Route index element={<Navigate to={start} replace />} />
             {modules.map((m) => <Route key={m.id} path={m.path} element={m.element} />)}
+            {/* Old mod-management routes keep working. */}
+            <Route path="/installer" element={<Navigate to="/mods/my-mods" replace />} />
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>
         </Routes>

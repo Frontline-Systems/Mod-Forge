@@ -65,7 +65,7 @@ export function Settings() {
     mods: (
       <Panel title="Mods & Installation">
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>The installer always shows a preview and asks you to confirm before it changes anything, and it makes a safety backup before replacing a file. These protections are always on and are not optional.</p>
-        <Button small onClick={() => nav("/installer")}>Open Mod Installer</Button>
+        <Button small onClick={() => nav("/mods/overview")}>Open Mods Centre</Button>
       </Panel>),
     backups: (
       <Panel title="Backups & Recovery">

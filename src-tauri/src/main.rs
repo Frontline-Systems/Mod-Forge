@@ -162,6 +162,7 @@ fn main() {
             studio::mod_remove,
             studio::operations_list,
             studio::operation_recover,
+            studio::operation_files,
             installer::pkg_inspect,
             installer::pkg_import,
             installer::mod_details,

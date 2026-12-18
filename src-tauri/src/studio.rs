@@ -339,6 +339,23 @@ pub fn operations_list(state: State<'_, AppState>, limit: Option<u32>) -> CmdRes
     state.0.db.list_operations(limit.unwrap_or(100).clamp(1, 500))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationFile { pub rel: String, pub size: i64, pub state: String, pub had_backup: bool }
+
+/// Files ModForge recorded for an operation (read-only). Capped so a huge install cannot flood the UI; `total` is the real count.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationFiles { pub total: usize, pub files: Vec<OperationFile> }
+
+#[tauri::command]
+pub fn operation_files(state: State<'_, AppState>, id: String) -> CmdResult<OperationFiles> {
+    let all = state.0.db.managed_for_operation(&id)?;
+    let total = all.len();
+    let files = all.into_iter().take(300).map(|m| OperationFile { rel: m.rel, size: m.size, state: m.state, had_backup: m.replaced_backup_id.is_some() }).collect();
+    Ok(OperationFiles { total, files })
+}
+
 /// Roll back an interrupted or failed operation. Only recorded files are touched.
 #[tauri::command]
 pub async fn operation_recover(state: State<'_, AppState>, id: String, confirmed: bool) -> CmdResult<RevertReport> {

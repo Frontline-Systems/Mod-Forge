@@ -22,10 +22,10 @@ const SIZES: { id: string; label: string; min: number }[] = [
   { id: "100m", label: "Over 100 MB", min: 100 * 1024 ** 2 }, { id: "1g", label: "Over 1 GB", min: 1024 ** 3 },
 ];
 
-export function Explorer({ ctx }: { ctx: StudioContext }) {
+export function Explorer({ ctx, startRel = "" }: { ctx: StudioContext; startRel?: string }) {
   const id = ctx.installation.id;
   const { notify } = useApp();
-  const [rel, setRel] = useState("");
+  const [rel, setRel] = useState(startRel);
   const [listing, setListing] = useState<Listing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
@@ -39,7 +39,7 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "name", asc: true });
   const [sizeId, setSizeId] = useState("any");
   const [managedOnly, setManagedOnly] = useState(false);
-  const [hist, setHist] = useState<{ stack: string[]; at: number }>({ stack: [""], at: 0 });
+  const [hist, setHist] = useState<{ stack: string[]; at: number }>({ stack: [startRel], at: 0 });
   const [dlg, setDlg] = useState<"compare" | "backup" | "archive" | null>(null);
   const [bkKey, setBkKey] = useState(0);
 
