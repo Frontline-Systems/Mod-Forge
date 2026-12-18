@@ -27,7 +27,7 @@ impl BuildRegistry {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "reason")]
 pub enum Verdict {
     /// Verified build, Story Mode: reads and writes allowed.
@@ -48,6 +48,8 @@ pub fn decide(reg: &BuildRegistry, info: &crate::backend::GameInfo) -> Verdict {
     if info.online { return Verdict::Blocked("Online play detected. ModForge Core Runtime is Story Mode only.".into()); }
     if info.edition != "legacy" { return Verdict::Blocked("Only GTA V Legacy is supported at present.".into()); }
     if info.battleye_active { return Verdict::Blocked("Anti-cheat is active. ModForge never works alongside it; use Rockstar's own Story Mode setting.".into()); }
+    if !info.story_verified { return Verdict::UnknownBuild("Story Mode has not been confirmed in-game, so writes stay off.".into()); }
+    if !info.natives_available { return Verdict::UnknownBuild("No supported native access is available, so values cannot be read or changed yet.".into()); }
     match reg.find(&info.game, &info.edition, &info.build_hash) {
         Some(_) => Verdict::Supported,
         None => Verdict::UnknownBuild("This game build has not been verified with ModForge yet.".into()),

@@ -319,6 +319,21 @@ export const saves = {
 };
 
 
+export interface RuntimeStatus {
+  gameFolder: string | null; gameRunning: string | null; asiLoaderPresent: boolean; runtimeInstalled: boolean;
+  installedHash: string | null; appRuntimeVersion: string;
+  connection: "gameNotRunning" | "noRuntime" | "connected" | "error"; connectionDetail: string;
+  status: null | { type: "status"; info: { game: string; edition: string; online: boolean; battleyeActive: boolean; buildHash: string; synthetic: boolean; storyVerified: boolean; nativesAvailable: boolean };
+    verdict: { kind: "supported" | "unknownBuild" | "blocked"; reason?: string }; safeMode: boolean };
+  diagnostics: string[]; logTail: string[]; logPath: string;
+}
+export const runtime = {
+  status: () => call<RuntimeStatus>("runtime_status"),
+  install: (source: string) => call<string>("runtime_install", { source }),
+  remove: () => call<string>("runtime_remove"),
+  safeMode: (on: boolean) => call<void>("runtime_safe_mode", { on }),
+};
+
 export const api = {
   appInfo: () => call<AppInfo>("app_info"),
   getSettings: () => call<Settings>("get_settings"),

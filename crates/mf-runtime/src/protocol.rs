@@ -5,12 +5,13 @@ use mf_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
+pub const PIPE_NAME: &str = r"\\.\pipe\modforge-runtime-v1";
 pub const MAX_FRAME: usize = 1 << 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Request {
-    Hello { protocol: u32 },
+    Hello { protocol: u32, #[serde(default)] token: String },
     Status,
     ActiveCharacter,
     Read { value: ValueId },
@@ -20,7 +21,7 @@ pub enum Request {
     Diagnostics,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Response {
     Hello { protocol: u32 },
@@ -49,4 +50,26 @@ pub fn decode_frame<T: for<'a> Deserialize<'a>>(buf: &[u8]) -> Result<Option<(T,
     if buf.len() < 4 + n { return Ok(None); }
     let m = serde_json::from_slice(&buf[4..4 + n]).map_err(|e| Error::Invalid(format!("Bad message: {e}")))?;
     Ok(Some((m, 4 + n)))
+}
+
+/// Read exactly one framed message from a blocking stream.
+pub fn read_message<T: for<'a> Deserialize<'a>, R: std::io::Read>(r: &mut R) -> Result<Option<T>> {
+    let mut head = [0u8; 4];
+    match r.read_exact(&mut head) { Ok(()) => {}, Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None), Err(e) => return Err(Error::Io { context: "Read failed".into(), source: e }) }
+    let n = u32::from_le_bytes(head) as usize;
+    if n > MAX_FRAME { return Err(Error::Invalid("Frame exceeds the size limit.".into())); }
+    let mut body = vec![0u8; n];
+    r.read_exact(&mut body).map_err(|e| Error::Io { context: "Read failed".into(), source: e })?;
+    serde_json::from_slice(&body).map(Some).map_err(|e| Error::Invalid(format!("Bad message: {e}")))
+}
+
+pub fn write_message<T: Serialize, W: std::io::Write>(w: &mut W, msg: &T) -> Result<()> {
+    let f = encode_frame(msg)?;
+    w.write_all(&f).and_then(|_| w.flush()).map_err(|e| Error::Io { context: "Write failed".into(), source: e })
+}
+
+/// One request/response round trip over any blocking stream (a named pipe in the app; memory in tests).
+pub fn call<S: std::io::Read + std::io::Write>(s: &mut S, req: &Request) -> Result<Response> {
+    write_message(s, req)?;
+    read_message::<Response, _>(s)?.ok_or_else(|| Error::Other("The runtime closed the connection.".into()))
 }

@@ -22,6 +22,12 @@ pub struct GameInfo {
     pub build_hash: String,
     /// True for the test backend. Surfaced to the UI so synthetic data is never mistaken for a real game.
     pub synthetic: bool,
+    /// True only when the in-game side has positively confirmed Story Mode. Unknown is false: fail closed.
+    #[serde(default)]
+    pub story_verified: bool,
+    /// Whether the in-game side can reach game natives at all. False until a legitimate native provider exists.
+    #[serde(default)]
+    pub natives_available: bool,
 }
 
 pub trait GameBackend {
@@ -38,7 +44,7 @@ pub struct MockBackend { pub info: GameInfo, pub active: Character, pub cash: [i
 impl MockBackend {
     pub fn new() -> Self {
         Self {
-            info: GameInfo { game: "gta5".into(), edition: "legacy".into(), online: false, battleye_active: false, build_hash: "mock".into(), synthetic: true },
+            info: GameInfo { game: "gta5".into(), edition: "legacy".into(), online: false, battleye_active: false, build_hash: "mock".into(), synthetic: true, story_verified: true, natives_available: true },
             active: Character::Franklin,
             cash: [1_000, 2_000, 3_000],
         }

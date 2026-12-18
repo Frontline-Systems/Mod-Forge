@@ -4,6 +4,7 @@ mod commands;
 mod artwork;
 mod installer;
 mod manage;
+mod runtime;
 mod saves;
 mod studio;
 mod state;
@@ -110,6 +111,10 @@ fn main() {
             saves::saves_key_import,
             saves::saves_key_remove,
             saves::saves_decode,
+            runtime::runtime_status,
+            runtime::runtime_install,
+            runtime::runtime_remove,
+            runtime::runtime_safe_mode,
             saves::saves_recently_opened,
             saves::saves_report,
             saves::saves_scan,

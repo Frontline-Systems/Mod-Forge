@@ -1,0 +1,123 @@
+//! Windows glue: snapshot, log file, token file and the named-pipe server. UNTESTED in a real game.
+use crate::detect::{edition_of, looks_like_anticheat, IngameBackend, Snapshot};
+use crate::{PIPE_NAME, RUNTIME_VERSION};
+use mf_runtime::{compat::BuildRegistry, session::Runtime};
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+use windows_sys::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
+use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
+use windows_sys::Win32::System::Pipes::*;
+use windows_sys::Win32::System::ProcessStatus::{K32EnumProcessModules, K32GetModuleBaseNameW};
+use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+fn data_dir() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    base.join("ModForge").join("runtime")
+}
+
+fn log(line: &str) {
+    let _ = std::fs::create_dir_all(data_dir());
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("runtime.log")) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+fn exe_path() -> PathBuf {
+    let mut buf = [0u16; 1024];
+    let n = unsafe { GetModuleFileNameW(std::ptr::null_mut(), buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    PathBuf::from(String::from_utf16_lossy(&buf[..n]))
+}
+
+fn module_names() -> Vec<String> {
+    let mut mods = [std::ptr::null_mut(); 1024];
+    let mut needed = 0u32;
+    let p = unsafe { GetCurrentProcess() };
+    if unsafe { K32EnumProcessModules(p, mods.as_mut_ptr(), std::mem::size_of_val(&mods) as u32, &mut needed) } == 0 { return vec![]; }
+    let n = (needed as usize / std::mem::size_of::<*mut core::ffi::c_void>()).min(mods.len());
+    let mut out = vec![];
+    for m in &mods[..n] {
+        let mut name = [0u16; 260];
+        let len = unsafe { K32GetModuleBaseNameW(p, *m, name.as_mut_ptr(), name.len() as u32) } as usize;
+        if len > 0 { out.push(String::from_utf16_lossy(&name[..len])); }
+    }
+    out
+}
+
+fn random_token() -> Option<String> {
+    let mut b = [0u8; 16];
+    let st = unsafe { BCryptGenRandom(std::ptr::null_mut(), b.as_mut_ptr(), b.len() as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    if st != 0 { return None; }
+    Some(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+/// A fresh token every game start. The app reads it from the user's own profile folder.
+fn make_token() -> Option<String> {
+    let t = random_token()?;
+    std::fs::create_dir_all(data_dir()).ok()?;
+    std::fs::write(data_dir().join("token"), &t).ok()?;
+    Some(t)
+}
+
+struct Pipe(HANDLE);
+impl Read for Pipe {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        let mut n = 0u32;
+        let ok = unsafe { ReadFile(self.0, b.as_mut_ptr(), b.len() as u32, &mut n, std::ptr::null_mut()) };
+        if ok == 0 { if unsafe { GetLastError() } == ERROR_BROKEN_PIPE { return Ok(0); } return Err(std::io::Error::last_os_error()); }
+        Ok(n as usize)
+    }
+}
+impl Write for Pipe {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        let mut n = 0u32;
+        let ok = unsafe { WriteFile(self.0, b.as_ptr(), b.len() as u32, &mut n, std::ptr::null_mut()) };
+        if ok == 0 { return Err(std::io::Error::last_os_error()); }
+        Ok(n as usize)
+    }
+    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+}
+
+fn run() {
+    let path = exe_path();
+    let exe_name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    log(&format!("---- ModForge Core Runtime {RUNTIME_VERSION} starting ----"));
+    log(&format!("process image: {exe_name}"));
+    let Some(edition) = edition_of(&exe_name) else { log("not a supported GTA V executable; runtime will not start"); return; };
+    log(&format!("edition (from file name): {edition}"));
+    let modules = module_names();
+    log(&format!("loaded modules ({}): {}", modules.len(), modules.join(", ")));
+    log(&format!("anti-cheat module present (heuristic): {}", looks_like_anticheat(&modules)));
+    let (size, hash) = match std::fs::read(&path) { Ok(b) => (b.len() as u64, blake3::hash(&b).to_hex().to_string()), Err(e) => { log(&format!("could not read executable for fingerprint: {e}")); (0, String::new()) } };
+    log(&format!("executable size {size}, blake3 {hash}"));
+    let Some(token) = make_token() else { log("could not create the connection token; runtime will not start"); return; };
+    let mut rt = Runtime::new(IngameBackend { snap: Snapshot { exe_name, exe_size: size, build_hash: hash, modules } }, BuildRegistry::default());
+    rt.log_line(format!("runtime {RUNTIME_VERSION} started; native access unavailable in this build"));
+
+    let wide: Vec<u16> = PIPE_NAME.encode_utf16().chain(std::iter::once(0)).collect();
+    loop {
+        let h = unsafe { CreateNamedPipeW(wide.as_ptr(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 65536, 65536, 0, std::ptr::null()) };
+        if h == INVALID_HANDLE_VALUE { log(&format!("could not create the pipe: {}", std::io::Error::last_os_error())); return; }
+        let connected = unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) } != 0 || unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
+        if connected {
+            let mut p = Pipe(h);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rt.serve(&mut p, &token)));
+            match r { Ok(Ok(())) => {}, Ok(Err(e)) => log(&format!("connection ended: {e}")), Err(_) => log("connection handler panicked; recovered") }
+            for l in drain(&mut rt) { log(&l); }
+            unsafe { DisconnectNamedPipe(h); }
+        }
+        unsafe { CloseHandle(h); }
+    }
+}
+
+fn drain(rt: &mut Runtime<IngameBackend>) -> Vec<String> {
+    match rt.handle(mf_runtime::protocol::Request::Diagnostics) { mf_runtime::protocol::Response::Diagnostics { lines } => lines.into_iter().rev().take(5).collect(), _ => vec![] }
+}
+
+/// Entry point called by the ASI loader after the library is loaded, outside the loader lock.
+#[no_mangle]
+pub extern "system" fn InitializeASI() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| { std::thread::spawn(|| { let _ = std::panic::catch_unwind(run); }); });
+}

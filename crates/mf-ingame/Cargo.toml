@@ -1,0 +1,21 @@
+[package]
+name = "mf-ingame"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "ModForge Core Runtime in-game component (loaded as modforge_runtime.asi)"
+
+[lib]
+name = "modforge_runtime"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mf-core.workspace = true
+mf-runtime = { path = "../mf-runtime" }
+blake3.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO",
+  "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_ProcessStatus",
+  "Win32_System_Threading", "Win32_Security_Cryptography" ] }

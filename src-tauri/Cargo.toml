@@ -28,3 +28,5 @@ mf-installer.workspace = true
 mf-manage.workspace = true
 mf-artwork.workspace = true
 mf-saves.workspace = true
+blake3.workspace = true
+mf-runtime = { path = "../crates/mf-runtime" }

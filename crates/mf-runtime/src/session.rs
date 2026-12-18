@@ -26,7 +26,7 @@ impl<B: GameBackend> Runtime<B> {
 
     pub fn handle(&mut self, req: Request) -> Response {
         match req {
-            Request::Hello { protocol } => if protocol == PROTOCOL_VERSION { Response::Hello { protocol } } else { err("protocol", format!("Runtime speaks protocol {PROTOCOL_VERSION}, app sent {protocol}.")) },
+            Request::Hello { protocol, .. } => if protocol == PROTOCOL_VERSION { Response::Hello { protocol } } else { err("protocol", format!("Runtime speaks protocol {PROTOCOL_VERSION}, app sent {protocol}.")) },
             Request::Diagnostics => Response::Diagnostics { lines: self.log.iter().cloned().collect() },
             Request::SafeMode { on } => { self.plugins.set_safe_mode(on); self.note(format!("safe mode {}", if on { "on" } else { "off" })); Response::Ok }
             Request::Status => match self.backend.info() {
@@ -64,6 +64,30 @@ impl<B: GameBackend> Runtime<B> {
     }
 }
 
+impl<B: GameBackend> Runtime<B> {
+    pub fn log_line(&mut self, s: impl Into<String>) { self.note(s); }
+
+    /// Serve one connection until it closes. The first message must be a Hello with the right token.
+    /// Any other first message, a wrong token or a protocol mismatch ends the connection.
+    pub fn serve<S: std::io::Read + std::io::Write>(&mut self, s: &mut S, token: &str) -> mf_core::Result<()> {
+        use crate::protocol::{read_message, write_message};
+        match read_message::<Request, _>(s)? {
+            Some(Request::Hello { protocol, token: t }) if t == token && protocol == PROTOCOL_VERSION => {
+                write_message(s, &Response::Hello { protocol })?;
+                self.note("client connected");
+            }
+            Some(_) => { self.note("connection refused: bad hello or token"); write_message(s, &err("auth", "Hello with the correct token is required first."))?; return Ok(()); }
+            None => return Ok(()),
+        }
+        while let Some(req) = read_message::<Request, _>(s)? {
+            let resp = self.handle(req);
+            write_message(s, &resp)?;
+        }
+        self.note("client disconnected");
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -79,7 +103,7 @@ mod tests {
     #[test]
     fn money_milestone_flow_on_synthetic_backend() {
         let mut r = rt();
-        assert!(matches!(r.handle(Request::Hello { protocol: 1 }), Response::Hello { .. }));
+        assert!(matches!(r.handle(Request::Hello { protocol: 1, token: String::new() }), Response::Hello { .. }));
         match r.handle(Request::Status) { Response::Status { info, verdict, .. } => { assert!(info.synthetic); assert_eq!(verdict, Verdict::Supported); } x => panic!("{x:?}") }
         assert!(matches!(r.handle(Request::ActiveCharacter), Response::ActiveCharacter { character: Character::Franklin }));
         assert!(matches!(r.handle(Request::Read { value: ValueId::Cash }), Response::Value { value: 2_000, .. }));
@@ -152,5 +176,48 @@ mod tests {
         let mut big = ((1u32 << 20) + 1).to_le_bytes().to_vec(); big.extend([0u8; 8]);
         assert!(decode_frame::<Request>(&big).is_err());
         assert!(decode_frame::<Request>(&[4, 0, 0, 0, b'n', b'o', b'p', b'e']).is_err());
+    }
+}
+
+#[cfg(test)]
+mod serve_tests {
+    use super::*;
+    use crate::backend::MockBackend;
+    use crate::protocol::{call, encode_frame};
+    use std::io::{Cursor, Read, Write};
+
+    /// In-memory duplex: reads from a prepared input, collects output.
+    struct Duplex { input: Cursor<Vec<u8>>, output: Vec<u8> }
+    impl Read for Duplex { fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> { self.input.read(b) } }
+    impl Write for Duplex { fn write(&mut self, b: &[u8]) -> std::io::Result<usize> { self.output.extend_from_slice(b); Ok(b.len()) } fn flush(&mut self) -> std::io::Result<()> { Ok(()) } }
+
+    fn script(reqs: &[Request]) -> Duplex {
+        let mut v = vec![]; for r in reqs { v.extend(encode_frame(r).unwrap()); }
+        Duplex { input: Cursor::new(v), output: vec![] }
+    }
+    fn replies(d: &Duplex) -> Vec<Response> {
+        let mut c = Cursor::new(d.output.clone()); let mut out = vec![];
+        while let Some(r) = crate::protocol::read_message::<Response, _>(&mut c).unwrap() { out.push(r); } out
+    }
+
+    #[test]
+    fn wrong_token_is_refused_and_nothing_else_is_answered() {
+        let mut rt = Runtime::new(MockBackend::new(), BuildRegistry::default());
+        let mut d = script(&[Request::Hello { protocol: 1, token: "nope".into() }, Request::Read { value: ValueId::Cash }]);
+        rt.serve(&mut d, "secret").unwrap();
+        let r = replies(&d);
+        assert_eq!(r.len(), 1);
+        assert!(matches!(r[0], Response::Error { ref code, .. } if code == "auth"));
+        let _ = call::<Duplex>; // client helper exists
+    }
+
+    #[test]
+    fn correct_token_then_requests_are_answered_in_order() {
+        let mut rt = Runtime::new(MockBackend::new(), BuildRegistry::default());
+        let mut d = script(&[Request::Hello { protocol: 1, token: "secret".into() }, Request::Status, Request::Diagnostics]);
+        rt.serve(&mut d, "secret").unwrap();
+        let r = replies(&d);
+        assert_eq!(r.len(), 3);
+        assert!(matches!(r[0], Response::Hello { .. }) && matches!(r[1], Response::Status { .. }) && matches!(r[2], Response::Diagnostics { .. }));
     }
 }
