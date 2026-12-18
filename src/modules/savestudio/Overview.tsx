@@ -2,12 +2,17 @@ import { useMemo } from "react";
 import { saves as api } from "../../lib/api";
 import { bytes, plural, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
-import { Button, Empty, Pill } from "../../components/ui";
+import { Empty } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { Art } from "../games/shared";
+import { useApp } from "../../app/AppContext";
+import { Scene } from "../overview/Scenes";
 import { PC_GAMES, artName, gameTitle, integrity, useStudio } from "./ctx";
 
+const Bolt = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" style={{ color: "var(--ember-hot)" }}><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></svg>;
+
 export function Overview() {
+  const { season } = useApp();
   const { saves, locations, backups, caps, go, scan, scanning, select } = useStudio();
   const { data } = useLoad(api.overview);
   const live = saves.filter((s) => !s.missing);
@@ -27,66 +32,79 @@ export function Overview() {
   const total = backups.filter((b) => mine.has(b.saveId) && b.backup.kind === "backup");
   const activity = (data?.recentActivity ?? []).slice(0, 6);
 
+  const Mini = ({ gameId }: { gameId: string }) => <div className="ss2-thumb"><Art gameId={gameId} name={artName(gameId)} /></div>;
   return (
-    <div className="ss-page">
-      <div className="ss-hero">
-        <div>
-          <h2>Welcome to Save Studio</h2>
-          <p>Find, inspect, back up and compare your PC game saves. Nothing is overwritten without a verified backup first, and nothing here edits a save until its format is validated.</p>
-          <div className="row" style={{ marginTop: 14 }}>
-            <Button variant="primary" disabled={scanning} onClick={() => scan()}>{scanning ? "Scanning…" : "Scan for Saves"}</Button>
-            <Button onClick={() => go("import-export")}>Import Save</Button>
-          </div>
+    <div className="ss-page ss2">
+      <section className="ss2-hero">
+        <div className="ss2-hero-art" aria-hidden="true"><Scene kind={season ?? "original"} posX={70} /></div>
+        <div className="ss2-hero-text">
+          <svg className="ss2-logo" viewBox="0 0 64 56" fill="none" strokeLinejoin="round" aria-hidden="true"><path d="M4 52 14 6l18 22L50 6l10 46" stroke="#f2f2f2" strokeWidth="5" /><path d="M16 52 22 30l10 12 10-12 6 22" style={{ stroke: "var(--ember)" }} strokeWidth="5" /></svg>
+          <div><div className="ss2-welcome">Welcome to</div><h2>SAVE<span>STUDIO</span></h2><div className="ss2-tag">MANAGE · BACKUP · COMPARE · RESTORE</div></div>
         </div>
-        <div className="ss-hero-mark" aria-hidden="true"><Icon name="layers" size={64} /></div>
-      </div>
+      </section>
 
-      <div className="ss-stats">
-        <div><b>{live.length}</b><span>Managed saves</span></div>
-        <div><b>{detected.length}</b><span>PC games detected</span></div>
-        <div><b>{total.length}</b><span>Available backups</span></div>
-        <div className={warnings.length ? "warn" : ""}><b>{warnings.length}</b><span>Integrity warnings</span></div>
-      </div>
-
-      <div className="ss-actions">
-        {([
-          ["Scan for Saves", "search", () => scan()], ["Import Save", "tray", () => go("import-export")], ["Open Save Editor", "sliders", () => go("editor")],
-          ["Create Backup", "backups", () => go("backups")], ["Restore Save", "clock", () => go("restore")], ["Compare Saves", "refresh", () => go("compare")],
-        ] as const).map(([l, i, f]) => <button key={l} type="button" className="ss-action" onClick={f}><Icon name={i} size={18} />{l}</button>)}
-      </div>
-
-      <div className="ss-cols">
-        <section>
-          <h3 className="ss-h">Recently accessed saves</h3>
-          {recent.length === 0 ? <Empty title="No saves tracked yet">Scan for saves, or import a save file.</Empty> : (
-            <ul className="ss-list">{recent.map((s) => (
-              <li key={s.id}><button type="button" onClick={() => { select(s.id); go("explorer"); }}>
-                <span><b className="mono">{s.name}</b><small>{gameTitle(s.gameId)}</small></span>
-                <small>{s.modified ? when(new Date(s.modified * 1000).toISOString()) : "—"} · {bytes(s.size)}</small>
-              </button></li>
-            ))}</ul>
-          )}
-          <h3 className="ss-h">Recent editing activity</h3>
-          {activity.length === 0 ? <p className="muted small">Nothing yet. Editing is not available for any game in this build, so this lists scans, imports, exports, backups and restores.</p> : (
-            <ul className="ss-list plain">{activity.map((e) => <li key={e.id}><span>{e.detail}</span><small>{when(e.at)}</small></li>)}</ul>
-          )}
+      <div className="ss2-row">
+        <section className="ss2-panel ss2-manage">
+          <div className="ss2-manage-ico"><Icon name="layers" size={44} /></div>
+          <div style={{ flex: 1 }}>
+            <h3>Manage your game saves</h3>
+            <p>Find, inspect, back up and compare your PC game saves. Nothing is overwritten without a verified backup first, and nothing here edits a save until its format is validated.</p>
+            <div className="row" style={{ marginTop: 14, gap: 10, flexWrap: "wrap" }}>
+              <button className="ss2-btn hot" disabled={scanning} onClick={() => scan()}><Icon name="search" size={16} />{scanning ? "Scanning…" : "Scan for Saves"}</button>
+              <button className="ss2-btn" onClick={() => go("import-export")}><Icon name="tray" size={16} />Import Save</button>
+              <button className="ss2-btn" onClick={() => go("backups")}><Icon name="backups" size={16} />New Backup</button>
+            </div>
+          </div>
         </section>
-        <section>
-          <h3 className="ss-h">Detected PC games</h3>
-          <div className="ss-games">{PC_GAMES.map((g) => {
+        <section className="ss2-panel ss2-quick">
+          <h3><Bolt />Quick Actions</h3>
+          <div className="ss2-quick-grid">
+            {([["Open Editor", "sliders", "editor"], ["Compare", "refresh", "compare"], ["Backup", "backups", "backups"], ["Restore", "clock", "restore"]] as const).map(([l, i, s]) =>
+              <button key={l} onClick={() => go(s)}><Icon name={i} size={24} />{l}</button>)}
+          </div>
+        </section>
+      </div>
+
+      <div className="ss2-stats">
+        <div className="red"><span><Icon name="gamepad" size={34} /></span><b>{live.length}</b><small>Managed Saves</small></div>
+        <div className="blue"><span><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M9 20h6M12 16v4" /></svg></span><b>{detected.length}</b><small>PC Games Detected</small></div>
+        <div className="green"><span><Icon name="layers" size={34} /></span><b>{total.length}</b><small>Available Backups</small></div>
+        <div className="amber"><span><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M12 3 2 20h20z" /><path d="M12 10v5M12 18v.5" strokeLinecap="round" /></svg></span><b>{warnings.length}</b><small>Integrity Warnings</small></div>
+      </div>
+
+      <div className="ss2-row two">
+        <section className="ss2-panel">
+          <div className="ss2-head"><span><Icon name="clock" size={22} /></span><h3>Recently accessed saves</h3><button className="ss2-link" onClick={() => go("saves")}>View All →</button></div>
+          {recent.length === 0 ? <Empty title="No saves tracked yet">Scan for saves, or import a save file.</Empty> : (
+            <ul className="ss2-list">{recent.slice(0, 4).map((s) => (
+              <li key={s.id}><Mini gameId={s.gameId} />
+                <span className="ss2-grow"><b className="mono">{s.name}</b><small>{gameTitle(s.gameId)}</small></span>
+                <small className="ss2-meta">{s.modified ? when(new Date(s.modified * 1000).toISOString()) : "—"}<br />{bytes(s.size)}</small>
+                <button className="ss2-dots" aria-label={`Open ${s.name} in the explorer`} title="Open in Save Explorer" onClick={() => { select(s.id); go("explorer"); }}>···</button>
+              </li>))}</ul>)}
+        </section>
+        <section className="ss2-panel">
+          <div className="ss2-head"><span><Icon name="gamepad" size={22} /></span><h3>Detected PC games</h3><button className="ss2-link" onClick={() => go("library")}>Manage Games →</button></div>
+          <ul className="ss2-list">{PC_GAMES.map((g) => {
             const found = locations.filter((l) => l.gameId === g.id && l.exists);
             const n = saves.filter((s) => s.gameId === g.id && !s.missing).length;
             return (
-              <button key={g.id} type="button" className="ss-game-mini" onClick={() => go("library")}>
-                <div className="ss-thumb"><Art gameId={g.id} name={artName(g.id)} /></div>
-                <span><b>{g.name}{g.edition === "PC" ? "" : ` ${g.edition}`}</b><small>{found.length ? plural(n, "save") : "Save folder not found"}</small></span>
-              </button>
-            );
-          })}</div>
-          <h3 className="ss-h">Integrity warnings</h3>
+              <li key={g.id}><Mini gameId={g.id} /><span className="ss2-grow"><b>{g.name}{g.edition === "PC" ? "" : ` ${g.edition}`}</b><small>{found.length ? plural(n, "save") : "Save folder not found"}</small></span>
+                <span className={`ss2-state ${found.length ? "ok" : ""}`} title={found.length ? "Save folder found" : "Save folder not found"}>{found.length ? <Icon name="check" size={14} /> : null}</span></li>);
+          })}</ul>
+        </section>
+      </div>
+
+      <div className="ss2-row two">
+        <section className="ss2-panel">
+          <div className="ss2-head"><span><Icon name="clock" size={22} /></span><h3>Recent activity</h3></div>
+          {activity.length === 0 ? <p className="muted small">Nothing yet. Editing is not available for any game in this build, so this lists scans, imports, exports, backups and restores.</p> : (
+            <ul className="ss2-act">{activity.map((e) => <li key={e.id}><span className="ss2-act-ico"><Icon name="check" size={14} /></span><span className="ss2-grow">{e.detail}</span><small>{when(e.at)}</small></li>)}</ul>)}
+        </section>
+        <section className="ss2-panel">
+          <div className="ss2-head"><span className="amber"><Icon name="info" size={22} /></span><h3>Integrity warnings</h3></div>
           {warnings.length === 0 ? <p className="muted small">No warnings. This only reports what ModForge can check: that the file is there and matches the expected layout.</p> : (
-            <ul className="ss-list plain">{warnings.slice(0, 6).map((w) => <li key={w.id + w.text}><span>{w.text}</span><Pill tone="warn">Check</Pill></li>)}</ul>
-          )}
+            <ul className="ss2-act">{warnings.slice(0, 5).map((w) => <li key={w.id + w.text}><span className="ss2-grow">{w.text}</span><button className="ss2-check" onClick={() => { select(w.id); go("explorer"); }}><Icon name="search" size={14} />Check</button></li>)}</ul>)}
         </section>
       </div>
 

@@ -10,7 +10,7 @@ const settings: Record<string, string> = {
   density: "comfortable", reduce_motion: "false", start_page: "overview", log_level: "info",
 };
 const info = {
-  name: "ModForge", version: "0.4.9", os: "browser preview", arch: "n/a",
+  name: "ModForge", version: "0.4.10", os: "browser preview", arch: "n/a",
   dataDir: "(not available in preview)", dbPath: "(not available in preview)", logDir: "(not available in preview)",
   defaultBackupRoot: "(not available in preview)", backupRoot: "(not available in preview)", schemaVersion: 2,
 };

@@ -12,7 +12,7 @@ export function SeasonFX() {
   const sparks = useMemo(() => { const r = rng(5); return Array.from({ length: 26 }, () => ({ l: r() * 100, t: r() * 100, d: 2 + r() * 4, dl: -r() * 5, s: 1.5 + r() * 2.5 })); }, []);
   if (!season || settings.seasonal_fx !== "true") return null;
   return (
-    <div className={`fx fx-${season}`} aria-hidden="true">
+    <div className={`sfx sfx-${season}`} aria-hidden="true">
       {season === "halloween" && <>
         {motion && <><div className="fog fog1" /><div className="fog fog2" /></>}
         {[0, 1, 2].map((i) => <svg key={i} className={`pumpkin p${i}`} viewBox="-30 -34 60 56"><ellipse rx="26" ry="21" fill="var(--ember)" /><path d="M-9-6l6 8-12 0zM9-6l6 8-12 0zM-12 8q12 10 24 0l-4 6-4-4-4 4-4-4z" fill="#2a0f00" /><rect x="-2" y="-30" width="4" height="9" fill="#3d7a35" /></svg>)}

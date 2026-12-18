@@ -79,10 +79,10 @@ export function SaveStudio() {
     <Ctx.Provider value={{ saves, locations, backups, caps, loaded, reload, scan, scanning, selected, select: setSelected, go: setSection }}>
       <div className="page ss-wrap"><div className="ss">
         <nav className="ss-nav" aria-label="Save Studio">
-          <div className="ss-nav-title">Save Studio<span>PC games</span></div>
+          <div className="ss-nav-title"><span className="ss-nav-ico"><Icon name="file" size={26} /></span><div>Save Studio<span>PC game save management</span></div></div>
           {NAV.map((n) => (
             <button key={n.id} type="button" className={`ss-link ${section === n.id ? "on" : ""}`} aria-current={section === n.id ? "page" : undefined} onClick={() => setSection(n.id)}>
-              <Icon name={n.icon} size={17} /><span>{n.label}</span>
+              <span className="ss-link-ico"><Icon name={n.icon} size={17} /></span><span>{n.label}</span>
             </button>
           ))}
         </nav>
