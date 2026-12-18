@@ -48,5 +48,8 @@ Scans installed mods against recorded hashes. Repair stages and verifies every r
 ## Database (migration 0005)
 `mod_packages`, `mod_dependencies`, `mod_updates`, `repair_log` (on top of Phase 2 `mods`, `managed_files`, `operations`, and backups). Append-only.
 
+## 0.4.18 additions
+See `FILE_MANAGEMENT_AUDIT.md`: mod profiles, placement suggestions and manual wizard, per-game adapters, original-vs-modified comparison, ZIP listing, repair advice.
+
 ## Known limits
 Enable/disable is "uninstall (keep in library)" and "install". Per-mod enable without uninstall is not built. Update checks look only at the library. No automatic download of anything.

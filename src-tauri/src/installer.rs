@@ -63,6 +63,16 @@ pub struct ModDetails {
     dep_status: Vec<DepStatus>,
     compat: Compat,
     needed_by: Vec<String>,
+    installed_files: Vec<InstalledFile>,
+    installed_file_count: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledFile {
+    rel: String,
+    size: i64,
+    state: String,
 }
 
 #[tauri::command]
@@ -71,6 +81,7 @@ pub async fn mod_details(state: State<'_, AppState>, mod_id: String, installatio
     blocking(move || {
         let (inst, _) = valid_installation(&st, installation_id)?;
         let db = &st.0.db;
+        let files = db.managed_for_owner(mf_studio::mods::OWNER_KIND, &mod_id)?;
         Ok(ModDetails {
             record: db.get_mod(&mod_id)?,
             package: db.get_mod_package(&mod_id)?,
@@ -78,6 +89,8 @@ pub async fn mod_details(state: State<'_, AppState>, mod_id: String, installatio
             dep_status: deps::check(db, &mod_id)?,
             compat: mf_installer::compat::check(db, &mod_id, &inst.game_id)?,
             needed_by: deps::dependents(db, &mod_id)?.into_iter().map(|m| m.name).collect(),
+            installed_file_count: files.len(),
+            installed_files: files.into_iter().take(200).map(|f| InstalledFile { rel: f.rel, size: f.size, state: f.state }).collect(),
         })
     })
     .await
@@ -313,4 +326,129 @@ pub async fn repair_revalidate(state: State<'_, AppState>, installation_id: i64)
 #[tauri::command]
 pub fn repair_log(state: State<'_, AppState>) -> CmdResult<Vec<RepairLogRecord>> {
     state.0.db.list_repair_log(100)
+}
+
+// ------------------------------------------------ placement suggestions, manual placement, adapters
+
+#[tauri::command]
+pub async fn pkg_suggest(state: State<'_, AppState>, installation_id: i64, source: String) -> CmdResult<mf_installer::suggest::Suggestion> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let inst = st.0.db.get_installation(installation_id)?;
+        let report = import::inspect(&PathBuf::from(source))?;
+        Ok(mf_installer::suggest::suggest(&report, &inst.game_id))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn pkg_import_at(app: AppHandle, state: State<'_, AppState>, installation_id: i64, source: String, dest_prefix: String) -> CmdResult<ImportedView> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (inst, _) = valid_installation(&st, installation_id)?;
+        let mut cb = progress_to(&app);
+        let r = import::import_package_at(&st.0.db, &PathBuf::from(&source), &inst.game_id, &st.0.library_root(), &staging_root(&st), &Limits::default(), Some(&dest_prefix), &mut cb)?;
+        st.0.activity("info", "installer", &format!("Imported \"{}\" with manual placement under {} ({} files)", r.record.name, dest_prefix, r.record.file_count));
+        Ok(ImportedView { record: r.record, report: r.report })
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn game_adapters() -> Vec<mf_installer::adapters::AdapterInfo> {
+    mf_installer::adapters::adapters()
+}
+
+// ------------------------------------------------ mod profiles
+
+use mf_installer::profiles::{self, ApplyPlan, ApplyResult, ProfileView};
+
+#[tauri::command]
+pub async fn mod_profiles_list(state: State<'_, AppState>, installation_id: i64) -> CmdResult<Vec<ProfileView>> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let inst = st.0.db.get_installation(installation_id)?;
+        profiles::list(&st.0.db, &inst.game_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_profile_create(state: State<'_, AppState>, installation_id: i64, name: String, note: String, mod_ids: Vec<String>, from_installed: bool) -> CmdResult<()> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let inst = st.0.db.get_installation(installation_id)?;
+        if from_installed {
+            profiles::snapshot(&st.0.db, &inst.game_id, &name)?;
+        } else {
+            profiles::create(&st.0.db, &inst.game_id, &name, &note, &mod_ids)?;
+        }
+        st.0.activity("info", "installer", &format!("Created mod profile \"{}\"", name.trim()));
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_profile_edit(state: State<'_, AppState>, profile_id: String, name: String, note: String, mod_ids: Vec<String>) -> CmdResult<()> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let n = name.trim();
+        if n.is_empty() || n.chars().count() > 60 {
+            return Err(Error::Invalid("A profile needs a name of 1 to 60 characters".into()));
+        }
+        st.0.db.rename_mod_profile(&profile_id, n, note.trim())?;
+        profiles::set_members(&st.0.db, &profile_id, &mod_ids)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_profile_delete(state: State<'_, AppState>, profile_id: String) -> CmdResult<()> {
+    let st = state.inner().clone();
+    // Deleting a profile never touches installed mods; it only forgets the saved set.
+    blocking(move || st.0.db.delete_mod_profile(&profile_id)).await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyPreview {
+    plan_id: String,
+    #[serde(flatten)]
+    plan: ApplyPlan,
+}
+
+#[tauri::command]
+pub async fn mod_profile_plan(state: State<'_, AppState>, profile_id: String) -> CmdResult<ApplyPreview> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let plan = profiles::plan_apply(&st.0.db, &profile_id)?;
+        let mut plans = st.0.studio_plans.lock().map_err(lock_err)?;
+        if plans.profile_apply.len() >= 10 {
+            plans.profile_apply.clear();
+        }
+        plans.profile_apply.insert(plan.id.clone(), plan.clone());
+        Ok(ApplyPreview { plan_id: plan.id.clone(), plan })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mod_profile_apply(app: AppHandle, state: State<'_, AppState>, installation_id: i64, plan_id: String, confirmed: bool) -> CmdResult<ApplyResult> {
+    if !confirmed {
+        return Err(Error::Blocked("Switching profile needs explicit confirmation".into()));
+    }
+    let st = state.inner().clone();
+    let plan = st.0.studio_plans.lock().map_err(lock_err)?.profile_apply.remove(&plan_id).ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
+    blocking(move || {
+        let (inst, dir) = valid_installation(&st, installation_id)?;
+        if inst.game_id != plan.game_id {
+            return Err(Error::Blocked("That profile is for a different game".into()));
+        }
+        let mut cb = progress_to(&app);
+        let r = profiles::apply(&st.0.db, &plan, &dir, &st.0.backup_root(), true, &mut cb)?;
+        st.0.activity(if r.completed { "info" } else { "warn" }, "installer", &r.message);
+        Ok(r)
+    })
+    .await
 }

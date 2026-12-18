@@ -7,6 +7,7 @@ mod queries;
 mod save_queries;
 mod installer_queries;
 mod game_queries;
+mod profile_queries;
 
 pub use models::*;
 

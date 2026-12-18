@@ -15,6 +15,8 @@ blake3.workspace = true
 walkdir.workspace = true
 tracing.workspace = true
 fs4 = { version = "1", features = ["sync"] }
+# MIT licensed. Used read-only to list the entries of a .zip; nothing is ever extracted from the game folder.
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -8,7 +8,9 @@
 //! * Only files recorded in `managed_files` are ever removed, and only if they
 //!   still match the checksum ModForge recorded.
 
+pub mod archive;
 pub mod capabilities;
+pub mod compare;
 pub mod explorer;
 pub mod journal;
 pub mod mods;

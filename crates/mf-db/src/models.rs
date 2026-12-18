@@ -293,3 +293,26 @@ pub struct OpenedSave {
     pub save: SaveRecord,
     pub opened_at: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModProfileItem {
+    pub mod_id: String,
+    pub mod_name: String,
+    pub mod_version: Option<String>,
+    pub ord: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModProfile {
+    pub id: String,
+    pub game_id: String,
+    pub name: String,
+    pub note: String,
+    /// True for the snapshot ModForge takes automatically before switching profiles.
+    pub automatic: bool,
+    pub created_at: String,
+    pub last_applied_at: Option<String>,
+    pub items: Vec<ModProfileItem>,
+}

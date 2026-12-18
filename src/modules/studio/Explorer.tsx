@@ -5,6 +5,7 @@ import { useApp } from "../../app/AppContext";
 import { Icon } from "../../components/Icon";
 import { Button, Empty, ErrorBanner, Panel, Pill } from "../../components/ui";
 import { msg } from "./shared";
+import { ArchiveDialog, CompareDialog, FileBackupDialog, FileBackups } from "./FileTools";
 
 const FILTERS: { id: string; label: string; exts: string[] }[] = [
   { id: "all", label: "All files", exts: [] },
@@ -13,6 +14,12 @@ const FILTERS: { id: string; label: string; exts: string[] }[] = [
   { id: "lib", label: "Libraries (dll, asi)", exts: ["dll", "asi"] },
   { id: "cfg", label: "Config and data", exts: ["meta", "xml", "ini", "cfg", "dat", "json", "lua"] },
   { id: "asset", label: "Game assets", exts: ["ytd", "ydr", "ydd", "yft", "ymap", "ytyp", "ybn", "ycd"] },
+];
+
+type SortKey = "name" | "kind" | "size" | "modified";
+const SIZES: { id: string; label: string; min: number }[] = [
+  { id: "any", label: "Any size", min: 0 }, { id: "1m", label: "Over 1 MB", min: 1024 ** 2 },
+  { id: "100m", label: "Over 100 MB", min: 100 * 1024 ** 2 }, { id: "1g", label: "Over 1 GB", min: 1024 ** 3 },
 ];
 
 export function Explorer({ ctx }: { ctx: StudioContext }) {
@@ -29,6 +36,12 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
   const [info, setInfo] = useState<FileInfo | null>(null);
   const [hash, setHash] = useState<{ blake3: string; size: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "name", asc: true });
+  const [sizeId, setSizeId] = useState("any");
+  const [managedOnly, setManagedOnly] = useState(false);
+  const [hist, setHist] = useState<{ stack: string[]; at: number }>({ stack: [""], at: 0 });
+  const [dlg, setDlg] = useState<"compare" | "backup" | "archive" | null>(null);
+  const [bkKey, setBkKey] = useState(0);
 
   const load = useCallback(async (r: string) => {
     try { setListing(await studio.listDir(id, r)); setError(null); } catch (e) { setError(msg(e)); }
@@ -43,7 +56,21 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
 
   const exts = FILTERS.find((f) => f.id === filter)!.exts;
   const base = results ? results.entries : listing?.entries ?? [];
-  const shown = useMemo(() => (results || exts.length === 0 ? base : base.filter((e) => e.isDir || exts.includes(e.ext))), [base, exts, results]);
+  const minSize = SIZES.find((s) => s.id === sizeId)!.min;
+  const shown = useMemo(() => {
+    let r = results || exts.length === 0 ? base : base.filter((e) => e.isDir || exts.includes(e.ext));
+    if (minSize > 0) r = r.filter((e) => e.isDir || e.size >= minSize);
+    if (managedOnly) r = r.filter((e) => e.isDir || e.managed);
+    const dir = sort.asc ? 1 : -1;
+    const val = (e: FsEntry) => (sort.key === "name" ? (results ? e.rel : e.name).toLowerCase() : sort.key === "kind" ? e.kind : sort.key === "size" ? e.size : e.modified ?? 0);
+    return [...r].sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      const x = val(a), y = val(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * dir;
+    });
+  }, [base, exts, results, minSize, managedOnly, sort]);
+  const arrow = (k: SortKey) => (sort.key === k ? (sort.asc ? " ▲" : " ▼") : "");
+  const sortBy = (k: SortKey) => setSort((s) => ({ key: k, asc: s.key === k ? !s.asc : true }));
 
   async function search() {
     if (!query.trim() && exts.length === 0) return notify("error", "Type something to search for, or choose a file type.");
@@ -54,7 +81,16 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
     } catch (e) { notify("error", msg(e)); } finally { setSearching(false); }
   }
   const clearSearch = () => { setResults(null); setQuery(""); };
-  const go = (r: string) => { clearSearch(); setSel(null); setRel(r); };
+  const go = (r: string, record = true) => {
+    clearSearch(); setSel(null); setRel(r);
+    if (record) setHist((h) => ({ stack: [...h.stack.slice(0, h.at + 1), r], at: h.at + 1 }));
+  };
+  const step = (d: -1 | 1) => setHist((h) => {
+    const at = h.at + d;
+    if (at < 0 || at >= h.stack.length) return h;
+    clearSearch(); setSel(null); setRel(h.stack[at]);
+    return { ...h, at };
+  });
 
   async function doHash() {
     if (!sel) return;
@@ -78,6 +114,11 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
   return (
     <div className="split">
       <Panel>
+        <div className="row" style={{ marginBottom: 8, gap: 6 }}>
+          <Button small variant="quiet" disabled={hist.at === 0} onClick={() => step(-1)} aria-label="Back">◀ Back</Button>
+          <Button small variant="quiet" disabled={hist.at >= hist.stack.length - 1} onClick={() => step(1)} aria-label="Forward">Forward ▶</Button>
+          <Button small variant="quiet" disabled={!!results || !listing || listing.parent === null || listing.parent === undefined} onClick={() => go(listing?.parent ?? "")}>Up</Button>
+        </div>
         <div className="crumbs" aria-label="Location">
           <button onClick={() => go("")}>{ctx.game.name}</button>
           {segs.map((s, i) => (
@@ -89,6 +130,10 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
           <select className="select" aria-label="File type" value={filter} onChange={(e) => { setFilter(e.target.value); setResults(null); }}>
             {FILTERS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </select>
+          <select className="select" aria-label="Size" value={sizeId} onChange={(e) => setSizeId(e.target.value)}>
+            {SIZES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+          <label className="row" style={{ gap: 6, cursor: "pointer", whiteSpace: "nowrap" }}><input type="checkbox" checked={managedOnly} onChange={(e) => setManagedOnly(e.target.checked)} />Managed by ModForge</label>
           <Button type="submit" disabled={searching}><Icon name="search" size={15} />{searching ? "Searching…" : "Search"}</Button>
         </form>
         {error && <ErrorBanner message={error} />}
@@ -104,7 +149,9 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
             <Empty title={results ? "No matches" : "Nothing to show"}>{results ? "Try a different name or file type." : exts.length ? "No files of that type in this folder." : "This folder is empty."}</Empty>
           ) : (
             <table className="fx">
-              <thead><tr><th>Name</th><th>Type</th><th className="r">Size</th><th>Modified</th></tr></thead>
+              <thead><tr>
+                <th className="sortable" onClick={() => sortBy("name")}>Name{arrow("name")}</th><th className="sortable" onClick={() => sortBy("kind")}>Type{arrow("kind")}</th>
+                <th className="sortable r" onClick={() => sortBy("size")}>Size{arrow("size")}</th><th className="sortable" onClick={() => sortBy("modified")}>Modified{arrow("modified")}</th></tr></thead>
               <tbody>
                 {!results && listing?.parent !== null && listing?.parent !== undefined && (
                   <tr className="row-btn" onClick={() => go(listing.parent!)}><td colSpan={4}><span className="fname"><Icon name="up" size={16} /><span className="muted">Up one level</span></span></td></tr>
@@ -153,12 +200,19 @@ export function Explorer({ ctx }: { ctx: StudioContext }) {
             <div className="row" style={{ flexWrap: "wrap" }}>
               <Button small disabled={busy} onClick={doHash}>{busy ? "Working…" : "Calculate checksum"}</Button>
               <Button small disabled={busy} onClick={doExport}>Export a copy</Button>
+              {!sel.isDir && <Button small onClick={() => setDlg("compare")} title="Compare with the original ModForge holds, and check it against what ModForge installed">Compare / check integrity</Button>}
+              {!sel.isDir && <Button small onClick={() => setDlg("backup")}>Back up this file</Button>}
+              {sel.ext === "zip" && <Button small onClick={() => setDlg("archive")}>List contents (read-only)</Button>}
             </div>
+            {!sel.isDir && !sel.isLink && <FileBackups installationId={id} rel={sel.rel} refreshKey={bkKey} />}
             {bigFile && <div className="faint small">This file is over 1 GB. A checksum or export can take a few minutes.</div>}
             <div className="faint small">Export copies the file to a folder you choose outside the game folder. It never overwrites a file.</div>
           </div>
         )}
       </Panel>
+      {dlg === "compare" && sel && <CompareDialog installationId={id} rel={sel.rel} onClose={() => setDlg(null)} />}
+      {dlg === "backup" && sel && <FileBackupDialog installationId={id} rel={sel.rel} onClose={() => setDlg(null)} onDone={() => setBkKey((k) => k + 1)} />}
+      {dlg === "archive" && sel && <ArchiveDialog installationId={id} rel={sel.rel} onClose={() => setDlg(null)} />}
     </div>
   );
 }

@@ -24,6 +24,8 @@ pub struct ModHealth {
     pub modified: Vec<String>,
     pub repairable: bool,
     pub note: String,
+    /// What to do next, in plain words.
+    pub recommendation: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -35,7 +37,20 @@ pub struct RepairReport {
     pub interrupted: Vec<Operation>,
     pub failed: Vec<Operation>,
     pub conflicts: usize,
+    /// Every conflict between mods in this game, blocking or not, with what to do about it.
+    pub conflict_details: Vec<ConflictBrief>,
     pub mods_folder_present: Option<bool>,
+    /// Ordered, plain-language next steps for the whole game. Empty when everything is fine.
+    pub recommendations: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictBrief {
+    pub title: String,
+    pub severity: &'static str,
+    pub mods: Vec<String>,
+    pub advice: String,
 }
 
 fn cap(mut v: Vec<String>) -> Vec<String> {
@@ -64,6 +79,15 @@ pub fn health(db: &Db, m: &ModRecord) -> Result<ModHealth> {
     }
     let lib_ok = verify_library(m).is_ok();
     let damaged = !missing.is_empty() || !modified.is_empty();
+    let recommendation = if damaged && !lib_ok {
+        "Import this mod again from its original package, then use Repair. Or remove it safely to put the game back as it was.".to_string()
+    } else if damaged && missing.len() + modified.len() > 0 && !modified.is_empty() {
+        "Use Repair to put the mod's own files back. Anything replaced is saved in a safety backup first. If you changed these files on purpose, remove the mod safely instead, or leave it as it is.".to_string()
+    } else if damaged {
+        "Use Repair to restore the missing files from ModForge's stored copy.".to_string()
+    } else {
+        String::new()
+    };
     let (state, note) = if damaged && !lib_ok {
         ("library-damaged", "Files are missing or changed and the stored copy is damaged too. Import the mod again, then repair.".to_string())
     } else if damaged {
@@ -71,7 +95,7 @@ pub fn health(db: &Db, m: &ModRecord) -> Result<ModHealth> {
     } else {
         ("healthy", "All installed files match.".to_string())
     };
-    Ok(ModHealth { id: m.id.clone(), name: m.name.clone(), version: m.version.clone(), state, files: files.len(), missing: cap(missing), modified: cap(modified), repairable: damaged && lib_ok, note })
+    Ok(ModHealth { id: m.id.clone(), name: m.name.clone(), version: m.version.clone(), state, files: files.len(), missing: cap(missing), modified: cap(modified), repairable: damaged && lib_ok, note, recommendation })
 }
 
 pub fn scan(db: &Db, game_id: &str, game_dir: Option<&Path>) -> Result<RepairReport> {
@@ -81,10 +105,32 @@ pub fn scan(db: &Db, game_id: &str, game_dir: Option<&Path>) -> Result<RepairRep
     }
     let healthy = mods_h.iter().filter(|m| m.state == "healthy").count();
     let damaged = mods_h.len() - healthy;
-    let interrupted = db.operations_by_status(&["interrupted", "running"], 50)?.into_iter().filter(|o| o.game_id == game_id).collect();
-    let failed = db.operations_by_status(&["failed"], 10)?.into_iter().filter(|o| o.game_id == game_id).collect();
-    let conflicts = crate::conflicts::scan(db, Some(game_id))?.iter().filter(|c| c.severity == "blocking").count();
-    Ok(RepairReport { mods: mods_h, healthy, damaged, interrupted, failed, conflicts, mods_folder_present: game_dir.map(|d| d.join("mods").is_dir()) })
+    let interrupted: Vec<Operation> = db.operations_by_status(&["interrupted", "running"], 50)?.into_iter().filter(|o| o.game_id == game_id).collect();
+    let failed: Vec<Operation> = db.operations_by_status(&["failed"], 10)?.into_iter().filter(|o| o.game_id == game_id).collect();
+    let all_conflicts = crate::conflicts::scan(db, Some(game_id))?;
+    let conflicts = all_conflicts.iter().filter(|c| c.severity == "blocking").count();
+    let conflict_details: Vec<ConflictBrief> = all_conflicts.iter().map(|c| ConflictBrief {
+        title: c.title.clone(), severity: c.severity, mods: c.mods.iter().map(|m| m.name.clone()).collect(),
+        advice: c.resolutions.first().cloned().unwrap_or_else(|| "Review the mods involved; ModForge does not choose for you.".into()),
+    }).collect();
+    let mods_folder_present = game_dir.map(|d| d.join("mods").is_dir());
+    let mut recommendations = Vec::new();
+    if !interrupted.is_empty() {
+        recommendations.push("Roll back the unfinished operation(s) first. They block new installs and may have left files half-written.".to_string());
+    }
+    if mods_folder_present == Some(false) && !mods_h.is_empty() {
+        recommendations.push("The mods folder is missing but mods are recorded as installed. Use \"Revalidate records\", then prepare the mods folder again in Game File Studio.".to_string());
+    }
+    if damaged > 0 {
+        recommendations.push(format!("{damaged} mod(s) have missing or changed files. Repair each one below; every change is previewed and backed up."));
+    }
+    if conflicts > 0 {
+        recommendations.push("Mods share files or have incompatible versions. Decide which one you want, uninstall the other, then re-scan. ModForge never picks a winner for you.".to_string());
+    }
+    if !failed.is_empty() {
+        recommendations.push("A recent operation failed. Its details are in the history; the installer rolls failed installs back, so this is usually informational.".to_string());
+    }
+    Ok(RepairReport { mods: mods_h, healthy, damaged, interrupted, failed, conflicts, conflict_details, mods_folder_present, recommendations })
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -13,6 +13,7 @@ pub struct StudioPlans {
     pub install: HashMap<String, mods::InstallPlan>,
     pub uninstall: HashMap<String, mods::UninstallPlan>,
     pub repair: HashMap<String, mf_installer::repair::RepairPlan>,
+    pub profile_apply: HashMap<String, mf_installer::profiles::ApplyPlan>,
     pub graphics: HashMap<String, mf_manage::settings::SettingsPlan>,
 }
 

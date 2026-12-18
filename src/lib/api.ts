@@ -76,6 +76,17 @@ export interface Listing { rel: string; parent: string | null; entries: FsEntry[
 export interface SearchResult { entries: FsEntry[]; truncated: boolean; visited: number }
 export interface RpfInfo { version: string; entryCount: number; namesLength: number; encryption: string; headerConsistent: boolean; byteOrder: string; note: string }
 export interface FileInfo { entry: FsEntry; rpf: RpfInfo | null }
+export interface CmpSide { exists: boolean; size: number; blake3: string; modified: number | null }
+export interface DiffLine { kind: "same" | "add" | "del" | "gap"; left: number | null; right: number | null; text: string }
+export interface Comparison {
+  rel: string; current: CmpSide; original: CmpSide | null; originalSource: string; managedBy: string | null; recordedBlake3: string | null;
+  matchesRecorded: boolean | null; verdict: "identical" | "modified" | "missing" | "added-by-mod" | "no-original"; summary: string;
+  diff: DiffLine[] | null; diffNote: string | null;
+}
+export interface ArchiveListing {
+  kind: "zip"; entries: { name: string; size: number; compressed: number; isDir: boolean; encrypted: boolean }[]; totalEntries: number; totalBytes: number;
+  encrypted: number; truncated: boolean; note: string;
+}
 export interface Exported { dest: string; size: number; blake3: string; exportedAt: string }
 export interface FolderItem { rel: string; src: string; dest: string; size: number; action: "copy" | "present" | "conflict"; reason: string | null }
 export interface FolderPlan {
@@ -110,6 +121,10 @@ export const studio = {
   listDir: (installationId: number, rel: string) => call<Listing>("studio_list_dir", { installationId, rel }),
   search: (installationId: number, query: string, exts: string[]) => call<SearchResult>("studio_search", { installationId, query, exts }),
   fileInfo: (installationId: number, rel: string) => call<FileInfo>("studio_file_info", { installationId, rel }),
+  compare: (installationId: number, rel: string) => call<Comparison>("studio_compare", { installationId, rel }),
+  archiveList: (installationId: number, rel: string) => call<ArchiveListing>("studio_archive_list", { installationId, rel }),
+  fileBackups: (installationId: number, rel: string) => call<BackupRecord[]>("studio_file_backups", { installationId, rel }),
+  filePath: (installationId: number, rel: string) => call<string>("studio_file_path", { installationId, rel }),
   fileHash: (installationId: number, rel: string) => call<{ blake3: string; size: number }>("studio_file_hash", { installationId, rel }),
   exportFile: (installationId: number, rel: string, destDir: string) => call<Exported>("studio_export_file", { installationId, rel, destDir }),
   foldersPlan: (installationId: number) => call<FolderPlan>("mods_folder_plan", { installationId }),
@@ -159,7 +174,7 @@ export interface Preflight {
   install: InstallView | null; backupFiles: number; newFolders: string[]; requiredBytes: number; packageWarnings: string[];
   blockers: string[]; canInstall: boolean; planId: string | null;
 }
-export interface ModDetails { record: ModRecord; package: ModPackage | null; dependencies: unknown[]; depStatus: DepStatus[]; compat: Compat; neededBy: string[] }
+export interface ModDetails { record: ModRecord; package: ModPackage | null; dependencies: unknown[]; depStatus: DepStatus[]; compat: Compat; neededBy: string[]; installedFiles: { rel: string; size: number; state: string }[]; installedFileCount: number }
 export interface UpdateOffer { installedId: string; name: string; fromVersion: string | null; toId: string; toVersion: string | null }
 export interface UpdatePreview {
   fromId: string; toId: string; name: string; fromVersion: string | null; toVersion: string | null; added: string[]; removed: string[]; changed: string[];
@@ -169,15 +184,38 @@ export interface SwapResult { outcome: "completed" | "rolled-back"; message: str
 export interface ModUpdateLog { id: string; gameId: string; name: string; fromVersion: string | null; toVersion: string | null; kind: string; state: string; detail: string; at: string }
 export interface ModHealth {
   id: string; name: string; version: string | null; state: "healthy" | "damaged" | "library-damaged"; files: number;
-  missing: string[]; modified: string[]; repairable: boolean; note: string;
+  missing: string[]; modified: string[]; repairable: boolean; note: string; recommendation: string;
 }
+export interface ConflictBrief { title: string; severity: "blocking" | "warning"; mods: string[]; advice: string }
 export interface RepairReport {
-  mods: ModHealth[]; healthy: number; damaged: number; interrupted: Operation[]; failed: Operation[]; conflicts: number; modsFolderPresent: boolean | null;
+  mods: ModHealth[]; healthy: number; damaged: number; interrupted: Operation[]; failed: Operation[]; conflicts: number; conflictDetails: ConflictBrief[]; recommendations: string[]; modsFolderPresent: boolean | null;
 }
 export interface RepairPreview { planId: string; id: string; modName: string; restore: number; replace: number; items: { rel: string; path: string; action: "restore" | "replace"; size: number }[]; more: number }
 export interface RepairLog { id: string; kind: string; modId: string | null; operationId: string | null; outcome: string; detail: string; at: string }
 
+export interface GameGuess { gameId: string; name: string; basis: "declared" | "layout"; supported: boolean; note: string }
+export interface Placement { rel: string; target: string | null; meaning: string | null }
+export interface Suggestion {
+  layout: "recognised" | "partly" | "unrecognised"; detected: GameGuess[]; placements: Placement[]; recognised: number; unrecognised: number;
+  outsideModsFolder: string[]; notes: string[]; wizardRoots: string[]; needsWizard: boolean;
+}
+export interface AdapterInfo { gameId: string; name: string; status: "experimental" | "unavailable"; reason: string; installRoot: string | null; rules: { pattern: string; meaning: string }[] }
+export interface ProfileMember { modId: string; name: string; version: string | null; state: "installed" | "in-library" | "missing" }
+export interface ProfileView { id: string; name: string; note: string; automatic: boolean; createdAt: string; lastAppliedAt: string | null; mods: ProfileMember[]; active: boolean }
+export interface ProfileStep { kind: "install" | "uninstall"; modId: string; name: string; version: string | null }
+export interface ProfilePlan { planId: string; id: string; profileId: string; profileName: string; gameId: string; steps: ProfileStep[]; missing: string[]; unchanged: number; blockers: string[] }
+export interface ProfileApplied { completed: boolean; steps: { kind: string; name: string; outcome: "done" | "failed" | "skipped"; detail: string }[]; backupProfile: string | null; message: string }
+
 export const installer = {
+  suggest: (installationId: number, source: string) => call<Suggestion>("pkg_suggest", { installationId, source }),
+  importAt: (installationId: number, source: string, destPrefix: string) => call<{ record: ModRecord; report: PackageReport }>("pkg_import_at", { installationId, source, destPrefix }),
+  adapters: () => call<AdapterInfo[]>("game_adapters"),
+  profiles: (installationId: number) => call<ProfileView[]>("mod_profiles_list", { installationId }),
+  profileCreate: (installationId: number, name: string, note: string, modIds: string[], fromInstalled: boolean) => call<void>("mod_profile_create", { installationId, name, note, modIds, fromInstalled }),
+  profileEdit: (profileId: string, name: string, note: string, modIds: string[]) => call<void>("mod_profile_edit", { profileId, name, note, modIds }),
+  profileDelete: (profileId: string) => call<void>("mod_profile_delete", { profileId }),
+  profilePlan: (profileId: string) => call<ProfilePlan>("mod_profile_plan", { profileId }),
+  profileApply: (installationId: number, planId: string) => call<ProfileApplied>("mod_profile_apply", { installationId, planId, confirmed: true }),
   inspect: (source: string) => call<PackageReport>("pkg_inspect", { source }),
   importPackage: (installationId: number, source: string) => call<{ record: ModRecord; report: PackageReport }>("pkg_import", { installationId, source }),
   details: (modId: string, installationId: number) => call<ModDetails>("mod_details", { modId, installationId }),
@@ -393,6 +431,19 @@ export async function pickImage(): Promise<string | null> {
 export async function pickFile(): Promise<string | null> {
   const r = await open({ directory: false, multiple: false });
   return typeof r === "string" ? r : null;
+}
+
+/** Files dropped on the window (desktop app only). Returns an unsubscribe function; in a plain browser it quietly does nothing. */
+export async function onFilesDropped(fn: (paths: string[]) => void, setOver?: (over: boolean) => void): Promise<() => void> {
+  try {
+    const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+    return await getCurrentWebview().onDragDropEvent((e) => {
+      const p = e.payload;
+      if (p.type === "enter" || p.type === "over") setOver?.(true);
+      else if (p.type === "leave") setOver?.(false);
+      else if (p.type === "drop") { setOver?.(false); fn(p.paths); }
+    });
+  } catch { return () => undefined; }
 }
 
 export type ArtKind = "cover" | "banner" | "hero" | "logo" | "icon";

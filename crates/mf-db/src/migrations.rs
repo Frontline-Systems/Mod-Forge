@@ -18,6 +18,7 @@ pub const MIGRATIONS: &[Migration] =
         Migration { version: 5, name: "installer", sql: include_str!("../migrations/0005_installer.sql") },
         Migration { version: 6, name: "game_management", sql: include_str!("../migrations/0006_game_management.sql") },
         Migration { version: 7, name: "save_access", sql: include_str!("../migrations/0007_save_access.sql") },
+        Migration { version: 8, name: "mod_profiles", sql: include_str!("../migrations/0008_mod_profiles.sql") },
     ];
 
 pub fn run(conn: &Connection) -> Result<()> {

@@ -698,3 +698,17 @@ table.files th { text-transform: uppercase; letter-spacing: 0.06em; font-size: 1
 .wk-list { margin: 10px 0 0; padding-left: 18px; list-style: disc; display: grid; gap: 6px; }
 .ss2-panel > p.muted.small { margin: 6px 0 12px; }
 .wk-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); display: inline-block; }
+
+/* File comparison (Game File Studio). Uses the theme's status colours, so every theme keeps its look. */
+.cmp-grid { width: 100%; border-collapse: collapse; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12px; table-layout: fixed; }
+.cmp-grid th { text-align: left; font-weight: 600; font-size: 12px; color: var(--faint); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.cmp-grid td { padding: 1px 8px; vertical-align: top; white-space: pre-wrap; word-break: break-all; }
+.cmp-grid td.ln { width: 38px; text-align: right; color: var(--faint); user-select: none; }
+.cmp-grid tr.del td.l { background: color-mix(in srgb, var(--bad, #e5484d) 20%, transparent); }
+.cmp-grid tr.add td.r { background: color-mix(in srgb, var(--ok, #30a46c) 20%, transparent); }
+.cmp-grid tr.gap td { text-align: center; color: var(--faint); font-style: italic; padding: 3px 8px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.cmp-scroll { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.drop-zone { border: 1.5px dashed var(--line); border-radius: 12px; padding: 22px; text-align: center; color: var(--muted); transition: border-color .15s, background .15s; }
+.drop-zone.over { border-color: var(--ember-hot); background: color-mix(in srgb, var(--ember-hot) 10%, transparent); color: var(--text); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }

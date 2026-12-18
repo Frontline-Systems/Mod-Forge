@@ -353,3 +353,61 @@ pub async fn operation_recover(state: State<'_, AppState>, id: String, confirmed
     })
     .await
 }
+
+// ------------------------------------------------ comparison, file backups, archive listing (read-only)
+
+#[tauri::command]
+pub async fn studio_compare(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<mf_studio::compare::Comparison> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        mf_studio::compare::compare(&st.0.db, &dir, &rel)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn studio_archive_list(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<mf_studio::archive::ArchiveListing> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let path = explorer::resolve(&dir, &rel)?;
+        if !path.is_file() {
+            return Err(Error::Invalid("That is not a file".into()));
+        }
+        mf_studio::archive::list_zip(&path)
+    })
+    .await
+}
+
+/// Backups (made by the user or by ModForge) that contain this exact file, newest first.
+#[tauri::command]
+pub async fn studio_file_backups(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<Vec<mf_db::BackupRecord>> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let (_, dir) = valid_installation(&st, installation_id)?;
+        let path = explorer::resolve(&dir, &rel)?;
+        let key = explorer::norm_key(&path.to_string_lossy());
+        let mut out = Vec::new();
+        for b in st.0.db.list_backups()? {
+            let Ok(m) = mf_backup::Manifest::read(std::path::Path::new(&b.dest_path)) else { continue };
+            if m.entries.iter().any(|e| explorer::norm_key(&e.original) == key) {
+                out.push(b);
+            }
+        }
+        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(out)
+    })
+    .await
+}
+
+/// The absolute path of a file in the game folder, so the UI can start an ordinary single-file backup (which has its own preview and verification).
+#[tauri::command]
+pub fn studio_file_path(state: State<'_, AppState>, installation_id: i64, rel: String) -> CmdResult<String> {
+    let (_, dir) = valid_installation(&state, installation_id)?;
+    let p = explorer::resolve(&dir, &rel)?;
+    if !p.is_file() {
+        return Err(Error::Invalid("Only files can be backed up one at a time".into()));
+    }
+    Ok(p.to_string_lossy().into_owned())
+}

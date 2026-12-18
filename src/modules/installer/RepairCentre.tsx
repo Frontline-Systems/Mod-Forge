@@ -57,6 +57,10 @@ export function RepairBody({ ctx }: { ctx: StudioContext }) {
               <Pill tone={r.interrupted.length ? "warn" : "plain"}>{r.interrupted.length} unfinished</Pill><Pill tone={r.conflicts ? "bad" : "plain"}>{r.conflicts} blocking conflicts</Pill>
               {r.modsFolderPresent === false && <Pill tone="bad">Mods folder missing</Pill>}
             </div>
+            {r.recommendations.length > 0 && <div className="banner warn"><strong>What to do next</strong><ol style={{ margin: "6px 0 0", paddingLeft: 20, listStyle: "decimal" }}>{r.recommendations.map((x, i) => <li key={i}>{x}</li>)}</ol></div>}
+            {r.conflictDetails.length > 0 && <div className="stack" style={{ gap: 8 }}><strong>Possible mod conflicts</strong>{r.conflictDetails.map((c, i) => (
+              <div key={i} className="banner" style={{ borderColor: c.severity === "blocking" ? "var(--bad)" : undefined }}><div className="row" style={{ flexWrap: "wrap" }}><Pill tone={c.severity === "blocking" ? "bad" : "warn"}>{c.severity === "blocking" ? "Blocking" : "Warning"}</Pill><span>{c.title}</span></div>
+                <div className="faint small">{c.mods.join(", ")}. {c.advice}</div></div>))}</div>}
             {r.interrupted.length > 0 && <div className="banner warn"><strong>{plural(r.interrupted.length, "operation")} did not finish</strong> (for example the app closed mid-install). Roll them back to undo exactly what they wrote.
               <div style={{ marginTop: 8 }}><Button small variant="primary" onClick={recover}>Roll back unfinished operations</Button></div></div>}
             {r.mods.length === 0 ? <Empty title="No installed mods">Installed mods are checked here.</Empty> : <div className="list">{r.mods.map((m) => (
@@ -64,6 +68,7 @@ export function RepairBody({ ctx }: { ctx: StudioContext }) {
                 <div style={{ minWidth: 0 }}>
                   <div className="row"><strong>{m.name}</strong>{m.version && <span className="muted">v{m.version}</span>}<Pill tone={m.state === "healthy" ? "ok" : "bad"}>{m.state === "healthy" ? "Healthy" : m.state === "damaged" ? "Damaged" : "Stored copy damaged"}</Pill></div>
                   <div className="faint small">{m.note} {plural(m.files, "file")} tracked.</div>
+                  {m.recommendation && <div className="small" style={{ marginTop: 2 }}><strong>Recommended: </strong>{m.recommendation}</div>}
                   {m.missing.length > 0 && <div className="mono-sm">Missing: {m.missing.slice(0, 5).join(", ")}{m.missing.length > 5 ? "…" : ""}</div>}
                   {m.modified.length > 0 && <div className="mono-sm">Changed: {m.modified.slice(0, 5).join(", ")}{m.modified.length > 5 ? "…" : ""}</div>}
                 </div>
