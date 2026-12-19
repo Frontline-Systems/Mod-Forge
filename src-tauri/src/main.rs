@@ -5,6 +5,7 @@ mod artwork;
 mod installer;
 mod manage;
 mod live;
+mod elevate;
 mod runtime;
 mod saves;
 mod studio;
@@ -23,6 +24,8 @@ fn fatal(app: &tauri::AppHandle, message: &str) {
 }
 
 fn main() {
+    // Elevated helper mode: do one approved operation and exit, without opening a window. See elevate.rs.
+    if let Some(code) = elevate::helper_entry() { std::process::exit(code); }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -60,6 +63,7 @@ fn main() {
                 let info = a.info();
                 db.upsert_game(info.id, info.name)?;
             }
+            mf_core::elevate::sweep(&paths.data_dir, mf_core::elevate::now());
             let schema = db.schema_version().unwrap_or(0);
             tracing::info!(schema, "database ready");
 
@@ -129,7 +133,6 @@ fn main() {
             runtime::runtime_open_logs,
             runtime::runtime_auto_plan,
             runtime::runtime_auto_apply,
-            runtime::runtime_restart_elevated,
             runtime::runtime_export_diagnostics,
             runtime::runtime_safe_mode,
             live::live_game_changes,

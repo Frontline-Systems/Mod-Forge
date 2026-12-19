@@ -119,7 +119,10 @@ pub fn plan_with(game_dir: &Path, bundle: &Bundle, data_root: &Path, game_runnin
     if !game_dir.join("GTA5.exe").is_file() { p.blocked = Some("This folder does not contain GTA5.exe (GTA V Legacy).".into()); return p; }
     if bundle.modforge_loader.is_none() { p.blocked = Some("This build of ModForge does not include the ModForge Loader.".into()); return p; }
     if cur == Kind::Modforge { p.blocked = Some("The ModForge Loader is already in place and verified.".into()); return p; }
-    if let Err(e) = probe(game_dir) { p.needs_admin = installer::is_access_denied(&e); p.blocked = Some(format!("{} Nothing was changed.", installer::explain_io(&e))); return p; }
+    if let Err(e) = probe(game_dir) {
+        if installer::is_access_denied(&e) { p.needs_admin = true; p.warnings.push(installer::ADMIN_NOTE.into()); }
+        else { p.blocked = Some(format!("{} Nothing was changed.", installer::explain_io(&e))); return p; }
+    }
     match cur {
         Kind::Missing => p.steps.push(format!("Add the ModForge Loader as {LOADER_NAME}")),
         Kind::ModforgeOlder => { p.steps.push(format!("Back up the older ModForge Loader and verify the backup")); p.steps.push("Replace it with the bundled ModForge Loader".into()); }
@@ -140,6 +143,7 @@ pub fn apply(approved: bool, typed: &str, game_dir: &Path, bundle: &Bundle, data
     if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
     let pl = plan(game_dir, bundle, data_root, game_running);
     if let Some(b) = pl.blocked { return Err(Error::Blocked(b)); }
+    if pl.needs_admin { return Err(installer::permission_needed()); }
     if pl.needs_confirmation && typed != CONFIRM_WORD { return Err(Error::Blocked(format!("Type {CONFIRM_WORD} to confirm replacing a loader ModForge did not install."))); }
     let bytes = bundle.modforge_loader.as_ref().ok_or_else(|| Error::Blocked("Loader not bundled.".into()))?;
     let (cur, cur_hash) = classify(game_dir, bundle, data_root);

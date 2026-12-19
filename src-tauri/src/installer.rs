@@ -131,20 +131,86 @@ pub async fn smart_install(app: AppHandle, state: State<'_, AppState>, plan_id: 
     }
     let st = state.inner().clone();
     let plan = st.0.studio_plans.lock().map_err(lock_err)?.install.remove(&plan_id).ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
-    blocking(move || {
-        let mut cb = progress_to(&app);
-        match install::install(&st.0.db, &plan, &st.0.backup_root(), true, &mut cb) {
+    let (mod_id, game_id, mods_dir) = (plan.mod_id.clone(), plan.game_id.clone(), plan.mods_dir.clone());
+    let (st2, app2) = (st.clone(), app.clone());
+    let first = blocking(move || {
+        let mut cb = progress_to(&app2);
+        match install::install(&st2.0.db, &plan, &st2.0.backup_root(), true, &mut cb) {
             Ok(r) => {
-                st.0.activity("info", "installer", &format!("Installed \"{}\": {} created, {} replaced", plan.mod_name, r.created, r.replaced));
+                st2.0.activity("info", "installer", &format!("Installed \"{}\": {} created, {} replaced", plan.mod_name, r.created, r.replaced));
                 Ok(r)
             }
             Err(e) => {
-                st.0.activity("error", "installer", &format!("Installing \"{}\" failed: {e}", plan.mod_name));
+                st2.0.activity("error", "installer", &format!("Installing \"{}\" failed: {e}", plan.mod_name));
                 Err(e)
             }
         }
     })
-    .await
+    .await;
+    if matches!(&first, Err(e) if mf_core::elevate::is_permission_denied(e)) {
+        let installation_id = installation_for_mods_dir(&st, &game_id, &mods_dir)?;
+        return crate::elevate::retry(&app, &st, mf_core::elevate::Op::ModInstall { mod_id, installation_id }, first).await;
+    }
+    first
+}
+
+/// The registered installation whose mods folder is `mods_dir`. The elevated helper is told an id, never a path.
+fn installation_for_mods_dir(st: &AppState, game_id: &str, mods_dir: &std::path::Path) -> CmdResult<i64> {
+    let canon = |p: &std::path::Path| mf_core::safety::canonical(p).map(|c| c.join("mods"));
+    let want = mf_core::safety::canonical(mods_dir.parent().unwrap_or(mods_dir)).map(|c| c.join("mods")).ok();
+    for i in st.0.db.list_installations()? {
+        if i.game_id == game_id && i.validated && want.is_some() && canon(std::path::Path::new(&i.path)).ok() == want { return Ok(i.id); }
+    }
+    Err(Error::NotFound("ModForge could not match this operation to a registered game folder, so it will not ask for administrator permission.".into()))
+}
+
+/// What the elevated helper runs for each installer operation: the same engine calls, re-planned from ids.
+pub(crate) fn exec_mod_install(st: &AppState, mod_id: &str, installation_id: i64) -> CmdResult<InstallResult> {
+    let (inst, dir) = valid_installation(st, installation_id)?;
+    let (pre, plan) = install::preflight(&st.0.db, mod_id, &inst.game_id, &dir)?;
+    let plan = match (plan, pre.can_install) { (Some(p), true) => p, _ => return Err(Error::Blocked("This mod can no longer be installed as previewed. Preview it again.".into())) };
+    let r = install::install(&st.0.db, &plan, &st.0.backup_root(), true, &mut |_| {})?;
+    st.0.activity("info", "installer", &format!("Installed \"{}\" with administrator permission: {} created, {} replaced", plan.mod_name, r.created, r.replaced));
+    Ok(r)
+}
+pub(crate) fn exec_mod_uninstall(st: &AppState, mod_id: &str) -> CmdResult<RevertReport> {
+    let plan = mf_studio::mods::plan_uninstall(&st.0.db, mod_id)?;
+    let r = install::uninstall(&st.0.db, &plan, true)?;
+    st.0.activity(if r.failed.is_empty() { "info" } else { "warn" }, "installer", &format!("Uninstalled \"{}\" with administrator permission: {}", plan.mod_name, r.summary()));
+    Ok(r)
+}
+pub(crate) fn exec_mod_update(st: &AppState, installation_id: i64, from_id: &str, to_id: &str, kind: &str) -> CmdResult<serde_json::Value> {
+    if kind != "update" && kind != "restore_previous" { return Err(Error::Invalid("Unknown update kind".into())); }
+    let (_, dir) = valid_installation(st, installation_id)?;
+    let r = update::swap(&st.0.db, from_id, to_id, kind, &dir, &st.0.backup_root(), true, &mut |_| {})?;
+    st.0.activity(if r.outcome == "completed" { "info" } else { "warn" }, "installer", &r.message);
+    serde_json::to_value(r).map_err(|e| Error::Other(e.to_string()))
+}
+pub(crate) fn exec_repair(st: &AppState, mod_id: &str) -> CmdResult<String> {
+    let plan = repair::plan_repair(&st.0.db, mod_id)?;
+    let r = repair::execute_repair(&st.0.db, &plan, &st.0.backup_root(), true, &mut |_| {});
+    match &r {
+        Ok(m) => st.0.activity("info", "repair", &format!("Repaired \"{}\" with administrator permission: {m}", plan.mod_name)),
+        Err(e) => st.0.activity("error", "repair", &format!("Repairing \"{}\" failed: {e}", plan.mod_name)),
+    }
+    r
+}
+pub(crate) fn exec_recover(st: &AppState, installation_id: i64) -> CmdResult<Vec<String>> {
+    let (inst, dir) = valid_installation(st, installation_id)?;
+    let r = repair::recover_interrupted(&st.0.db, &inst.game_id, &mf_core::safety::canonical(&dir)?.join("mods"))?;
+    st.0.activity("info", "repair", &format!("Recovered {} interrupted operation(s)", r.len()));
+    Ok(r)
+}
+pub(crate) fn exec_profile_apply(st: &AppState, installation_id: i64, profile_id: &str) -> CmdResult<SwitchResult> {
+    let (inst, dir) = valid_installation(st, installation_id)?;
+    let (running, _) = game_running(&inst.game_id);
+    let backup = st.0.backup_root();
+    let env = switch::Env { game_dir: &dir, backup_root: &backup, game_running: running, free_space: None };
+    let plan = switch::plan(&st.0.db, profile_id, &env)?;
+    if !plan.blockers.is_empty() { return Err(Error::Blocked(plan.blockers.join(" "))); }
+    let r = switch::apply(&st.0.db, &plan, &env, true, &mut |_| {})?;
+    st.0.activity(if r.completed { "info" } else { "warn" }, "installer", &r.message);
+    Ok(r)
 }
 
 #[derive(Serialize)]
@@ -170,18 +236,21 @@ pub async fn smart_uninstall_plan(state: State<'_, AppState>, mod_id: String) ->
 }
 
 #[tauri::command]
-pub async fn smart_uninstall_execute(state: State<'_, AppState>, plan_id: String, confirmed: bool) -> CmdResult<RevertReport> {
+pub async fn smart_uninstall_execute(app: AppHandle, state: State<'_, AppState>, plan_id: String, confirmed: bool) -> CmdResult<RevertReport> {
     if !confirmed {
         return Err(Error::Blocked("Uninstalling a mod needs explicit confirmation".into()));
     }
     let st = state.inner().clone();
     let plan = st.0.studio_plans.lock().map_err(lock_err)?.uninstall.remove(&plan_id).ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
-    blocking(move || {
-        let r = install::uninstall(&st.0.db, &plan, true)?;
-        st.0.activity(if r.failed.is_empty() { "info" } else { "warn" }, "installer", &format!("Uninstalled \"{}\": {}", plan.mod_name, r.summary()));
+    let mod_id = plan.mod_id.clone();
+    let st2 = st.clone();
+    let first = blocking(move || {
+        let r = install::uninstall(&st2.0.db, &plan, true)?;
+        st2.0.activity(if r.failed.is_empty() { "info" } else { "warn" }, "installer", &format!("Uninstalled \"{}\": {}", plan.mod_name, r.summary()));
         Ok(r)
     })
-    .await
+    .await;
+    crate::elevate::retry(&app, &st, mf_core::elevate::Op::ModUninstall { mod_id }, first).await
 }
 
 #[tauri::command]
@@ -226,14 +295,24 @@ pub async fn update_apply(app: AppHandle, state: State<'_, AppState>, installati
         return Err(Error::Invalid("Unknown update kind".into()));
     }
     let st = state.inner().clone();
-    blocking(move || {
-        let (_, dir) = valid_installation(&st, installation_id)?;
-        let mut cb = progress_to(&app);
-        let r = update::swap(&st.0.db, &from_id, &to_id, &kind, &dir, &st.0.backup_root(), true, &mut cb)?;
-        st.0.activity(if r.outcome == "completed" { "info" } else { "warn" }, "installer", &r.message);
+    let (st2, app2, f2, t2, k2) = (st.clone(), app.clone(), from_id.clone(), to_id.clone(), kind.clone());
+    let first = blocking(move || {
+        let (_, dir) = valid_installation(&st2, installation_id)?;
+        let mut cb = progress_to(&app2);
+        let r = update::swap(&st2.0.db, &f2, &t2, &k2, &dir, &st2.0.backup_root(), true, &mut cb)?;
+        st2.0.activity(if r.outcome == "completed" { "info" } else { "warn" }, "installer", &r.message);
         Ok(r)
     })
-    .await
+    .await;
+    // SwapResult borrows a static word for its outcome, so it travels as plain JSON and is rebuilt here.
+    let first = first.and_then(|r| serde_json::to_value(r).map_err(|e| Error::Other(e.to_string())));
+    let v = crate::elevate::retry(&app, &st, mf_core::elevate::Op::ModUpdate { installation_id, from_id, to_id, kind }, first).await?;
+    swap_from_json(&v)
+}
+
+fn swap_from_json(v: &serde_json::Value) -> CmdResult<SwapResult> {
+    let s = |k: &str| v.get(k).and_then(|x| x.as_str()).map(|x| x.to_string());
+    Ok(SwapResult { outcome: if s("outcome").as_deref() == Some("completed") { "completed" } else { "rolled-back" }, message: s("message").unwrap_or_default(), operation_id: s("operationId") })
 }
 
 #[tauri::command]
@@ -285,32 +364,31 @@ pub async fn repair_execute(app: AppHandle, state: State<'_, AppState>, plan_id:
     }
     let st = state.inner().clone();
     let plan = st.0.studio_plans.lock().map_err(lock_err)?.repair.remove(&plan_id).ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
-    blocking(move || {
-        let mut cb = progress_to(&app);
-        let r = repair::execute_repair(&st.0.db, &plan, &st.0.backup_root(), true, &mut cb);
+    let mod_id = plan.mod_id.clone();
+    let (st2, app2) = (st.clone(), app.clone());
+    let first = blocking(move || {
+        let mut cb = progress_to(&app2);
+        let r = repair::execute_repair(&st2.0.db, &plan, &st2.0.backup_root(), true, &mut cb);
         match &r {
-            Ok(m) => st.0.activity("info", "repair", &format!("Repaired \"{}\": {m}", plan.mod_name)),
-            Err(e) => st.0.activity("error", "repair", &format!("Repairing \"{}\" failed: {e}", plan.mod_name)),
+            Ok(m) => st2.0.activity("info", "repair", &format!("Repaired \"{}\": {m}", plan.mod_name)),
+            Err(e) => st2.0.activity("error", "repair", &format!("Repairing \"{}\" failed: {e}", plan.mod_name)),
         }
         r
     })
-    .await
+    .await;
+    crate::elevate::retry(&app, &st, mf_core::elevate::Op::RepairExecute { mod_id }, first).await
 }
 
 /// Roll back every interrupted operation on this installation.
 #[tauri::command]
-pub async fn repair_recover(state: State<'_, AppState>, installation_id: i64, confirmed: bool) -> CmdResult<Vec<String>> {
+pub async fn repair_recover(app: AppHandle, state: State<'_, AppState>, installation_id: i64, confirmed: bool) -> CmdResult<Vec<String>> {
     if !confirmed {
         return Err(Error::Blocked("Recovery needs explicit confirmation".into()));
     }
     let st = state.inner().clone();
-    blocking(move || {
-        let (inst, dir) = valid_installation(&st, installation_id)?;
-        let r = repair::recover_interrupted(&st.0.db, &inst.game_id, &mf_core::safety::canonical(&dir)?.join("mods"))?;
-        st.0.activity("info", "repair", &format!("Recovered {} interrupted operation(s)", r.len()));
-        Ok(r)
-    })
-    .await
+    let st2 = st.clone();
+    let first = blocking(move || exec_recover(&st2, installation_id)).await;
+    crate::elevate::retry(&app, &st, mf_core::elevate::Op::RepairRecover { installation_id }, first).await
 }
 
 #[tauri::command]
@@ -454,20 +532,23 @@ pub async fn mod_profile_apply(app: AppHandle, state: State<'_, AppState>, insta
     }
     let st = state.inner().clone();
     let plan = st.0.studio_plans.lock().map_err(lock_err)?.profile_apply.remove(&plan_id).ok_or_else(|| Error::NotFound("That preview has expired. Preview it again.".into()))?;
-    blocking(move || {
-        let (inst, dir) = valid_installation(&st, installation_id)?;
+    let profile_id = plan.profile_id.clone();
+    let (st2, app2) = (st.clone(), app.clone());
+    let first = blocking(move || {
+        let (inst, dir) = valid_installation(&st2, installation_id)?;
         if inst.game_id != plan.game_id {
             return Err(Error::Blocked("That profile is for a different game".into()));
         }
         let (running, _) = game_running(&inst.game_id);
-        let backup = st.0.backup_root();
+        let backup = st2.0.backup_root();
         let env = switch::Env { game_dir: &dir, backup_root: &backup, game_running: running, free_space: None };
-        let mut cb = progress_to(&app);
-        let r = switch::apply(&st.0.db, &plan, &env, true, &mut cb)?;
-        st.0.activity(if r.completed { "info" } else { "warn" }, "installer", &r.message);
+        let mut cb = progress_to(&app2);
+        let r = switch::apply(&st2.0.db, &plan, &env, true, &mut cb)?;
+        st2.0.activity(if r.completed { "info" } else { "warn" }, "installer", &r.message);
         Ok(r)
     })
-    .await
+    .await;
+    crate::elevate::retry(&app, &st, mf_core::elevate::Op::ProfileApply { installation_id, profile_id }, first).await
 }
 
 /// Recent profile switches for a game, newest first, with their outcome.

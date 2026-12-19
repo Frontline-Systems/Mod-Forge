@@ -35,7 +35,7 @@ pub struct Env<'a> {
     pub free_space: Option<u64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StepResult {
     pub kind: String,
@@ -45,7 +45,7 @@ pub struct StepResult {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SwitchResult {
     pub transaction_id: String,
@@ -100,7 +100,10 @@ pub fn plan(db: &Db, profile_id: &str, env: &Env) -> Result<ApplyPlan> {
     // Permissions: the game's mods folder and the backup location must accept writes.
     let mods_dir = env.game_dir.join("mods");
     let w1 = can_write(&mods_dir);
-    add(&mut p, "Can write to the mods folder", w1.is_ok(), w1.err().map(|e| format!("{} is not writable: {e}", mods_dir.display())).unwrap_or_else(|| "Writable.".into()), has_steps);
+    // A protected folder is not a failure: Windows asks for permission when the switch is approved (see mf_core::elevate).
+    let protected = w1.as_ref().err().map(|e| mf_core::elevate::is_permission_denied(&mf_core::Error::Other(e.clone()))).unwrap_or(false);
+    if protected { p.checks.push(Check { name: "Can write to the mods folder".into(), ok: true, detail: "Protected folder: Windows will ask for your permission when you approve.".into() }); }
+    else { add(&mut p, "Can write to the mods folder", w1.is_ok(), w1.err().map(|e| format!("{} is not writable: {e}", mods_dir.display())).unwrap_or_else(|| "Writable.".into()), has_steps); }
     let w2 = can_write(env.backup_root);
     add(&mut p, "Can write to the backup location", w2.is_ok(), w2.err().map(|e| format!("{} is not writable: {e}", env.backup_root.display())).unwrap_or_else(|| "Writable.".into()), has_steps);
 

@@ -1,6 +1,7 @@
 //! Shared types and helpers used by every ModForge crate: errors, paths,
 //! settings definitions, path-safety checks, time and id helpers.
 
+pub mod elevate;
 pub mod error;
 pub mod ids;
 pub mod paths;

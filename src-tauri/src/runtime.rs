@@ -55,7 +55,7 @@ pub struct RuntimeStatus {
 #[serde(rename_all = "camelCase")]
 pub struct BundleInfo { version: String, asi_sha256: String, loader_version: Option<String>, loader_sha256: Option<String>, native_access: bool, editions: Vec<String>, known_builds: usize, commit: Option<String> }
 
-fn runtime_dir() -> PathBuf {
+pub(crate) fn runtime_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("ModForge").join("runtime")
 }
@@ -77,19 +77,22 @@ fn connect() -> std::io::Result<std::fs::File> { std::fs::OpenOptions::new().rea
 #[cfg(not(windows))]
 fn connect() -> std::io::Result<std::fs::File> { let _ = PIPE_NAME; Err(std::io::Error::new(std::io::ErrorKind::NotFound, "Named pipes are only available on Windows.")) }
 
-fn legacy_folder(st: &AppState) -> Option<PathBuf> {
+pub(crate) fn legacy_folder(st: &AppState) -> Option<PathBuf> {
     st.0.db.list_installations().ok()?.into_iter().find(|i| i.game_id == "gta5-legacy" && i.validated).map(|i| PathBuf::from(i.path))
 }
 
 /// The runtime bundle inside the installed app (or the source tree in development).
-fn load_bundle(app: &AppHandle) -> std::result::Result<Bundle, String> {
-    let dir = app.path().resolve("resources/runtime", tauri::path::BaseDirectory::Resource).ok().filter(|d| d.join("manifest.json").is_file())
+fn load_bundle(app: &AppHandle) -> std::result::Result<Bundle, String> { load_bundle_in(app.path().resolve("resources/runtime", tauri::path::BaseDirectory::Resource).ok()) }
+
+/// Same, from a known resource folder. The elevated helper has no app window, so it looks beside its own program file (which it shares with the app).
+pub(crate) fn load_bundle_in(resource_dir: Option<PathBuf>) -> std::result::Result<Bundle, String> {
+    let dir = resource_dir.filter(|d| d.join("manifest.json").is_file())
         .or_else(|| Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/runtime"))).filter(|d| d.join("manifest.json").is_file()))
         .ok_or_else(|| "This build of ModForge does not include the runtime.".to_string())?;
     Bundle::load(&dir, APP_VERSION).map_err(|e| e.to_string())
 }
 
-fn game_running() -> bool { running_processes().iter().any(|p| p.eq_ignore_ascii_case("GTA5.exe") || p.eq_ignore_ascii_case("GTA5_Enhanced.exe")) }
+pub(crate) fn game_running() -> bool { running_processes().iter().any(|p| p.eq_ignore_ascii_case("GTA5.exe") || p.eq_ignore_ascii_case("GTA5_Enhanced.exe")) }
 
 fn file_hash(p: &Path) -> Option<String> { std::fs::read(p).ok().map(|b| blake3::hash(&b).to_hex().to_string()) }
 
@@ -184,16 +187,38 @@ pub async fn runtime_plan(app: AppHandle, state: State<'_, AppState>, action: Ac
 /// Apply an action the user has approved. Re-plans, backs up, verifies and rolls back on failure.
 #[tauri::command]
 pub async fn runtime_apply(app: AppHandle, state: State<'_, AppState>, action: Action, approved: bool) -> CmdResult<String> {
+    if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
     let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
     let bundle = load_bundle(&app).map_err(Error::Invalid)?;
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
-        match installer::apply(action, approved, &folder, &bundle, &runtime_dir(), game_running(), &noop) {
-            Ok(a) => { st.0.activity("info", "runtime", &format!("Runtime {action:?}: {}", a.message)); Ok(a.message) }
-            Err(e) => { st.0.activity("warn", "runtime", &format!("Runtime {action:?} did not complete: {e}")); Err(e) }
-        }
-    }).await.map_err(|e| Error::Other(e.to_string()))?
+    let first = tauri::async_runtime::spawn_blocking(move || exec_action(&st, &bundle, &folder, action)).await.map_err(|e| Error::Other(e.to_string()))?;
+    crate::elevate::retry(&app, state.inner(), mf_core::elevate::Op::RuntimeAction { action: action_word(action).into() }, first).await
+}
+
+pub(crate) fn action_word(a: Action) -> &'static str { match a { Action::Install => "install", Action::Update => "update", Action::Repair => "repair", Action::Uninstall => "uninstall" } }
+pub(crate) fn action_from(w: &str) -> Option<Action> { match w { "install" => Some(Action::Install), "update" => Some(Action::Update), "repair" => Some(Action::Repair), "uninstall" => Some(Action::Uninstall), _ => None } }
+
+pub(crate) fn exec_action(st: &AppState, bundle: &Bundle, folder: &Path, action: Action) -> CmdResult<String> {
+    let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
+    match installer::apply(action, true, folder, bundle, &runtime_dir(), game_running(), &noop) {
+        Ok(a) => { st.0.activity("info", "runtime", &format!("Runtime {action:?}: {}", a.message)); Ok(a.message) }
+        Err(e) => { if !mf_core::elevate::is_permission_denied(&e) { st.0.activity("warn", "runtime", &format!("Runtime {action:?} did not complete: {e}")); } Err(e) }
+    }
+}
+
+pub(crate) fn exec_auto(st: &AppState, bundle: &Bundle, folder: &Path, typed: &str) -> CmdResult<String> {
+    let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
+    match installer::apply_auto(true, typed, folder, bundle, &runtime_dir(), game_running(), &noop) {
+        Ok(a) => { st.0.activity("info", "runtime", &format!("Install or update: {}", a.message)); Ok(a.message) }
+        Err(e) => { if !mf_core::elevate::is_permission_denied(&e) { st.0.activity("warn", "runtime", &format!("Install or update did not complete: {e}")); } Err(e) }
+    }
+}
+
+pub(crate) fn exec_loader_restore(st: &AppState) -> CmdResult<String> {
+    let folder = legacy_folder(st).ok_or_else(|| Error::Invalid("GTA V Legacy was not found.".into()))?;
+    let r = loader_switch::restore_previous(&folder, &runtime_dir(), game_running());
+    match &r { Ok(m) => st.0.activity("info", "runtime", &format!("Loader restore: {m}")), Err(e) => st.0.activity("warn", "runtime", &format!("Loader restore did not complete: {e}")) }
+    r
 }
 
 #[tauri::command]
@@ -214,20 +239,17 @@ pub async fn runtime_auto_plan(app: AppHandle, state: State<'_, AppState>) -> Cm
 /// Install or update the ModForge Loader and runtime together. A third-party loader is migrated only when `typed` is the confirm word.
 #[tauri::command]
 pub async fn runtime_auto_apply(app: AppHandle, state: State<'_, AppState>, approved: bool, typed: String) -> CmdResult<String> {
+    if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
     let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
     let bundle = load_bundle(&app).map_err(Error::Invalid)?;
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
-        match installer::apply_auto(approved, &typed, &folder, &bundle, &runtime_dir(), game_running(), &noop) {
-            Ok(a) => { st.0.activity("info", "runtime", &format!("Install or update: {}", a.message)); Ok(a.message) }
-            Err(e) => { st.0.activity("warn", "runtime", &format!("Install or update did not complete: {e}")); Err(e) }
-        }
-    }).await.map_err(|e| Error::Other(e.to_string()))?
+    let t2 = typed.clone();
+    let first = tauri::async_runtime::spawn_blocking(move || exec_auto(&st, &bundle, &folder, &t2)).await.map_err(|e| Error::Other(e.to_string()))?;
+    crate::elevate::retry(&app, state.inner(), mf_core::elevate::Op::RuntimeAuto { typed }, first).await
 }
 
 /// Whether ModForge is running as administrator (High integrity level). Computed once.
-fn is_elevated() -> bool {
+pub(crate) fn is_elevated() -> bool {
     static E: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *E.get_or_init(|| {
         #[cfg(windows)]
@@ -239,25 +261,6 @@ fn is_elevated() -> bool {
         #[cfg(not(windows))]
         { false }
     })
-}
-
-/// Restart ModForge with administrator rights (Windows shows its own permission prompt). Only exits this copy if the prompt was accepted.
-#[tauri::command]
-pub async fn runtime_restart_elevated(app: AppHandle) -> CmdResult<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let exe = std::env::current_exe().map_err(|e| Error::Io { context: "Could not find ModForge's own program".into(), source: e })?;
-        let path = exe.display().to_string().replace('\'', "''");
-        let ok = tauri::async_runtime::spawn_blocking(move || {
-            std::process::Command::new("powershell").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Start-Process -FilePath '{path}' -Verb RunAs")]).creation_flags(0x0800_0000).status().map(|s| s.success()).unwrap_or(false)
-        }).await.map_err(|e| Error::Other(e.to_string()))?;
-        if !ok { return Err(Error::Blocked("Windows did not start ModForge as administrator (the permission prompt was declined or could not be shown). Nothing was changed.".into())); }
-        app.exit(0);
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    { let _ = app; Err(Error::Other("Restarting as administrator is only available on Windows.".into())) }
 }
 
 fn redact(s: &str) -> String {
@@ -397,14 +400,10 @@ pub async fn loader_status(app: AppHandle, state: State<'_, AppState>) -> CmdRes
 }
 
 #[tauri::command]
-pub async fn loader_restore(state: State<'_, AppState>) -> CmdResult<String> {
-    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found.".into()))?;
+pub async fn loader_restore(app: AppHandle, state: State<'_, AppState>) -> CmdResult<String> {
     let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let r = loader_switch::restore_previous(&folder, &runtime_dir(), game_running());
-        match &r { Ok(m) => st.0.activity("info", "runtime", &format!("Loader restore: {m}")), Err(e) => st.0.activity("warn", "runtime", &format!("Loader restore did not complete: {e}")) }
-        r
-    }).await.map_err(|e| Error::Other(e.to_string()))?
+    let first = tauri::async_runtime::spawn_blocking(move || exec_loader_restore(&st)).await.map_err(|e| Error::Other(e.to_string()))?;
+    crate::elevate::retry(&app, state.inner(), mf_core::elevate::Op::LoaderRestore, first).await
 }
 
 /// Set (or clear, with `mode = null`) the loader's safe mode: "normal" | "modforge-only" | "pass-through". Takes effect on the next game start.

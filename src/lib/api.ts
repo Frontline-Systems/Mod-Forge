@@ -453,7 +453,6 @@ export const runtime = {
   openLogs: () => call<void>("runtime_open_logs"),
   autoPlan: () => call<RuntimeAutoPlan>("runtime_auto_plan"),
   autoApply: (typed: string) => call<string>("runtime_auto_apply", { approved: true, typed }),
-  restartElevated: () => call<void>("runtime_restart_elevated"),
   exportDiagnostics: () => call<string>("runtime_export_diagnostics"),
   safeMode: (on: boolean) => call<void>("runtime_safe_mode", { on }),
 };

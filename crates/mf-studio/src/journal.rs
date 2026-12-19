@@ -59,7 +59,7 @@ pub fn commit(dest: &Path) -> Result<()> {
     std::fs::rename(tmp_path(dest), dest).ctx(|| format!("Could not place {}", dest.display()))
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RevertReport {
     pub removed: u64,

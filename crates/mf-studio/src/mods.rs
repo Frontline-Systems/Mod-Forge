@@ -291,7 +291,7 @@ pub fn plan_install(db: &Db, mod_id: &str, game_id: &str, game_dir: &Path) -> Re
     Ok(InstallPlan { id: ids::new_id(), mod_id: rec.id, mod_name: rec.name, game_id: game_id.to_string(), mods_dir, items, free_space: free, warnings, blocked_reason })
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallResult {
     pub operation_id: String,

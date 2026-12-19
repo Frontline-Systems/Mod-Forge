@@ -68,10 +68,7 @@ export function RuntimeCentre() {
 
   const reviewPanel = auto && (
     <Panel title={`${auto.label}: review`} aside={auto.blocked ? <Pill tone="bad">Cannot proceed</Pill> : <Pill tone="warn">Needs your approval</Pill>}>
-      {auto.blocked ? <>
-        <p>{auto.blocked}</p>
-        {auto.needsAdmin && <p className="small faint">{s.elevated ? "ModForge is already running as administrator, so something else is blocking this folder. Nothing was changed. Use Export diagnostics (Advanced tab)." : "This folder needs administrator permission. Restarting ModForge as administrator shows a standard Windows permission prompt. Nothing has been changed."}</p>}
-      </> : <>
+      {auto.blocked ? <p>{auto.blocked}</p> : <>
         <p className="faint small">ModForge will:</p>
         <ul>{auto.steps.map((x) => <li key={x}>{x}</li>)}</ul>
         {auto.needsMigrationApproval && (
@@ -84,8 +81,7 @@ export function RuntimeCentre() {
       </>}
       {auto.warnings.length > 0 && <ul className="small" style={{ color: "var(--warn, #e0a030)" }}>{auto.warnings.map((x) => <li key={x}>{x}</li>)}</ul>}
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-        {auto.blocked && auto.needsAdmin && !s.elevated && <Button variant="primary" disabled={busy} onClick={() => wrap(async () => { await runtime.restartElevated(); })}>Restart as administrator</Button>}
-        {!auto.blocked && <Button variant="primary" disabled={busy} onClick={approveAuto}>Approve and {auto.needsMigrationApproval && typed === auto.confirmWord ? "migrate and install" : "install"}</Button>}
+        {!auto.blocked && <Button variant="primary" disabled={busy} onClick={approveAuto}>{auto.needsAdmin ? "Approve (Windows will ask permission)" : "Approve"} and {auto.needsMigrationApproval && typed === auto.confirmWord ? "migrate and install" : "install"}</Button>}
         <Button onClick={() => setAuto(null)}>{auto.blocked ? "Close" : "Cancel"}</Button>
       </div>
     </Panel>
@@ -216,7 +212,7 @@ export function RuntimeCentre() {
         <Panel title="Game and installation">
           <Row k="GTA V Legacy folder">{s.gameFolder ?? "Not found. Add it under Games."}</Row>
           <Row k="Game process">{s.gameRunning ?? "Not running"}</Row>
-          <Row k="ModForge permissions">{s.elevated ? "Running as administrator" : "Standard permissions (asks for administrator only if the game folder needs it)"}</Row>
+          <Row k="ModForge permissions">{s.elevated ? "Running as administrator" : "Standard permissions. Windows is asked for permission only for the one operation that needs it, and only if you decline nothing changes"}</Row>
           {ins && <>
             <Row k="Runtime in game folder">{ins.runtime}{ins.installedVersion ? ` (record: v${ins.installedVersion})` : ""}</Row>
             <Row k="Loader (dinput8.dll)">{KIND_LABEL[ins.loader]}</Row>

@@ -32,3 +32,6 @@ mf-artwork.workspace = true
 mf-saves.workspace = true
 blake3.workspace = true
 mf-runtime = { path = "../crates/mf-runtime" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry"] }

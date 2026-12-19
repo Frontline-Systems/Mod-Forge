@@ -89,7 +89,7 @@ pub fn write_probe(dir: &Path) -> std::io::Result<()> {
 /// Plain-language reading of the Windows errors people actually hit when writing into a game folder.
 pub fn explain_io(e: &std::io::Error) -> String {
     match e.raw_os_error() {
-        Some(5) => "Windows denied permission to write to this folder (error 5). Restarting ModForge as administrator usually fixes this.".into(),
+        Some(5) => "Windows denied permission to write to this folder (error 5), even with administrator permission. Another program (or a security tool) may be protecting it.".into(),
         Some(32) | Some(33) => "A file is in use by another program (error 32/33). Close GTA V, the Rockstar launcher and any mod tools, then try again.".into(),
         Some(112) => "There is not enough free disk space (error 112).".into(),
         Some(3) | Some(2) => "A folder or file was not found (error 2/3). Check that the game folder still exists.".into(),
@@ -98,6 +98,12 @@ pub fn explain_io(e: &std::io::Error) -> String {
         None => format!("{e}."),
     }
 }
+
+/// Shown in a plan when the game folder is protected. The elevated helper (see mf_core::elevate) handles it after the person approves.
+pub const ADMIN_NOTE: &str = "The game folder is protected, so Windows will ask for your permission when you approve. Only this operation runs with administrator rights, and only for as long as it takes. If you decline, nothing is changed.";
+
+/// What an operation returns when it needs permission it does not have. The caller (not this crate) decides whether to ask Windows for it.
+pub fn permission_needed() -> Error { Error::Io { context: "The game folder is protected".into(), source: std::io::Error::from(std::io::ErrorKind::PermissionDenied) } }
 
 pub fn is_access_denied(e: &std::io::Error) -> bool { e.raw_os_error() == Some(5) || (e.raw_os_error().is_none() && e.kind() == std::io::ErrorKind::PermissionDenied) }
 
@@ -147,10 +153,15 @@ pub fn plan_with(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &P
         None => { block(&mut p, "This folder does not contain GTA5.exe."); return p; }
     }
     if !ins.writable {
-        p.needs_admin = ins.write_denied;
-        let why = ins.write_problem.clone().unwrap_or_else(|| "ModForge cannot write to the game folder.".into());
-        block(&mut p, &format!("{why} Nothing was changed."));
-        return p;
+        if ins.write_denied {
+            // Not a dead end: the game folder is protected, so Windows will ask for permission when the person approves.
+            p.needs_admin = true;
+            p.warnings.push(ADMIN_NOTE.into());
+        } else {
+            let why = ins.write_problem.clone().unwrap_or_else(|| "ModForge cannot write to the game folder.".into());
+            block(&mut p, &format!("{why} Nothing was changed."));
+            return p;
+        }
     }
     if !ins.stale_temp_files.is_empty() { p.steps.push(format!("Remove leftover temporary files from an interrupted install ({})", ins.stale_temp_files.join(", "))); }
     use FileState::*;
@@ -205,7 +216,7 @@ pub fn apply(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle, d
 
 /// What the person sees when something fails: Windows errors in plain words, never a bare "os error 5".
 fn explain_error(e: Error) -> Error {
-    match e { Error::Io { context, source } => Error::Other(format!("{context}: {}", explain_io(&source))), other => other }
+    match e { Error::Io { context, source } if !(source.raw_os_error().is_none() && source.kind() == std::io::ErrorKind::PermissionDenied) => Error::Other(format!("{context}: {}", explain_io(&source))), other => other }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -218,6 +229,7 @@ fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle,
     if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
     let pl = plan_with(action, game_dir, bundle, data_root, game_running, probe);
     if let Some(b) = pl.blocked { return Err(Error::Blocked(b)); }
+    if pl.needs_admin { return Err(permission_needed()); }
     for n in stale_temp(game_dir) { let _ = std::fs::remove_file(game_dir.join(n)); }
     std::fs::create_dir_all(data_root).map_err(|e| io("Could not create the ModForge runtime folder", e))?;
     let bdir = data_root.join("backups").join(stamp());
@@ -334,7 +346,10 @@ pub fn plan_auto_with(game_dir: &Path, bundle: &Bundle, data_root: &Path, game_r
     // safety checks shared by everything below
     if game_running { a.blocked = Some("Close GTA V first. Nothing is installed, replaced or removed while the game runs.".into()); return a; }
     match ins.edition.as_deref() { Some("legacy") => {}, Some(_) => { a.blocked = Some("Only GTA V Legacy is supported at present.".into()); return a; } None => { a.blocked = Some("This folder does not contain GTA5.exe.".into()); return a; } }
-    if let Err(e) = probe(game_dir) { a.needs_admin = is_access_denied(&e); a.blocked = Some(format!("{} Nothing was changed.", explain_io(&e))); return a; }
+    if let Err(e) = probe(game_dir) {
+        if is_access_denied(&e) { a.needs_admin = true; a.warnings.push(ADMIN_NOTE.into()); }
+        else { a.blocked = Some(format!("{} Nothing was changed.", explain_io(&e))); return a; }
+    }
     if loader_action != LoaderAction::None {
         let lp = ls::plan_with(game_dir, bundle, data_root, game_running, probe);
         if let Some(b) = lp.blocked { a.blocked = Some(b); return a; }
@@ -364,6 +379,7 @@ pub fn apply_auto_with(approved: bool, typed: &str, game_dir: &Path, bundle: &Bu
     if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
     let pl = plan_auto_with(game_dir, bundle, data_root, game_running, probe);
     if let Some(b) = pl.blocked.clone() { return Err(Error::Blocked(b)); }
+    if pl.needs_admin && !pl.up_to_date { return Err(permission_needed()); }
     if pl.up_to_date { return Ok(Applied { message: "Everything is already up to date and verified.".into(), backup_dir: None }); }
     let migrate_approved = pl.loader_action != LoaderAction::Migrate || typed == ls::CONFIRM_WORD;
     let do_loader = pl.loader_action != LoaderAction::None && migrate_approved;
@@ -614,15 +630,25 @@ mod tests {
     fn denied(_: &Path) -> std::io::Result<()> { Err(std::io::Error::from_raw_os_error(5)) }
 
     #[test]
-    fn access_denied_is_caught_before_anything_changes_and_asks_for_administrator() {
+    fn a_protected_folder_is_not_a_dead_end_but_nothing_changes_until_permission_is_given() {
         let e = env(); let b = bundle(b"asi", Some(b"ldr"));
+        // plans say Windows will ask; they are not blocked
         let p = plan_with(Action::Install, e.game.path(), &b, e.data.path(), false, &denied);
-        assert!(p.needs_admin && p.blocked.as_deref().unwrap().contains("administrator"), "{:?}", p.blocked);
+        assert!(p.needs_admin && p.blocked.is_none() && p.warnings.iter().any(|w| w.contains("Windows will ask")), "{:?}", p);
         assert!(!p.inspection.writable && p.inspection.write_denied);
+        let ap = plan_auto_with(e.game.path(), &b, e.data.path(), false, &denied);
+        assert!(ap.needs_admin && ap.blocked.is_none() && !ap.steps.is_empty());
+        // applying without permission returns the marker error the caller turns into an elevated retry, and changes nothing
         let r = apply_with(Action::Install, true, e.game.path(), &b, e.data.path(), false, &ok, &denied);
-        assert!(r.is_err());
+        assert!(mf_core::elevate::is_permission_denied(&r.unwrap_err()));
+        let r = apply_auto_with(true, "", e.game.path(), &b, e.data.path(), false, &ok, &denied);
+        assert!(mf_core::elevate::is_permission_denied(&r.unwrap_err()));
         assert!(!e.game.path().join(ASI_NAME).exists() && !e.game.path().join(LOADER_NAME).exists());
-        assert!(!e.data.path().join("backups").exists(), "no backup folder should be made for a blocked action");
+        assert!(!e.data.path().join("backups").exists(), "no backup folder should be made when permission is missing");
+        // the same plan, once writable (what the elevated helper sees), proceeds normally and needs no admin
+        assert!(!plan_auto(e.game.path(), &b, e.data.path(), false).needs_admin);
+        auto(&e, &b).unwrap();
+        assert!(e.game.path().join(ASI_NAME).exists());
     }
 
     #[test]
