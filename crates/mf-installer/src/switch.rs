@@ -295,7 +295,7 @@ fn trim_automatic(db: &Db, game_id: &str) -> Result<()> {
 pub fn apply(db: &Db, plan_in: &ApplyPlan, env: &Env, confirmed: bool, progress: &mut dyn FnMut(&Progress)) -> Result<SwitchResult> {
     if !confirmed { return Err(Error::Blocked("Switching profile needs explicit confirmation".into())); }
     if let Some(b) = plan_in.blockers.first() { return Err(Error::Blocked(b.clone())); }
-    let _txn_lock = lock::acquire(&format!("profile-switch:{}", plan_in.game_id))?;
+    let _txn_lock = lock::acquire(&format!("profile-switch:{}:{}", plan_in.game_id, env.game_dir.to_string_lossy()))?;
     // Re-plan: the machine and the installed set may have changed since the preview.
     let now = plan(db, &plan_in.profile_id, env)?;
     if let Some(b) = now.blockers.first() { return Err(Error::Blocked(b.clone())); }
