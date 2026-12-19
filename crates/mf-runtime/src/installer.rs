@@ -21,9 +21,6 @@ pub enum Action { Install, Update, Repair, Uninstall }
 #[serde(rename_all = "camelCase")]
 pub enum FileState { Missing, Current, OlderOurs, Modified, Foreign }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LoaderState { Missing, Bundled, Other }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -41,7 +38,7 @@ pub struct Inspection {
     pub folder: String,
     pub edition: Option<String>,
     pub runtime: FileState,
-    pub loader: LoaderState,
+    pub loader: crate::loader_switch::Kind,
     pub other_proxies: Vec<String>,
     pub existing_mods: Vec<String>,
     pub other_asi_files: Vec<String>,
@@ -54,6 +51,9 @@ pub struct Inspection {
     pub write_denied: bool,
     /// Leftover temporary files from an interrupted install (ours only).
     pub stale_temp_files: Vec<String>,
+    /// A runtime file is present but is not byte-identical to the bundled one, whoever put it there (even with no install record).
+    #[serde(default)]
+    pub runtime_outdated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -117,11 +117,7 @@ pub fn inspect_with(game_dir: &Path, bundle: &Bundle, data_root: &Path, probe: &
         Some(h) if h == bundle.manifest.asi.sha256 => FileState::Current,
         Some(h) => match &rec { Some(r) if r.asi_sha256 == h => FileState::OlderOurs, Some(_) => FileState::Modified, None => FileState::Foreign },
     };
-    let loader = match hash_of(&game_dir.join(LOADER_NAME)) {
-        None => LoaderState::Missing,
-        Some(h) if bundle.manifest.loader.as_ref().map(|l| l.file.sha256 == h).unwrap_or(false) => LoaderState::Bundled,
-        Some(_) => LoaderState::Other,
-    };
+    let loader = crate::loader_switch::classify(game_dir, bundle, data_root).0;
     let write_result = probe(game_dir);
     Inspection {
         folder: game_dir.display().to_string(), edition, runtime, loader,
@@ -133,6 +129,7 @@ pub fn inspect_with(game_dir: &Path, bundle: &Bundle, data_root: &Path, probe: &
         write_problem: write_result.as_ref().err().map(explain_io),
         write_denied: write_result.as_ref().err().map(is_access_denied).unwrap_or(false),
         stale_temp_files: stale_temp(game_dir),
+        runtime_outdated: !matches!(runtime, FileState::Missing | FileState::Current),
     }
 }
 
@@ -176,17 +173,8 @@ pub fn plan_with(action: Action, game_dir: &Path, bundle: &Bundle, data_root: &P
         (Action::Uninstall, _) => { p.backups.push(ASI_NAME.into()); p.steps.push(format!("Move {ASI_NAME} out of the game folder (a copy is kept)")); }
     }
     if p.blocked.is_some() { return p; }
-    if matches!(action, Action::Install | Action::Update | Action::Repair) {
-        match (ins.loader, &bundle.loader) {
-            (LoaderState::Missing, Some(_)) => {
-                let l = bundle.manifest.loader.as_ref();
-                p.steps.push(format!("Add the bundled ASI loader ({LOADER_NAME}, Ultimate ASI Loader {}, {} licence); no loader is present", l.map(|l| l.version.as_str()).unwrap_or("?"), l.map(|l| l.licence.as_str()).unwrap_or("?")));
-            }
-            (LoaderState::Missing, None) => p.warnings.push(format!("No ASI loader ({LOADER_NAME}) is present and none is bundled. GTA V will not load the runtime until you add one (see the test guide).")),
-            (LoaderState::Other, _) => p.warnings.push(format!("An existing {LOADER_NAME} was found and will not be touched. If it is an ASI loader the runtime will use it.")),
-            (LoaderState::Bundled, _) => {}
-        }
-        if !ins.other_proxies.is_empty() { p.warnings.push(format!("Other proxy DLLs are present ({}). If more than one is an ASI loader, plugins may load twice.", ins.other_proxies.join(", "))); }
+    if matches!(action, Action::Install | Action::Update | Action::Repair) && !ins.other_proxies.is_empty() {
+        p.warnings.push(format!("Other proxy DLLs are present ({}). If more than one is an ASI loader, plugins may load twice.", ins.other_proxies.join(", ")));
     }
     if !ins.existing_mods.is_empty() { p.warnings.push(format!("Existing mods left untouched: {}.", ins.existing_mods.join(", "))); }
     if action == Action::Uninstall { p.warnings.push("The ASI loader and other mods stay in place.".into()); }
@@ -234,7 +222,6 @@ fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle,
     let bdir = data_root.join("backups").join(stamp());
     std::fs::create_dir_all(&bdir).map_err(|e| io("Could not create the backup folder", e))?;
     let asi_path = game_dir.join(ASI_NAME);
-    let loader_path = game_dir.join(LOADER_NAME);
     let prev_record = read_record(data_root);
 
     // 1. back up whatever will be replaced or removed, and verify the copy
@@ -246,8 +233,7 @@ fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle,
         backed = Some(to);
     }
     let prior_bytes = std::fs::read(&asi_path).ok();
-    let loader_was_missing = !loader_path.exists();
-    let mut wrote_loader = false;
+    let wrote_loader = false; // the loader is handled by loader_switch (apply_auto), never here
 
     let result: Result<()> = (|| {
         match action {
@@ -257,7 +243,6 @@ fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle,
             }
             _ => {
                 write_verified(&asi_path, &bundle.asi, after)?;
-                if let (true, Some(l)) = (loader_was_missing, &bundle.loader) { wrote_loader = true; write_verified(&loader_path, l, after)?; }
             }
         }
         Ok(())
@@ -266,7 +251,6 @@ fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle,
     if let Err(e) = result {
         // roll back to exactly what was there before
         match &prior_bytes { Some(b) => { let _ = std::fs::write(&asi_path, b); } None => { let _ = std::fs::remove_file(&asi_path); } }
-        if wrote_loader { let _ = std::fs::remove_file(&loader_path); }
         let shown = match &e { Error::Io { context, source } => format!("{context}: {}", explain_io(source)), other => other.to_string() };
         return Err(Error::Other(format!("{shown} Everything was rolled back; your files are as they were.")));
     }
@@ -277,17 +261,130 @@ fn apply_inner(action: Action, approved: bool, game_dir: &Path, bundle: &Bundle,
         _ => {
             if hash_of(&asi_path).as_deref() != Some(&bundle.manifest.asi.sha256) {
                 match &prior_bytes { Some(b) => { let _ = std::fs::write(&asi_path, b); } None => { let _ = std::fs::remove_file(&asi_path); } }
-                if wrote_loader { let _ = std::fs::remove_file(&loader_path); }
                 return Err(Error::Other("The installed file did not match the bundle after writing. Rolled back.".into()));
             }
             // keep the first backup of a foreign file so uninstall can restore it
             let foreign = prev_record.as_ref().and_then(|r| r.replaced_backup.clone()).or_else(|| if pl.inspection.runtime == FileState::Foreign || pl.inspection.runtime == FileState::Modified { backed.as_ref().map(|p| p.display().to_string()) } else { None });
-            let rec = Record { version: bundle.manifest.runtime_version.clone(), asi_sha256: bundle.manifest.asi.sha256.clone(), replaced_backup: foreign, loader_installed_by_us: wrote_loader || prev_record.map(|r| r.loader_installed_by_us).unwrap_or(false) };
-            std::fs::write(data_root.join(RECORD), serde_json::to_vec_pretty(&rec).unwrap_or_default()).map_err(|e| io("Could not save the install record", e))?;
+            let rec = Record { version: bundle.manifest.runtime_version.clone(), asi_sha256: bundle.manifest.asi.sha256.clone(), replaced_backup: foreign, loader_installed_by_us: prev_record.map(|r| r.loader_installed_by_us).unwrap_or(false) || wrote_loader };
+            if let Err(e) = std::fs::write(data_root.join(RECORD), serde_json::to_vec_pretty(&rec).unwrap_or_default()) {
+                // the file is in place but ModForge could not record it: put everything back so state and record never disagree
+                match &prior_bytes { Some(b) => { let _ = std::fs::write(&asi_path, b); } None => { let _ = std::fs::remove_file(&asi_path); } }
+                return Err(Error::Other(format!("Could not save the install record: {}. Everything was rolled back; your files are as they were.", explain_io(&e))));
+            }
             format!("{} complete and verified.", match action { Action::Install => "Install", Action::Update => "Update", _ => "Repair" })
         }
     };
     Ok(Applied { message: msg, backup_dir: Some(bdir) })
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// One "Install or update" action for both components: the ModForge Loader (dinput8.dll) and the ModForge Core Runtime (.asi).
+// It looks at what is really in the game folder and does the right thing for each, as one verified unit that rolls back together.
+//   loader: missing -> install; older ModForge build -> update; third-party -> *migration*, only with typed approval and a verified backup
+//   runtime: missing -> install; older / foreign / modified -> replace with the bundled copy (backed up first); current -> nothing
+// ---------------------------------------------------------------------------------------------------------------------------
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoaderAction { None, Install, Update, Migrate }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoPlan {
+    /// What will happen to the runtime file, or `None` when it is already current.
+    pub runtime_action: Option<Action>,
+    pub loader_action: LoaderAction,
+    /// A third-party dinput8.dll is present. Migrating replaces it (after a verified backup) and needs the typed word.
+    pub needs_migration_approval: bool,
+    pub confirm_word: String,
+    /// Plain-words summary of the decision ("Install", "Update", "Already up to date").
+    pub label: String,
+    pub up_to_date: bool,
+    pub steps: Vec<String>,
+    pub warnings: Vec<String>,
+    pub blocked: Option<String>,
+    pub needs_admin: bool,
+    pub inspection: Inspection,
+}
+
+pub fn plan_auto(game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool) -> AutoPlan { plan_auto_with(game_dir, bundle, data_root, game_running, &write_probe) }
+
+pub fn plan_auto_with(game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, probe: &dyn Fn(&Path) -> std::io::Result<()>) -> AutoPlan {
+    use crate::loader_switch::{self as ls, Kind};
+    let ins = inspect_with(game_dir, bundle, data_root, probe);
+    let runtime_action = match ins.runtime { FileState::Missing => Some(Action::Install), FileState::OlderOurs => Some(Action::Update), FileState::Foreign | FileState::Modified => Some(Action::Repair), FileState::Current => None };
+    let loader_action = match ins.loader { Kind::Missing => LoaderAction::Install, Kind::ModforgeOlder => LoaderAction::Update, Kind::Foreign => LoaderAction::Migrate, Kind::Modforge => LoaderAction::None };
+    // a third-party loader still loads our runtime, so the runtime may be installed without migrating; the migration is offered separately
+    let up_to_date = runtime_action.is_none() && matches!(loader_action, LoaderAction::None);
+    let label = match (runtime_action, loader_action) {
+        (None, LoaderAction::None) => "Everything is up to date",
+        (None, LoaderAction::Install) => "Install ModForge Loader",
+        (None, LoaderAction::Update) => "Update ModForge Loader",
+        (None, LoaderAction::Migrate) => "Migrate to the ModForge Loader",
+        (Some(Action::Install), LoaderAction::Install) => "Install ModForge Loader and runtime",
+        (Some(_), LoaderAction::Install) => "Install ModForge Loader and update runtime",
+        (Some(_), LoaderAction::Update) => "Update ModForge Loader and runtime",
+        (Some(Action::Install), _) => "Install runtime",
+        (Some(Action::Update), _) => "Update runtime",
+        (Some(_), _) => "Replace the runtime file (backed up first)",
+    }.to_string();
+    let mut a = AutoPlan { runtime_action, loader_action, needs_migration_approval: loader_action == LoaderAction::Migrate, confirm_word: ls::CONFIRM_WORD.into(), label, up_to_date, steps: vec![], warnings: vec![], blocked: None, needs_admin: false, inspection: ins.clone() };
+    if bundle.modforge_loader.is_none() { a.blocked = Some("This build of ModForge does not include the ModForge Loader.".into()); return a; }
+    if up_to_date { return a; }
+    // safety checks shared by everything below
+    if game_running { a.blocked = Some("Close GTA V first. Nothing is installed, replaced or removed while the game runs.".into()); return a; }
+    match ins.edition.as_deref() { Some("legacy") => {}, Some(_) => { a.blocked = Some("Only GTA V Legacy is supported at present.".into()); return a; } None => { a.blocked = Some("This folder does not contain GTA5.exe.".into()); return a; } }
+    if let Err(e) = probe(game_dir) { a.needs_admin = is_access_denied(&e); a.blocked = Some(format!("{} Nothing was changed.", explain_io(&e))); return a; }
+    if loader_action != LoaderAction::None {
+        let lp = ls::plan_with(game_dir, bundle, data_root, game_running, probe);
+        if let Some(b) = lp.blocked { a.blocked = Some(b); return a; }
+        a.steps.extend(lp.steps.into_iter().filter(|s| !s.starts_with("Verify the new file")));
+        a.warnings.extend(lp.warnings);
+    }
+    if let Some(act) = runtime_action {
+        let rp = plan_with(act, game_dir, bundle, data_root, game_running, probe);
+        if let Some(b) = rp.blocked { a.blocked = Some(b); return a; }
+        a.steps.extend(rp.steps); a.warnings.extend(rp.warnings);
+    }
+    a.steps.push("Verify every written file by its hash; roll everything back together if any step fails".into());
+    a.warnings.push("Your settings, other mods and earlier backups are not touched.".into());
+    a.warnings.dedup();
+    a
+}
+
+/// Apply the automatic action as one unit: if a later step fails, the earlier ones are put back.
+/// A third-party loader is migrated only when `typed` equals the confirm word; otherwise it is left exactly as it is and only the runtime is handled.
+pub fn apply_auto(approved: bool, typed: &str, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, after: AfterWrite) -> Result<Applied> {
+    apply_auto_with(approved, typed, game_dir, bundle, data_root, game_running, after, &write_probe)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_auto_with(approved: bool, typed: &str, game_dir: &Path, bundle: &Bundle, data_root: &Path, game_running: bool, after: AfterWrite, probe: &dyn Fn(&Path) -> std::io::Result<()>) -> Result<Applied> {
+    use crate::loader_switch as ls;
+    if !approved { return Err(Error::Blocked("This needs your approval first.".into())); }
+    let pl = plan_auto_with(game_dir, bundle, data_root, game_running, probe);
+    if let Some(b) = pl.blocked.clone() { return Err(Error::Blocked(b)); }
+    if pl.up_to_date { return Ok(Applied { message: "Everything is already up to date and verified.".into(), backup_dir: None }); }
+    let migrate_approved = pl.loader_action != LoaderAction::Migrate || typed == ls::CONFIRM_WORD;
+    let do_loader = pl.loader_action != LoaderAction::None && migrate_approved;
+    let loader_path = game_dir.join(LOADER_NAME);
+    let prior_loader = std::fs::read(&loader_path).ok();
+    let switch_record = data_root.join("loader-switch.json");
+    let prior_switch_record = std::fs::read(&switch_record).ok();
+    let restore_loader = || {
+        match &prior_loader { Some(b) => { let _ = std::fs::write(&loader_path, b); } None => { let _ = std::fs::remove_file(&loader_path); } }
+        match &prior_switch_record { Some(b) => { let _ = std::fs::write(&switch_record, b); } None => { let _ = std::fs::remove_file(&switch_record); } }
+    };
+    let mut parts: Vec<String> = vec![];
+    if do_loader { parts.push(ls::apply(true, typed, game_dir, bundle, data_root, game_running, after).map_err(explain_error)?); }
+    let mut backup_dir = None;
+    if let Some(act) = pl.runtime_action {
+        match apply_with(act, true, game_dir, bundle, data_root, game_running, after, probe) {
+            Ok(done) => { parts.push(done.message); backup_dir = done.backup_dir; }
+            Err(e) => { if do_loader { restore_loader(); } return Err(match e { Error::Other(m) if do_loader => Error::Other(format!("{m} The loader change was put back as well.")), o => o }); }
+        }
+    }
+    if pl.loader_action == LoaderAction::Migrate && !migrate_approved { parts.push(format!("The existing {LOADER_NAME} was left untouched (it is not ModForge's). Type {} to migrate to the ModForge Loader.", ls::CONFIRM_WORD)); }
+    Ok(Applied { message: parts.join(" "), backup_dir })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -313,18 +410,23 @@ pub fn verify(game_dir: &Path, bundle: &Bundle) -> Vec<VerifyItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bundle::{BundleManifest, Compat, FileEntry, LoaderEntry, SCHEMA};
+    use crate::bundle::{BundleManifest, Compat, FileEntry, SCHEMA};
 
-    fn manifest(asi: &[u8], loader: Option<&[u8]>) -> BundleManifest {
+    /// A stand-in ModForge Loader: every real build carries these strings, which is how older builds are recognised.
+    fn loader_bytes(tag: &str) -> Vec<u8> { format!("MZ--ModForge Loader--modforge_runtime.asi--DirectInput8Create--{tag}").into_bytes() }
+    fn manifest_with(asi: &[u8], tag: &str) -> BundleManifest {
+        let l = loader_bytes(tag);
         BundleManifest {
             schema: SCHEMA, runtime_version: "1.0.0".into(), protocol: crate::protocol::PROTOCOL_VERSION,
             asi: FileEntry { name: ASI_NAME.into(), sha256: sha256_hex(asi), size: asi.len() as u64 },
-            loader: loader.map(|l| LoaderEntry { file: FileEntry { name: LOADER_NAME.into(), sha256: sha256_hex(l), size: l.len() as u64 }, version: "t".into(), licence: "MIT".into(), licence_file: "LICENSE-loader.txt".into() }),
+            loader: None,
             compat: Compat { game: "gta5".into(), editions: vec!["legacy".into()], known_builds: vec![], native_access: false, requires_loader: true },
-            modforge_loader: None, commit: None,
+            modforge_loader: Some(crate::bundle::OwnLoaderEntry { file: FileEntry { name: "modforge-loader.dll".into(), sha256: sha256_hex(&l), size: l.len() as u64 }, version: tag.into() }), commit: None,
         }
     }
-    fn bundle(asi: &[u8], loader: Option<&[u8]>) -> Bundle { Bundle { manifest: manifest(asi, loader), asi: asi.to_vec(), loader: loader.map(|l| l.to_vec()), modforge_loader: None, notices: loader.map(|_| "notices".to_string()) } }
+    fn bundle_tag(asi: &[u8], tag: &str) -> Bundle { Bundle { manifest: manifest_with(asi, tag), asi: asi.to_vec(), loader: None, modforge_loader: Some(loader_bytes(tag)), notices: None } }
+    /// `_l` is unused: Ultimate ASI Loader is no longer bundled. Kept so the older tests read the same.
+    fn bundle(asi: &[u8], _l: Option<&[u8]>) -> Bundle { bundle_tag(asi, "v1") }
     struct Env { game: tempfile::TempDir, data: tempfile::TempDir }
     fn env() -> Env { let e = Env { game: tempfile::tempdir().unwrap(), data: tempfile::tempdir().unwrap() }; std::fs::write(e.game.path().join("GTA5.exe"), b"MZ").unwrap(); e }
     fn ok(_: &Path) -> Result<()> { Ok(()) }
@@ -335,7 +437,7 @@ mod tests {
     fn fresh_install_verifies_and_uninstall_removes() {
         let e = env(); let b = bundle(b"v1-asi", None);
         let p = plan(Action::Install, e.game.path(), &b, e.data.path(), false);
-        assert!(p.blocked.is_none() && p.warnings.iter().any(|w| w.contains("No ASI loader")));
+        assert!(p.blocked.is_none());
         run(Action::Install, &e, &b).unwrap();
         assert_eq!(read(&e, ASI_NAME), b"v1-asi");
         assert!(verify(e.game.path(), &b).iter().any(|i| i.name == ASI_NAME && i.status == "ok"));
@@ -396,29 +498,41 @@ mod tests {
     }
 
     #[test]
-    fn existing_loader_is_never_replaced_even_if_one_is_bundled() {
+    fn a_third_party_loader_is_never_replaced_by_runtime_actions_or_by_auto_without_the_typed_word() {
         let e = env(); std::fs::write(e.game.path().join(LOADER_NAME), b"script-hook-loader").unwrap();
-        let b = bundle(b"asi", Some(b"our-loader"));
+        let b = bundle(b"asi", None);
         let p = plan(Action::Install, e.game.path(), &b, e.data.path(), false);
-        assert_eq!(p.inspection.loader, LoaderState::Other);
-        assert!(!p.steps.iter().any(|s| s.contains("bundled ASI loader")));
+        assert_eq!(p.inspection.loader, crate::loader_switch::Kind::Foreign);
         run(Action::Install, &e, &b).unwrap();
         assert_eq!(read(&e, LOADER_NAME), b"script-hook-loader");
+        // auto: runtime handled, loader offered but untouched
+        let e2 = env(); std::fs::write(e2.game.path().join(LOADER_NAME), b"script-hook-loader").unwrap();
+        let pa = plan_auto(e2.game.path(), &b, e2.data.path(), false);
+        assert!(pa.needs_migration_approval && pa.loader_action == LoaderAction::Migrate && pa.confirm_word == "REPLACE");
+        let done = apply_auto(true, "", e2.game.path(), &b, e2.data.path(), false, &ok).unwrap();
+        assert!(done.message.contains("left untouched"), "{}", done.message);
+        assert_eq!(read(&e2, LOADER_NAME), b"script-hook-loader");
+        assert_eq!(read(&e2, ASI_NAME), b"asi");
+        // typed word migrates, with a verified backup of the original
+        apply_auto(true, "REPLACE", e2.game.path(), &b, e2.data.path(), false, &ok).unwrap();
+        assert_eq!(read(&e2, LOADER_NAME), loader_bytes("v1"));
+        let backups: Vec<_> = std::fs::read_dir(e2.data.path().join("loader-backups")).unwrap().flatten().collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(std::fs::read(backups[0].path().join(LOADER_NAME)).unwrap(), b"script-hook-loader");
     }
 
     #[test]
-    fn missing_loader_is_added_only_when_bundled_and_rolled_back_with_the_runtime() {
-        let e = env(); let b = bundle(b"asi", Some(b"our-loader"));
-        let p = plan(Action::Install, e.game.path(), &b, e.data.path(), false);
-        assert!(p.steps.iter().any(|s| s.contains("bundled ASI loader")));
-        // failure after the second write must remove both
-        let count = std::cell::Cell::new(0);
-        let fail_second = |_: &Path| -> Result<()> { count.set(count.get() + 1); if count.get() == 2 { Err(Error::Other("boom".into())) } else { Ok(()) } };
-        assert!(apply(Action::Install, true, e.game.path(), &b, e.data.path(), false, &fail_second).is_err());
+    fn auto_installs_the_loader_and_runtime_together_and_rolls_both_back_on_failure() {
+        let e = env(); let b = bundle(b"asi", None);
+        let p = plan_auto(e.game.path(), &b, e.data.path(), false);
+        assert_eq!((p.runtime_action, p.loader_action, p.label.as_str()), (Some(Action::Install), LoaderAction::Install, "Install ModForge Loader and runtime"));
+        // failure after the runtime write (the loader was already written) removes both
+        let fail_on_runtime = |dest: &Path| -> Result<()> { if dest.file_name().map(|n| n == "modforge_runtime.mf-new" || n == ASI_NAME).unwrap_or(false) { Err(Error::Other("boom".into())) } else { Ok(()) } };
+        assert!(apply_auto(true, "", e.game.path(), &b, e.data.path(), false, &fail_on_runtime).is_err());
         assert!(!e.game.path().join(ASI_NAME).exists() && !e.game.path().join(LOADER_NAME).exists());
-        run(Action::Install, &e, &b).unwrap();
-        assert_eq!(read(&e, LOADER_NAME), b"our-loader");
-        // uninstall keeps the loader
+        auto(&e, &b).unwrap();
+        assert_eq!(read(&e, LOADER_NAME), loader_bytes("v1"));
+        // uninstalling the runtime keeps the loader
         run(Action::Uninstall, &e, &b).unwrap();
         assert!(e.game.path().join(LOADER_NAME).exists());
     }
@@ -445,63 +559,48 @@ mod tests {
         assert!(plan(Action::Repair, e.game.path(), &b, e.data.path(), false).blocked.is_some());
     }
 
+    fn write_bundle(d: &Path, asi: &[u8], tag: &str) { std::fs::write(d.join(ASI_NAME), asi).unwrap(); std::fs::write(d.join("modforge-loader.dll"), loader_bytes(tag)).unwrap(); std::fs::write(d.join("manifest.json"), serde_json::to_vec(&manifest_with(asi, tag)).unwrap()).unwrap(); }
+
     #[test]
     fn bundle_with_bad_hash_or_wrong_version_is_refused() {
         let d = tempfile::tempdir().unwrap();
-        let m = manifest(b"asi", None);
-        std::fs::write(d.path().join(ASI_NAME), b"asi").unwrap();
-        std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&m).unwrap()).unwrap();
+        write_bundle(d.path(), b"asi", "v1");
         assert!(Bundle::load(d.path(), "1.0.0").is_ok());
         assert!(Bundle::load(d.path(), "9.9.9").is_err());
         std::fs::write(d.path().join(ASI_NAME), b"changed").unwrap();
         assert!(Bundle::load(d.path(), "1.0.0").is_err());
+        write_bundle(d.path(), b"asi", "v1");
+        std::fs::write(d.path().join("modforge-loader.dll"), b"tampered").unwrap();
+        assert!(Bundle::load(d.path(), "1.0.0").is_err(), "a tampered loader is refused too");
     }
 
     #[test]
-    fn bundled_loader_without_licence_file_is_refused() {
+    fn a_bundle_without_the_modforge_loader_is_refused_and_no_third_party_loader_is_ever_loaded() {
         let d = tempfile::tempdir().unwrap();
-        let m = manifest(b"asi", Some(b"ldr"));
-        std::fs::write(d.path().join(ASI_NAME), b"asi").unwrap(); std::fs::write(d.path().join(LOADER_NAME), b"ldr").unwrap();
+        let mut m = manifest_with(b"asi", "v1");
+        m.modforge_loader = None;
+        std::fs::write(d.path().join(ASI_NAME), b"asi").unwrap();
         std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&m).unwrap()).unwrap();
         assert!(Bundle::load(d.path(), "1.0.0").is_err());
-        std::fs::write(d.path().join("LICENSE-loader.txt"), b"MIT ...").unwrap();
-        assert!(Bundle::load(d.path(), "1.0.0").is_ok());
+        // an old manifest that still lists Ultimate ASI Loader parses, but that entry is ignored
+        write_bundle(d.path(), b"asi", "v1");
+        let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(d.path().join("manifest.json")).unwrap()).unwrap();
+        v["loader"] = serde_json::json!({ "name": "dinput8.dll", "sha256": "00", "size": 1, "version": "9", "licence": "MIT", "licenceFile": "x" });
+        std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&v).unwrap()).unwrap();
+        let b = Bundle::load(d.path(), "1.0.0").unwrap();
+        assert!(b.loader.is_none() && b.notices.is_none());
     }
 
-    #[test]
-    fn bundle_exposes_notices_and_refuses_empty_or_unsafe_licence_files() {
-        let d = tempfile::tempdir().unwrap();
-        let mut m = manifest(b"asi", Some(b"ldr"));
-        std::fs::write(d.path().join(ASI_NAME), b"asi").unwrap(); std::fs::write(d.path().join(LOADER_NAME), b"ldr").unwrap();
-        std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&m).unwrap()).unwrap();
-        std::fs::write(d.path().join("LICENSE-loader.txt"), b"   \n").unwrap();
-        assert!(Bundle::load(d.path(), "1.0.0").is_err(), "an empty licence file must be refused");
-        std::fs::write(d.path().join("LICENSE-loader.txt"), b"MIT License ...").unwrap();
-        assert_eq!(Bundle::load(d.path(), "1.0.0").unwrap().notices.as_deref(), Some("MIT License ..."));
-        m.loader.as_mut().unwrap().licence_file = "../LICENSE-loader.txt".into();
-        std::fs::write(d.path().join("manifest.json"), serde_json::to_vec(&m).unwrap()).unwrap();
-        assert!(Bundle::load(d.path(), "1.0.0").is_err(), "a licence path that leaves the bundle must be refused");
-    }
-
-    #[test]
-    fn plan_names_the_loader_version_and_licence_before_approval() {
-        let e = env(); let b = bundle(b"asi", Some(b"our-loader"));
-        let p = plan(Action::Install, e.game.path(), &b, e.data.path(), false);
-        assert!(p.steps.iter().any(|s| s.contains("Ultimate ASI Loader") && s.contains("MIT")), "{:?}", p.steps);
-    }
-
-    /// If the real bundle has been generated (scripts/build-runtime.mjs), it must load and verify.
+    /// If the real bundle has been generated (scripts/build-runtime.mjs), it must load and verify, and must contain our loader only.
     #[test]
     fn generated_bundle_loads_when_present() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/runtime");
         if !dir.join("manifest.json").is_file() { return; }
         let b = Bundle::load(&dir, env!("CARGO_PKG_VERSION")).expect("generated bundle must verify");
-        if let Some(l) = &b.manifest.loader {
-            assert_eq!(l.file.name, LOADER_NAME);
-            let n = b.notices.expect("a bundled loader needs notices");
-            assert!(n.contains("MIT License") && n.contains("Copyright (c) 2023 ThirteenAG"), "ThirteenAG licence missing from notices");
-            for lib in ["MinHook", "SafetyHook", "Zydis", "Hooking.Patterns", "miniz", "injector"] { assert!(n.contains(lib), "notices lack {lib}"); }
-        }
+        let own = b.modforge_loader.as_ref().expect("the ModForge Loader must be bundled");
+        assert!(crate::loader_switch::looks_like_modforge_loader(own), "the bundled loader must carry the strings older builds are recognised by");
+        assert!(b.manifest.loader.is_none() && b.loader.is_none(), "Ultimate ASI Loader must not be bundled");
+        for f in ["dinput8.dll", "LICENSE-loader.txt", "THIRD_PARTY_NOTICES.txt"] { assert!(!dir.join(f).exists(), "{f} must not ship in the bundle"); }
     }
 
     fn denied(_: &Path) -> std::io::Result<()> { Err(std::io::Error::from_raw_os_error(5)) }
@@ -554,5 +653,126 @@ mod tests {
         write_probe(e.game.path()).unwrap();
         let names: Vec<_> = std::fs::read_dir(e.game.path()).unwrap().map(|x| x.unwrap().file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(names, vec!["GTA5.exe"]);
+    }
+
+    // ---- the single "Install or update runtime" action ---------------------------------------------------------------------
+    fn auto(e: &Env, b: &Bundle) -> Result<Applied> { apply_auto(true, "", e.game.path(), b, e.data.path(), false, &ok) }
+
+    #[test]
+    fn auto_installs_when_missing_and_is_idempotent() {
+        let (e, b) = (env(), bundle(b"RT1", None));
+        let p = plan_auto(e.game.path(), &b, e.data.path(), false);
+        assert_eq!((p.runtime_action, p.label.as_str(), p.up_to_date), (Some(Action::Install), "Install ModForge Loader and runtime", false));
+        assert!(auto(&e, &b).unwrap().message.contains("complete"));
+        assert_eq!(read(&e, ASI_NAME), b"RT1");
+        let again = plan_auto(e.game.path(), &b, e.data.path(), false);
+        assert!(again.up_to_date && again.label == "Everything is up to date");
+        assert!(auto(&e, &b).unwrap().message.contains("already up to date"));
+    }
+
+    #[test]
+    fn auto_detects_an_outdated_runtime_even_with_no_install_record() {
+        // e.g. the record was lost, or the file was copied by hand: it must still be reported outdated and replaced (backed up first)
+        let (e, b) = (env(), bundle(b"RT2", None));
+        std::fs::write(e.game.path().join(ASI_NAME), b"RT1-old").unwrap();
+        let ins = inspect(e.game.path(), &b, e.data.path());
+        assert!(ins.runtime_outdated);
+        let p = plan_auto(e.game.path(), &b, e.data.path(), false);
+        assert_eq!(p.runtime_action, Some(Action::Repair));
+        let r = auto(&e, &b).unwrap();
+        assert_eq!(read(&e, ASI_NAME), b"RT2");
+        assert_eq!(std::fs::read(r.backup_dir.unwrap().join(ASI_NAME)).unwrap(), b"RT1-old", "the replaced file is backed up");
+    }
+
+    #[test]
+    fn auto_updates_an_older_modforge_runtime_and_keeps_everything_else() {
+        let e = env();
+        auto(&e, &bundle(b"RT1", None)).unwrap();
+        // the person's other files and earlier backups
+        std::fs::write(e.game.path().join("ScriptHookV.dll"), b"shv").unwrap();
+        std::fs::create_dir_all(e.game.path().join("mods")).unwrap();
+        std::fs::write(e.game.path().join("mods/keep.rpf"), b"rpf").unwrap();
+        std::fs::write(e.game.path().join("GTA5.exe"), b"MZ").unwrap();
+        std::fs::write(e.data.path().join("settings.json"), b"{\"x\":1}").unwrap();
+        std::fs::create_dir_all(e.data.path().join("live")).unwrap();
+        std::fs::write(e.data.path().join("live/prefs.json"), b"{\"layout\":\"C\"}").unwrap();
+        let old_backups: Vec<_> = std::fs::read_dir(e.data.path().join("backups")).unwrap().flatten().map(|d| d.path()).collect();
+        let b2 = bundle(b"RT2", None);
+        let p = plan_auto(e.game.path(), &b2, e.data.path(), false);
+        assert_eq!((p.runtime_action, p.label.as_str()), (Some(Action::Update), "Update runtime"));
+        auto(&e, &b2).unwrap();
+        assert_eq!(read(&e, ASI_NAME), b"RT2");
+        for (f, c) in [("ScriptHookV.dll", &b"shv"[..]), ("mods/keep.rpf", &b"rpf"[..])] { assert_eq!(read(&e, f), c, "{f} untouched"); }
+        assert_eq!(std::fs::read(e.data.path().join("settings.json")).unwrap(), b"{\"x\":1}");
+        assert_eq!(std::fs::read(e.data.path().join("live/prefs.json")).unwrap(), b"{\"layout\":\"C\"}");
+        for b in old_backups { assert!(b.exists(), "earlier backup {b:?} kept"); }
+        assert_eq!(inspect(e.game.path(), &b2, e.data.path()).installed_version.as_deref(), Some("1.0.0"));
+    }
+
+    #[test]
+    fn auto_rolls_back_when_a_step_fails() {
+        let e = env();
+        auto(&e, &bundle(b"RT1", None)).unwrap();
+        let b2 = bundle(b"RT2", None);
+        let fail = |_: &Path| -> Result<()> { Err(Error::Other("disk full (simulated)".into())) };
+        let err = apply_auto(true, "", e.game.path(), &b2, e.data.path(), false, &fail).unwrap_err().to_string();
+        assert!(err.contains("rolled back"), "{err}");
+        assert_eq!(read(&e, ASI_NAME), b"RT1", "the previous runtime is back");
+        assert!(!e.game.path().join(ASI_NAME).with_extension("mf-new").exists(), "no leftover temp file");
+        assert_eq!(read_record(e.data.path()).unwrap().version, "1.0.0");
+    }
+
+    #[test]
+    fn auto_refuses_while_the_game_runs() {
+        let (e, b) = (env(), bundle(b"RT1", None));
+        let err = apply_auto(true, "", e.game.path(), &b, e.data.path(), true, &ok).unwrap_err().to_string();
+        assert!(err.contains("Close GTA V"), "{err}");
+        assert!(!e.game.path().join(ASI_NAME).exists());
+    }
+
+    #[test]
+    fn auto_updates_an_older_modforge_loader_together_with_the_runtime_and_rolls_both_back() {
+        use crate::loader_switch as ls;
+        let e = env();
+        // an earlier ModForge build installed its loader and runtime
+        let old_b = bundle_tag(b"RT1", "old");
+        auto(&e, &old_b).unwrap();
+        let new_b = bundle_tag(b"RT2", "new");
+        // recognised as ours (by its strings, and by ModForge's record), not as somebody else's file
+        assert_eq!(ls::classify(e.game.path(), &new_b, e.data.path()).0, ls::Kind::ModforgeOlder);
+        let p = plan_auto(e.game.path(), &new_b, e.data.path(), false);
+        assert!(p.loader_action == LoaderAction::Update && p.runtime_action == Some(Action::Update) && p.blocked.is_none() && !p.needs_migration_approval, "{p:?}");
+        // a failure while writing the runtime puts the loader back too
+        let fail_on_runtime = |dest: &Path| -> Result<()> { if dest.file_name().map(|n| n == ASI_NAME).unwrap_or(false) { Err(Error::Other("simulated".into())) } else { Ok(()) } };
+        let err = apply_auto(true, "", e.game.path(), &new_b, e.data.path(), false, &fail_on_runtime).unwrap_err().to_string();
+        assert!(err.contains("rolled back"), "{err}");
+        assert_eq!(read(&e, LOADER_NAME), loader_bytes("old"));
+        assert_eq!(read(&e, ASI_NAME), b"RT1");
+        // and the real run updates both and verifies
+        auto(&e, &new_b).unwrap();
+        assert_eq!(read(&e, LOADER_NAME), loader_bytes("new"));
+        assert_eq!(read(&e, ASI_NAME), b"RT2");
+        assert!(plan_auto(e.game.path(), &new_b, e.data.path(), false).up_to_date);
+    }
+
+    #[test]
+    fn only_the_loader_outdated_updates_just_the_loader() {
+        let e = env();
+        auto(&e, &bundle_tag(b"RT1", "old")).unwrap();
+        let mut nb = bundle_tag(b"RT1", "new"); nb.manifest.asi = manifest_with(b"RT1", "new").asi;
+        let p = plan_auto(e.game.path(), &nb, e.data.path(), false);
+        assert_eq!((p.runtime_action, p.loader_action), (None, LoaderAction::Update));
+        auto(&e, &nb).unwrap();
+        assert_eq!(read(&e, LOADER_NAME), loader_bytes("new"));
+    }
+
+    #[test]
+    fn record_failure_rolls_back() {
+        let (e, b) = (env(), bundle(b"RT1", None));
+        // a directory where the record file must go makes saving the record fail
+        std::fs::create_dir_all(e.data.path().join(RECORD)).unwrap();
+        let err = auto(&e, &b).unwrap_err().to_string();
+        assert!(err.contains("rolled back"), "{err}");
+        assert!(!e.game.path().join(ASI_NAME).exists());
     }
 }

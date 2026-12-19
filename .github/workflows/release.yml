@@ -51,7 +51,7 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
       - name: Verify the runtime travelled with the app
-        run: node scripts/build-runtime.mjs --verify --require-loader --require-own-loader --require-static-crt
+        run: node scripts/build-runtime.mjs --verify --require-own-loader --require-static-crt
       - name: Check the built installer contains the runtime and loader (compares hashes)
         shell: pwsh
         run: |
@@ -60,13 +60,15 @@ jobs:
           7z x -y "-o$x" $exe.FullName | Out-Null
           $m = Get-Content src-tauri/resources/runtime/manifest.json | ConvertFrom-Json
           $fail = $false
-          foreach ($f in @($m.asi, $m.loader, $m.modforgeLoader)) {
+          if ($m.loader) { Write-Host "A third-party loader is listed in the manifest; only the ModForge Loader may ship"; $fail = $true }
+          foreach ($f in @($m.asi, $m.modforgeLoader)) {
             $hit = Get-ChildItem $x -Recurse -File -Filter $f.name | Select-Object -First 1
             if (-not $hit) { Write-Host "MISSING in installer: $($f.name)"; $fail = $true; continue }
             $h = (Get-FileHash $hit.FullName -Algorithm SHA256).Hash.ToLower()
             if ($h -ne $f.sha256) { Write-Host "HASH MISMATCH in installer: $($f.name)"; $fail = $true } else { Write-Host "ok in installer: $($f.name) $h" }
           }
-          foreach ($n in @("THIRD_PARTY_NOTICES.txt","LICENSE-loader.txt","manifest.json")) {
-            if (-not (Get-ChildItem $x -Recurse -File -Filter $n)) { Write-Host "MISSING in installer: $n"; $fail = $true }
+          if (-not (Get-ChildItem $x -Recurse -File -Filter "manifest.json")) { Write-Host "MISSING in installer: manifest.json"; $fail = $true }
+          foreach ($n in @("LICENSE-loader.txt","THIRD_PARTY_NOTICES.txt")) {
+            if (Get-ChildItem $x -Recurse -File -Filter $n | Where-Object { $_.FullName -like "*resources*runtime*" }) { Write-Host "UNEXPECTED third-party loader file in the installer: $n"; $fail = $true }
           }
           if ($fail) { exit 1 }

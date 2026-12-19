@@ -209,6 +209,8 @@ export interface Prefs {
   ingameEnabled: boolean;
   /** poll (default): the menu never takes focus, so the game keeps rendering; the game still sees the keys. focus: the menu takes keyboard focus while open (can pause or blank a borderless game). */
   inputMode: "focus" | "poll";
+  /** Focus mode only counts when the person chose it themselves (v0.4.27+). Older builds saved "focus" as a silent default, which can blank a borderless game, so a saved "focus" without this flag is treated as poll. */
+  focusChosen: boolean;
   navSpeed: number; // 1..5
   highContrast: boolean;
   reduceMotion: boolean;
@@ -219,7 +221,7 @@ export interface Prefs {
 }
 export const DEFAULT_PREFS: Prefs = {
   v: 1, gameId: "gta5-legacy", layout: "B", theme: "red", accent: null, background: null, transparency: 92, size: 100, posX: "left", posY: "top", offsetX: 0, offsetY: 0,
-  fontScale: 100, animations: true, sounds: false, notifyPos: "top-right", openMode: "toggle", ingameEnabled: true, inputMode: "poll", navSpeed: 3, highContrast: false, reduceMotion: false,
+  fontScale: 100, animations: true, sounds: false, notifyPos: "top-right", openMode: "toggle", ingameEnabled: true, inputMode: "poll", focusChosen: false, navSpeed: 3, highContrast: false, reduceMotion: false,
   emergencyInstalled: true, lastSection: "vehicles", binds: DEFAULT_BINDS,
 };
 
@@ -253,7 +255,8 @@ export function sanitise(raw: unknown): Prefs {
     notifyPos: oneOf(r.notifyPos, ["top-left", "top-right", "bottom-left", "bottom-right"] as const, D.notifyPos),
     openMode: oneOf(r.openMode, ["toggle", "hold"] as const, D.openMode),
     ingameEnabled: bool(r.ingameEnabled, D.ingameEnabled),
-    inputMode: oneOf(r.inputMode, ["focus", "poll"] as const, D.inputMode),
+    inputMode: bool(r.focusChosen, false) ? oneOf(r.inputMode, ["focus", "poll"] as const, D.inputMode) : "poll",
+    focusChosen: bool(r.focusChosen, false) && r.inputMode === "focus",
     offsetX: clamp(r.offsetX, -600, 600, 0),
     offsetY: clamp(r.offsetY, -400, 400, 0),
     navSpeed: clamp(r.navSpeed, 1, 5, D.navSpeed),

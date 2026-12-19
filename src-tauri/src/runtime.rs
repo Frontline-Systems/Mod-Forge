@@ -4,7 +4,8 @@ use crate::state::AppState;
 use mf_core::Error;
 use mf_runtime::bundle::Bundle;
 use mf_runtime::installer::{self, Action, Inspection, Plan, VerifyItem};
-use mf_runtime::protocol::{call, Request, Response, PIPE_NAME, PROTOCOL_VERSION};
+use mf_runtime::loaded::{self, Connection};
+use mf_runtime::protocol::{call, Identity, Request, Response, PIPE_NAME, PROTOCOL_VERSION};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
@@ -36,11 +37,23 @@ pub struct RuntimeStatus {
     update_available: bool,
     /// ModForge itself is running with administrator rights.
     elevated: bool,
+    /// What the runtime inside GTA V says about itself (version + file hash), compared with the bundled and installed files.
+    loaded: Option<loaded::Verdict>,
+    loaded_text: String,
+    loaded_needs_attention: bool,
+    loaded_identity: Option<Identity>,
+    /// What the last GTA V session recorded in loaded.json (the runtime writes it when it starts).
+    last_session: Option<Identity>,
+    /// The loader in the game folder, classified (missing / current / older ModForge build / third-party).
+    loader: Option<mf_runtime::loader_switch::Status>,
+    /// What the single Install or update action would do right now.
+    auto_label: String,
+    auto_up_to_date: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct BundleInfo { version: String, asi_sha256: String, loader_bundled: bool, loader_version: Option<String>, loader_licence: Option<String>, loader_sha256: Option<String>, native_access: bool, editions: Vec<String>, known_builds: usize, commit: Option<String> }
+pub struct BundleInfo { version: String, asi_sha256: String, loader_version: Option<String>, loader_sha256: Option<String>, native_access: bool, editions: Vec<String>, known_builds: usize, commit: Option<String> }
 
 fn runtime_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -100,6 +113,9 @@ fn tail(p: &Path, n: usize) -> Vec<String> {
     std::fs::read_to_string(p).map(|t| { let v: Vec<String> = t.lines().map(str::to_string).collect(); v[v.len().saturating_sub(n)..].to_vec() }).unwrap_or_default()
 }
 
+/// loaded.json: written by the runtime when it starts inside GTA V (absent for runtimes older than 0.4.27).
+fn read_loaded_json() -> Option<Identity> { serde_json::from_slice(&std::fs::read(runtime_dir().join("loaded.json")).ok()?).ok() }
+
 #[tauri::command]
 pub async fn runtime_status(app: AppHandle, state: State<'_, AppState>) -> CmdResult<RuntimeStatus> {
     let folder = legacy_folder(&state);
@@ -109,14 +125,17 @@ pub async fn runtime_status(app: AppHandle, state: State<'_, AppState>) -> CmdRe
         r.log_tail = tail(&runtime_dir().join("runtime.log"), 40);
         r.elevated = is_elevated();
         match &bundle {
-            Ok(b) => r.bundle = Some(BundleInfo { version: b.manifest.runtime_version.clone(), asi_sha256: b.manifest.asi.sha256.clone(), loader_bundled: b.loader.is_some(), loader_version: b.manifest.loader.as_ref().map(|l| l.version.clone()), loader_licence: b.manifest.loader.as_ref().map(|l| l.licence.clone()), loader_sha256: b.manifest.loader.as_ref().map(|l| l.file.sha256.clone()), native_access: b.manifest.compat.native_access, editions: b.manifest.compat.editions.clone(), known_builds: b.manifest.compat.known_builds.len(), commit: b.manifest.commit.clone() }),
+            Ok(b) => r.bundle = Some(BundleInfo { version: b.manifest.runtime_version.clone(), asi_sha256: b.manifest.asi.sha256.clone(), loader_version: b.manifest.modforge_loader.as_ref().map(|l| l.version.clone()), loader_sha256: b.manifest.modforge_loader.as_ref().map(|l| l.file.sha256.clone()), native_access: b.manifest.compat.native_access, editions: b.manifest.compat.editions.clone(), known_builds: b.manifest.compat.known_builds.len(), commit: b.manifest.commit.clone() }),
             Err(e) => r.bundle_error = Some(e.clone()),
         }
         if let (Some(f), Ok(b)) = (&folder, &bundle) {
             // No write probe here: this runs every few seconds and must not create files in the game folder. Writability is checked when a plan is made.
             let ins = installer::inspect_with(f, b, &runtime_dir(), &|_| Ok(()));
-            r.update_available = ins.runtime == installer::FileState::OlderOurs;
+            r.update_available = ins.runtime_outdated;
             r.inspection = Some(ins);
+            r.loader = Some(mf_runtime::loader_switch::status(f, b, &runtime_dir()));
+            let ap = installer::plan_auto_with(f, b, &runtime_dir(), false, &|_| Ok(()));
+            r.auto_label = ap.label; r.auto_up_to_date = ap.up_to_date;
         }
         if let Some(f) = &folder {
             r.game_folder = Some(f.display().to_string());
@@ -125,12 +144,26 @@ pub async fn runtime_status(app: AppHandle, state: State<'_, AppState>) -> CmdRe
             r.installed_hash = file_hash(&f.join(ASI_NAME)).map(|h| h.chars().take(24).collect());
         }
         r.game_running = running_processes().into_iter().find(|p| p.eq_ignore_ascii_case("GTA5.exe") || p.eq_ignore_ascii_case("GTA5_Enhanced.exe"));
-        if r.game_running.is_none() { r.connection = "gameNotRunning".into(); r.connection_detail = "GTA V is not running.".into(); return Ok(r); }
-        match talk(None) {
-            Ok((s, d)) => { r.connection = "connected".into(); r.status = Some(s); r.diagnostics = d; }
-            Err(e) if !r.runtime_installed => { r.connection = "noRuntime".into(); r.connection_detail = format!("The runtime is not installed. ({e})"); }
-            Err(e) => { r.connection = "error".into(); r.connection_detail = e; }
+        if r.game_running.is_none() {
+            r.connection = "gameNotRunning".into(); r.connection_detail = "GTA V is not running.".into();
+            r.last_session = read_loaded_json();
+            let installed_sha = folder.as_ref().and_then(|f| std::fs::read(f.join(ASI_NAME)).ok()).map(|b| mf_runtime::bundle::sha256_hex(&b));
+            if let Ok(b) = &bundle { let v = loaded::judge(installed_sha.as_deref(), &b.manifest.asi.sha256, &Connection::GameClosed, r.last_session.as_ref()); r.loaded_text = v.sentence(&b.manifest.runtime_version); r.loaded_needs_attention = v.needs_attention(); r.loaded = Some(v); }
+            return Ok(r);
         }
+        r.last_session = read_loaded_json();
+        let installed_sha = folder.as_ref().and_then(|f| std::fs::read(f.join(ASI_NAME)).ok()).map(|b| mf_runtime::bundle::sha256_hex(&b));
+        let conn = match talk(None) {
+            Ok((s, d)) => {
+                r.connection = "connected".into(); r.diagnostics = d;
+                let ident = s.get("identity").filter(|v| !v.is_null()).and_then(|v| serde_json::from_value::<Identity>(v.clone()).ok());
+                r.status = Some(s);
+                match ident { Some(i) => { r.loaded_identity = Some(i.clone()); Connection::Reported(i) } None => Connection::Unreported }
+            }
+            Err(e) if !r.runtime_installed => { r.connection = "noRuntime".into(); r.connection_detail = format!("The runtime is not installed. ({e})"); Connection::Silent }
+            Err(e) => { r.connection = "error".into(); r.connection_detail = e; Connection::Silent }
+        };
+        if let Ok(b) = &bundle { let v = loaded::judge(installed_sha.as_deref(), &b.manifest.asi.sha256, &conn, r.last_session.as_ref()); r.loaded_text = v.sentence(&b.manifest.runtime_version); r.loaded_needs_attention = v.needs_attention(); r.loaded = Some(v); }
         Ok(r)
     }).await.map_err(|e| Error::Other(e.to_string()))?
 }
@@ -170,11 +203,27 @@ pub async fn runtime_verify(app: AppHandle, state: State<'_, AppState>) -> CmdRe
     tauri::async_runtime::spawn_blocking(move || Ok(installer::verify(&folder, &bundle))).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
-/// Licence and attribution text for the bundled ASI loader.
+/// What the single Install or update action would do, shown before anything is changed.
 #[tauri::command]
-pub fn runtime_notices(app: AppHandle) -> CmdResult<String> {
-    let b = load_bundle(&app).map_err(Error::Invalid)?;
-    b.notices.ok_or_else(|| Error::Invalid("This build does not bundle a third-party component.".into()))
+pub async fn runtime_auto_plan(app: AppHandle, state: State<'_, AppState>) -> CmdResult<installer::AutoPlan> {
+    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
+    tauri::async_runtime::spawn_blocking(move || Ok(installer::plan_auto(&folder, &bundle, &runtime_dir(), game_running()))).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// Install or update the ModForge Loader and runtime together. A third-party loader is migrated only when `typed` is the confirm word.
+#[tauri::command]
+pub async fn runtime_auto_apply(app: AppHandle, state: State<'_, AppState>, approved: bool, typed: String) -> CmdResult<String> {
+    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
+    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
+        match installer::apply_auto(approved, &typed, &folder, &bundle, &runtime_dir(), game_running(), &noop) {
+            Ok(a) => { st.0.activity("info", "runtime", &format!("Install or update: {}", a.message)); Ok(a.message) }
+            Err(e) => { st.0.activity("warn", "runtime", &format!("Install or update did not complete: {e}")); Err(e) }
+        }
+    }).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
 /// Whether ModForge is running as administrator (High integrity level). Computed once.
@@ -236,13 +285,16 @@ pub async fn runtime_export_diagnostics(app: AppHandle, state: State<'_, AppStat
         match &bundle {
             Ok(b) => {
                 line(format!("Bundled runtime {} (protocol {}), asi sha256 {}", b.manifest.runtime_version, b.manifest.protocol, b.manifest.asi.sha256));
-                match &b.manifest.loader { Some(l) => line(format!("Bundled loader: Ultimate ASI Loader {} ({}), sha256 {}", l.version, l.licence, l.file.sha256)), None => line("Bundled loader: none".into()) }
+                match &b.manifest.modforge_loader { Some(l) => line(format!("Bundled ModForge Loader (experimental) {}, sha256 {}", l.version, l.file.sha256)), None => line("Bundled ModForge Loader: MISSING".into()) }
                 line(format!("Compat: editions {:?}, verified builds {}, native access {}", b.manifest.compat.editions, b.manifest.compat.known_builds.len(), b.manifest.compat.native_access));
                 if let Some(f) = &folder {
                     line(format!("Game folder: {}", f.display()));
                     let ins = installer::inspect(f, b, &runtime_dir());
                     line(format!("Inspection: {}", serde_json::to_string(&ins).unwrap_or_default()));
                     for v in installer::verify(f, b) { line(format!("Verify {}: {} ({})", v.name, v.status, v.detail)); }
+                    line(format!("Loader: {}", serde_json::to_string(&mf_runtime::loader_switch::status(f, b, &runtime_dir())).unwrap_or_default()));
+                    let ap = installer::plan_auto_with(f, b, &runtime_dir(), false, &|_| Ok(()));
+                    line(format!("Install or update would: {} (up to date: {})", ap.label, ap.up_to_date));
                 } else { line("Game folder: not found".into()); }
             }
             Err(e) => line(format!("Bundle problem: {e}")),
@@ -251,6 +303,13 @@ pub async fn runtime_export_diagnostics(app: AppHandle, state: State<'_, AppStat
             Ok((s, d)) => { line(format!("Runtime status: {s}")); for l in d { line(format!("  runtime note: {l}")); } }
             Err(e) => line(format!("Runtime not reachable: {e}")),
         }
+        match read_loaded_json() { Some(i) => line(format!("Last session loaded runtime: {}", serde_json::to_string(&i).unwrap_or_default())), None => line("Last session loaded runtime: no loaded.json (no session yet, or a runtime older than 0.4.27)".into()) }
+        let live = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("ModForge").join("live");
+        for (f, label) in [("status.json", "in-game overlay status"), ("overlay-disabled.json", "overlay recovery record (present = the overlay switched itself off)")] {
+            match std::fs::read_to_string(live.join(f)) { Ok(c) => { line(format!("---- {f}: {label} ----")); for l in c.lines() { line(l.to_string()); } } Err(_) => line(format!("{f}: not present")) }
+        }
+        for l in loader_switch::read_log_tail(&loader_dir(), 60) { line(format!("loader.log: {l}")); }
+        if let Some(r) = loader_switch::read_last_run(&loader_dir()) { line("---- loader last-run.json ----".into()); for l in r.lines() { line(l.to_string()); } }
         line("---- runtime.log (last 300 lines) ----".into());
         for l in tail(&runtime_dir().join("runtime.log"), 300) { line(l); }
         for (n, label) in [(1, "previous launch"), (2, "the launch before that")] {
@@ -295,9 +354,9 @@ pub fn runtime_open_logs() -> CmdResult<()> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Loader choice (experimental ModForge Loader vs Ultimate ASI Loader). Engine: mf_runtime::loader_switch.
+// The ModForge Loader: status, safe mode and undo. (Installing and migrating go through runtime_auto_apply.) Engine: mf_runtime::loader_switch.
 // ---------------------------------------------------------------------------------------------------------------------
-use mf_runtime::loader_switch::{self, Status as LoaderStatus, SwitchPlan, Target as LoaderTarget};
+use mf_runtime::loader_switch::{self, Status as LoaderStatus};
 
 fn loader_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -334,27 +393,6 @@ pub async fn loader_status(app: AppHandle, state: State<'_, AppState>) -> CmdRes
             status, folder: folder.map(|f| f.display().to_string()), game_running: game_running(), safe_flag: loader_switch::read_safe_flag(&ld),
             last_run: loader_switch::read_last_run(&ld).and_then(|s| serde_json::from_str(&s).ok()), log_tail: loader_switch::read_log_tail(&ld, 40), loader_dir: ld.display().to_string(), bundle_error,
         })
-    }).await.map_err(|e| Error::Other(e.to_string()))?
-}
-
-#[tauri::command]
-pub async fn loader_switch_plan(app: AppHandle, state: State<'_, AppState>, target: LoaderTarget) -> CmdResult<SwitchPlan> {
-    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
-    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
-    tauri::async_runtime::spawn_blocking(move || Ok(loader_switch::plan(target, &folder, &bundle, &runtime_dir(), game_running()))).await.map_err(|e| Error::Other(e.to_string()))?
-}
-
-#[tauri::command]
-pub async fn loader_switch_apply(app: AppHandle, state: State<'_, AppState>, target: LoaderTarget, approved: bool, typed: String) -> CmdResult<String> {
-    let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found. Add it under Games first.".into()))?;
-    let bundle = load_bundle(&app).map_err(Error::Invalid)?;
-    let st = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let noop = |_: &Path| -> mf_core::Result<()> { Ok(()) };
-        match loader_switch::apply(target, approved, &typed, &folder, &bundle, &runtime_dir(), game_running(), &noop) {
-            Ok(m) => { st.0.activity("info", "runtime", &format!("Loader switch to {target:?}: {m}")); Ok(m) }
-            Err(e) => { st.0.activity("warn", "runtime", &format!("Loader switch to {target:?} did not complete: {e}")); Err(e) }
-        }
     }).await.map_err(|e| Error::Other(e.to_string()))?
 }
 

@@ -1,3 +1,5 @@
+> **Historical note (v0.4.27):** ModForge no longer downloads, bundles or installs Ultimate ASI Loader, and there is no loader switch. ModForge uses only its own first-party ModForge Loader (experimental until its in-game stability tests pass). This document describes the earlier arrangement and is kept for provenance and licence history. See docs/RUNTIME_LOADER_REDESIGN.md.
+
 # Phase 4: Independent ASI Loader. Status and traceability
 
 Brief received 2026-12-18 (v0.4.16 connected to GTA V Legacy on a real PC). This file maps every requirement in that brief to its state. **Nothing in the loader implementation has been started.** Reason: the brief and the approved scope (`docs/LOADER_SCOPE.md`, section 0, decision 9) both require the baseline stability tests to be completed first, and only a real Windows PC can run them.

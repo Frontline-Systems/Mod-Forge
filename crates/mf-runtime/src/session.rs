@@ -16,6 +16,8 @@ pub struct Runtime<B: GameBackend> {
     pub registry: BuildRegistry,
     pub plugins: PluginHost,
     pub events: EventBus,
+    /// Set by the host once at start-up; reported in every Status reply.
+    pub identity: Option<crate::protocol::Identity>,
     log: VecDeque<String>,
     noted: u64,
     persisted: u64,
@@ -28,7 +30,7 @@ fn err(code: &str, m: impl Into<String>) -> Response { Response::Error { code: c
 
 impl<B: GameBackend> Runtime<B> {
     pub fn new(backend: B, registry: BuildRegistry) -> Self {
-        Self { backend, registry, plugins: PluginHost::default(), events: EventBus::default(), log: VecDeque::new(), noted: 0, persisted: 0, connections: 0, last_client_end: None, quiet_gap: QUIET_GAP }
+        Self { backend, registry, plugins: PluginHost::default(), events: EventBus::default(), identity: None, log: VecDeque::new(), noted: 0, persisted: 0, connections: 0, last_client_end: None, quiet_gap: QUIET_GAP }
     }
     fn note(&mut self, s: impl Into<String>) { if self.log.len() == LOG_CAP { self.log.pop_front(); } self.log.push_back(s.into()); self.noted += 1; }
 
@@ -52,7 +54,7 @@ impl<B: GameBackend> Runtime<B> {
             Request::Diagnostics => Response::Diagnostics { lines: self.log.iter().cloned().collect() },
             Request::SafeMode { on } => { self.plugins.set_safe_mode(on); self.note(format!("safe mode {}", if on { "on" } else { "off" })); Response::Ok }
             Request::Status => match self.backend.info() {
-                Ok(info) => { let verdict = decide(&self.registry, &info); Response::Status { info, verdict, safe_mode: self.plugins.safe_mode } }
+                Ok(info) => { let verdict = decide(&self.registry, &info); Response::Status { info, verdict, safe_mode: self.plugins.safe_mode, identity: self.identity.clone() } }
                 Err(e) => err("backend", e.to_string()),
             },
             Request::ActiveCharacter => self.gated(false, |s| s.backend.active_character().map(|c| Response::ActiveCharacter { character: c })),
@@ -277,5 +279,17 @@ mod serve_tests {
         assert_eq!(out.len(), LOG_CAP);
         assert_eq!(out.first().unwrap(), "n10");
         assert_eq!(out.last().unwrap(), &format!("n{}", LOG_CAP + 9));
+    }
+
+    #[test]
+    fn status_reports_the_runtime_identity_and_old_replies_without_it_still_parse() {
+        use crate::protocol::Identity;
+        let mut r = Runtime::new(crate::backend::MockBackend::default(), BuildRegistry::default());
+        r.identity = Some(Identity { version: "0.4.27".into(), sha256: "ab".into(), path: "x.asi".into(), pid: 7, started_at: 1, overlay_build: "o".into() });
+        match r.handle(Request::Status) { Response::Status { identity: Some(i), .. } => assert_eq!(i.version, "0.4.27"), x => panic!("{x:?}") }
+        // a reply from an older runtime has no identity field
+        let mut v = serde_json::to_value(r.handle(Request::Status)).unwrap();
+        v.as_object_mut().unwrap().remove("identity");
+        match serde_json::from_value::<Response>(v) { Ok(Response::Status { identity, .. }) => assert!(identity.is_none()), x => panic!("{x:?}") }
     }
 }

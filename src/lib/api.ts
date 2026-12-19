@@ -395,12 +395,18 @@ export const saves = {
 export type RuntimeAction = "install" | "update" | "repair" | "uninstall";
 export interface RuntimeInspection {
   folder: string; edition: string | null; runtime: "missing" | "current" | "olderOurs" | "modified" | "foreign";
-  loader: "missing" | "bundled" | "other"; otherProxies: string[]; existingMods: string[]; otherAsiFiles: string[]; installedVersion: string | null;
+  loader: LoaderKind; runtimeOutdated: boolean; otherProxies: string[]; existingMods: string[]; otherAsiFiles: string[]; installedVersion: string | null;
   writable: boolean; writeProblem: string | null; writeDenied: boolean; staleTempFiles: string[];
 }
 export interface RuntimePlan { action: RuntimeAction; steps: string[]; backups: string[]; warnings: string[]; blocked: string | null; needsAdmin: boolean; inspection: RuntimeInspection }
 export interface RuntimeVerifyItem { name: string; status: "ok" | "missing" | "mismatch" | "other"; detail: string }
-export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderBundled: boolean; loaderVersion: string | null; loaderLicence: string | null; loaderSha256: string | null; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
+export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderVersion: string | null; loaderSha256: string | null; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
+export interface RuntimeIdentity { version: string; sha256: string; path: string; pid: number; startedAt: number; overlayBuild: string }
+export type LoadedVerdict =
+  | { kind: "loadedCurrent"; version: string } | { kind: "loadedOlder"; version: string } | { kind: "loadedUnreported" } | { kind: "loadedButFileChanged"; loadedVersion: string }
+  | { kind: "notLoaded" } | { kind: "notInstalled" } | { kind: "lastSession"; version: string; current: boolean } | { kind: "neverLoaded" };
+export type LoaderAction = "none" | "install" | "update" | "migrate";
+export interface RuntimeAutoPlan { runtimeAction: RuntimeAction | null; loaderAction: LoaderAction; needsMigrationApproval: boolean; confirmWord: string; label: string; upToDate: boolean; steps: string[]; warnings: string[]; blocked: string | null; needsAdmin: boolean; inspection: RuntimeInspection }
 export interface RuntimeStatus {
   gameFolder: string | null; gameRunning: string | null; elevated: boolean; asiLoaderPresent: boolean; runtimeInstalled: boolean;
   installedHash: string | null; appRuntimeVersion: string;
@@ -409,26 +415,32 @@ export interface RuntimeStatus {
     verdict: { kind: "supported" | "unknownBuild" | "blocked"; reason?: string }; safeMode: boolean };
   diagnostics: string[]; logTail: string[]; logPath: string;
   bundle: RuntimeBundleInfo | null; bundleError: string | null; inspection: RuntimeInspection | null; updateAvailable: boolean;
+  loaded: LoadedVerdict | null; loadedText: string; loadedNeedsAttention: boolean; loadedIdentity: RuntimeIdentity | null; lastSession: RuntimeIdentity | null;
+  loader: LoaderStatusInfo | null; autoLabel: string; autoUpToDate: boolean;
 }
-export type LoaderKind = "missing" | "ultimate" | "modforge" | "other";
-export type LoaderTarget = "ultimate" | "modforge";
+export type LoaderKind = "missing" | "modforge" | "modforgeOlder" | "foreign";
 export interface LoaderSwitchRecord { from: LoaderKind; to: LoaderKind; backup: string | null; backupSha256: string | null; installedSha256: string; at: number }
+export interface LoaderStatusInfo { current: LoaderKind; currentSha256: string | null; bundledVersion: string | null; bundledSha256: string | null; lastSwitch: LoaderSwitchRecord | null; ownOutdated: boolean }
 export interface LoaderInfo {
-  status: null | { current: LoaderKind; currentSha256: string | null; modforgeLoaderAvailable: boolean; modforgeLoaderVersion: string | null; ultimateAvailable: boolean; lastSwitch: LoaderSwitchRecord | null };
+  status: LoaderStatusInfo | null;
   folder: string | null; gameRunning: boolean; safeFlag: string | null; lastRun: LoaderLastRun | null; logTail: string[]; loaderDir: string; bundleError: string | null;
 }
 export interface LoaderLastRun { schema: number; loaderVersion: string; mode: string; modeReason: string; battleye: boolean; forwarded: boolean; forwardError: string; plugins: { folder: string; file: string; outcome: string; detail: string; sha256: string; size: number; millis: number }[] }
-export interface LoaderSwitchPlan { target: LoaderTarget; steps: string[]; warnings: string[]; blocked: string | null; needsConfirmation: boolean; confirmWord: string; needsAdmin: boolean }
-export interface LiveStatusFile { schema: number; pid: number; overlay: "ok" | "disabled" | "failed"; gameWindow: boolean; open: boolean; layout: string; input: string; controller: boolean; renders: number; avgRenderMs: number; maxRenderMs: number; loopOverruns: number; error: string; updatedAt: number }
-export interface LiveStatus { status: LiveStatusFile | null; prefsFile: boolean; folder: string }
+export interface LiveRecovery { reason: string; detail: string; at: number; runtimeVersion?: string; overlayBuild?: string; input?: string }
+export interface LiveDisplay { mode: "fullscreen" | "windowed" | "borderless" | "unknown"; raw?: number; advice: string; pauseOnFocusLoss?: boolean | null }
+export interface LiveStatusFile {
+  schema: number; pid: number; runtimeVersion?: string; overlayBuild?: string; overlay: "ok" | "disabled" | "failed" | "recovered-off"; gameWindow: boolean; open: boolean; layout: string; input: string; controller: boolean;
+  renders: number; avgRenderMs: number; maxRenderMs: number; loopOverruns: number; error: string; updatedAt: number;
+  recovery?: LiveRecovery | null; displayMode?: LiveDisplay | null; gameWindowInfo?: Record<string, unknown> | null; lastOpen?: Record<string, unknown> | null;
+}
+export interface LiveStatus { status: LiveStatusFile | null; prefsFile: boolean; folder: string; recovery: LiveRecovery | null; display: LiveDisplay }
 export const liveGame = {
   changes: (lastSeenAt: number) => call<{ json: string; at: number } | null>("live_game_changes", { lastSeenAt }),
   status: () => call<LiveStatus>("live_status"),
+  clearRecovery: () => call<void>("live_clear_recovery"),
 };
 export const loader = {
   status: () => call<LoaderInfo>("loader_status"),
-  plan: (target: LoaderTarget) => call<LoaderSwitchPlan>("loader_switch_plan", { target }),
-  apply: (target: LoaderTarget, typed: string) => call<string>("loader_switch_apply", { target, approved: true, typed }),
   restore: () => call<string>("loader_restore"),
   setSafeMode: (mode: string | null) => call<void>("loader_set_safe_mode", { mode }),
   resetCrashHistory: () => call<number>("loader_reset_crash_history"),
@@ -439,7 +451,8 @@ export const runtime = {
   apply: (action: RuntimeAction) => call<string>("runtime_apply", { action, approved: true }),
   verify: () => call<RuntimeVerifyItem[]>("runtime_verify"),
   openLogs: () => call<void>("runtime_open_logs"),
-  notices: () => call<string>("runtime_notices"),
+  autoPlan: () => call<RuntimeAutoPlan>("runtime_auto_plan"),
+  autoApply: (typed: string) => call<string>("runtime_auto_apply", { approved: true, typed }),
   restartElevated: () => call<void>("runtime_restart_elevated"),
   exportDiagnostics: () => call<string>("runtime_export_diagnostics"),
   safeMode: (on: boolean) => call<void>("runtime_safe_mode", { on }),

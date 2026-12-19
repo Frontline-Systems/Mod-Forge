@@ -134,3 +134,12 @@ test("crates/mf-live/data/menu.json matches the Desktop menu model (set UPDATE_L
   assert.equal(readFileSync(ipath, "utf8").split("\r\n").join("\n"), itext);
   assert.equal(readFileSync(path, "utf8").split("\r\n").join("\n"), text);
 });
+
+test("a saved focus mode from older builds is treated as poll unless the person chose it", () => {
+  assert.equal(sanitise({ inputMode: "focus" }).inputMode, "poll");
+  assert.equal(sanitise({ inputMode: "focus", focusChosen: false }).inputMode, "poll");
+  const chosen = sanitise({ inputMode: "focus", focusChosen: true });
+  assert.equal(chosen.inputMode, "focus");
+  assert.equal(chosen.focusChosen, true);
+  assert.equal(sanitise({ inputMode: "poll", focusChosen: true }).focusChosen, false);
+});

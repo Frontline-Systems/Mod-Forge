@@ -25,18 +25,19 @@ const dynamicCrt = (b) => /vcruntime\d*\.dll|api-ms-win-crt-/i.test(b.toString("
 if (process.argv.includes("--verify")) {
   const m = JSON.parse(readFileSync(join(out, "manifest.json"), "utf8"));
   if (m.runtimeVersion !== version) die(`bundle is runtime ${m.runtimeVersion}, app is ${version}`);
-  const files = [m.asi, ...(m.loader ? [m.loader] : []), ...(m.modforgeLoader ? [m.modforgeLoader] : [])];
+  if (m.loader) die("a third-party loader is listed in the manifest; ModForge bundles only its own loader");
+  for (const f of ["dinput8.dll", "LICENSE-loader.txt", "THIRD_PARTY_NOTICES.txt"]) if (existsSync(join(out, f))) die(f + " must not ship in the runtime bundle");
+  if (!m.modforgeLoader) die("the ModForge Loader is not bundled");
+  const files = [m.asi, m.modforgeLoader];
   for (const f of files) {
     const b = readFileSync(join(out, f.name));
     if (b.length !== f.size || sha(b) !== f.sha256) die(`${f.name} does not match the manifest`);
   }
-  if (m.loader && !existsSync(join(out, m.loader.licenceFile))) die("bundled loader has no notices file");
-  if (m.loader && !existsSync(join(out, "LICENSE-loader.txt"))) die("bundled loader has no licence text");
   if (process.argv.includes("--require-static-crt") && dynamicCrt(readFileSync(join(out, m.asi.name)))) die("the bundled runtime depends on the dynamic Visual C++ runtime");
   if (process.argv.includes("--require-own-loader") && !m.modforgeLoader) die("the ModForge Loader is required in this build but is not bundled");
   if (m.modforgeLoader && process.argv.includes("--require-static-crt") && dynamicCrt(readFileSync(join(out, m.modforgeLoader.name)))) die("the ModForge Loader depends on the dynamic Visual C++ runtime");
-  if (process.argv.includes("--require-loader") && !m.loader) die("the loader is required in this build but is not bundled");
-  console.log(`runtime bundle OK: v${m.runtimeVersion}, asi ${m.asi.sha256.slice(0, 12)}…, loader ${m.loader ? "bundled" : "NOT bundled (separate prerequisite)"}, ModForge Loader ${m.modforgeLoader ? "bundled (experimental)" : "not bundled"}`);
+  { const lb = readFileSync(join(out, m.modforgeLoader.name)); for (const needle of ["ModForge Loader", "modforge_runtime.asi", "DirectInput8Create"]) if (!lb.includes(Buffer.from(needle))) die(`the ModForge Loader does not contain "${needle}"; ModForge could not recognise it as its own later`); }
+  console.log(`runtime bundle OK: v${m.runtimeVersion}, asi ${m.asi.sha256.slice(0, 12)}…, ModForge Loader bundled (experimental), no third-party loader`);
   process.exit(0);
 }
 
@@ -77,37 +78,8 @@ if (dynamicCrt(asiBytes)) {
   if (process.argv.includes("--require-static-crt")) die(m); else console.warn("build-runtime: WARNING: " + m);
 } else console.log("build-runtime: runtime has no dynamic C runtime dependency");
 
-// ---- optional ASI loader: only when the lock file says redistribution has been verified
-let loader = null;
-const lockPath = join(root, "scripts", "loader.lock.json");
-const lock = existsSync(lockPath) ? JSON.parse(readFileSync(lockPath, "utf8")) : null;
-if (lock?.redistributionVerified === true) {
-  const need = ["url", "zipSha256", "dllSha256", "innerPath", "version", "licence", "licenceFile", "licenceTextFile"];
-  for (const k of need) if (!lock[k]) die(`loader.lock.json is missing "${k}"`);
-  const licSrc = join(root, lock.licenceFile);
-  if (!existsSync(licSrc)) die("loader licence file is missing: " + lock.licenceFile);
-  const res = await fetch(lock.url);
-  if (!res.ok) die("could not download the loader: HTTP " + res.status);
-  const zip = Buffer.from(await res.arrayBuffer());
-  if (sha(zip) !== lock.zipSha256) die("downloaded loader does not match the pinned hash; refusing to bundle it");
-  const tmp = join(out, "_loader_tmp"); mkdirSync(tmp, { recursive: true });
-  writeFileSync(join(tmp, "l.zip"), zip);
-  // bsdtar (Windows 10+, macOS) reads zips; GNU tar does not, so fall back to unzip
-  try { execFileSync("tar", ["-xf", "l.zip"], { cwd: tmp, stdio: "pipe" }); }
-  catch { execFileSync("unzip", ["-oq", "l.zip"], { cwd: tmp, stdio: "inherit" }); }
-  const inner = join(tmp, lock.innerPath);
-  if (!existsSync(inner)) die("loader file not found inside the archive: " + lock.innerPath);
-  if (sha(readFileSync(inner)) !== lock.dllSha256) die("the DLL inside the archive does not match the pinned hash; refusing to bundle it");
-  if (!existsSync(join(root, lock.licenceTextFile))) die("loader licence text is missing: " + lock.licenceTextFile);
-  copyFileSync(inner, join(out, "dinput8.dll"));
-  copyFileSync(licSrc, join(out, "THIRD_PARTY_NOTICES.txt"));
-  copyFileSync(join(root, lock.licenceTextFile), join(out, "LICENSE-loader.txt"));
-  rmSync(tmp, { recursive: true, force: true });
-  const lb = readFileSync(join(out, "dinput8.dll"));
-  loader = { name: "dinput8.dll", sha256: sha(lb), size: lb.length, version: lock.version, licence: lock.licence, licenceFile: "THIRD_PARTY_NOTICES.txt" };
-} else {
-  console.log("build-runtime: ASI loader NOT bundled (redistribution not verified). It stays a separate prerequisite.");
-}
+// Ultimate ASI Loader is no longer downloaded or bundled: ModForge ships and installs only its own loader (crates/mf-loader).
+const loader = null;
 
 copyFileSync(ownDll, join(out, "modforge-loader.dll"));
 const ownBytes = readFileSync(join(out, "modforge-loader.dll"));
@@ -122,7 +94,6 @@ const manifest = {
   runtimeVersion: version,
   protocol: 1,
   asi: { name: "modforge_runtime.asi", sha256: sha(asiBytes), size: asiBytes.length },
-  ...(loader ? { loader } : {}),
   modforgeLoader,
   compat: { game: "gta5", editions: ["legacy"], knownBuilds: [], nativeAccess: false, requiresLoader: true },
   commit: process.env.GITHUB_SHA ?? null,

@@ -270,7 +270,7 @@ function Install({ prefs, update, reset, replace }: { prefs: Prefs; update: Upda
   const stored = ((settings as Record<string, string>).live_prefs ?? "").length;
   const parts: { name: string; status: string; tone: "ok" | "warn" | "plain" }[] = [
     { name: "ModForge In-Game Menu", status: fresh ? `Running in the game (${st!.overlay})` : "Built into the runtime (v0.4.25). Not verified in a game yet", tone: fresh && st!.overlay === "ok" ? "ok" : "warn" },
-    { name: "ModForge ASI Loader", status: "Experimental. Opt-in from Runtime Centre", tone: "warn" },
+    { name: "ModForge ASI Loader", status: "Experimental. Installed with the runtime from Runtime Centre", tone: "warn" },
     { name: "ModForge Core Runtime", status: "Installable from Runtime Centre. Writes are off", tone: "ok" },
     { name: "Native Game API", status: "Planned", tone: "plain" },
     { name: "Script Framework", status: "Planned", tone: "plain" },
@@ -281,19 +281,25 @@ function Install({ prefs, update, reset, replace }: { prefs: Prefs; update: Upda
       <Panel title="Menu installation">
         <table className="fx"><thead><tr><th>Component</th><th>Status</th></tr></thead><tbody>{parts.map((p) => <tr key={p.name}><td>{p.name}</td><td><Pill tone={p.tone}>{p.status}</Pill></td></tr>)}</tbody></table>
         <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
-          <Button disabled title="There is no in-game menu build to install yet">Install</Button><Button disabled title="Nothing is installed">Update</Button><Button disabled title="Nothing is installed">Repair</Button>
           <Link to="/runtime" style={{ color: "var(--ember-hot)" }}>Open Runtime Centre</Link>
         </div>
-        <div className="faint small" style={{ marginTop: 8 }}>Install, update and repair become available when there is an in-game menu to manage. Nothing is installed into any game today.</div>
+        <div className="faint small" style={{ marginTop: 8 }}>The menu is part of the runtime. Install and update both from Runtime Centre with one button; the Runtime Centre also shows which version is actually running inside GTA V.</div>
       </Panel>
       <Panel title="In-game menu">
+        {live?.recovery && (
+          <div className="banner bad" role="alert" style={{ marginBottom: 12 }}>
+            <strong>The in-game menu switched itself off ({live.recovery.reason}).</strong> {live.recovery.detail}
+            <div className="row" style={{ marginTop: 8 }}><Button variant="primary" onClick={() => liveGame.clearRecovery().then(() => liveGame.status().then(setLive)).catch(() => undefined)}>Re-enable the in-game menu</Button></div>
+          </div>
+        )}
+        {live?.display.mode === "fullscreen" && <div className="banner warn" role="status" style={{ marginBottom: 12 }}>GTA V is set to exclusive fullscreen. Switch it to Borderless: a window drawn over exclusive fullscreen can blank or minimise the game.</div>}
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "76ch" }}>The in-game menu is drawn as a separate window over GTA V Legacy, so the game must run in <strong>borderless windowed</strong> mode (Windows cannot draw over exclusive fullscreen). It needs the ModForge Runtime, and it is untested in a real game until you run the checks in docs/LIVE_INGAME.md. Every game function stays disabled.</p>
         <Field label="Show the menu in the game" hint="Off hides it completely. Takes effect within a second."><Switch label="Show the menu in the game" checked={prefs.ingameEnabled} onChange={(v) => update((p) => ({ ...p, ingameEnabled: v }))} /></Field>
-        <Field label="Keyboard focus while open" hint="Poll (recommended): the menu never takes focus, so the game keeps rendering; until native access exists the game also still sees the menu keys. Focus: the menu takes focus so the game does not get the keys, but a borderless game may pause or blank, like Alt-Tab."><Segmented label="Input mode" value={prefs.inputMode} options={[{ value: "poll", label: "Poll (recommended)" }, { value: "focus", label: "Focus" }]} onChange={(v) => update((p) => ({ ...p, inputMode: v }))} /></Field>
+        <Field label="Keyboard focus while open" hint="Poll (recommended): the menu never takes focus, so the game keeps rendering; until native access exists the game also still sees the menu keys. Focus: the menu takes focus so the game does not get the keys, but a borderless game may pause or blank, like Alt-Tab."><Segmented label="Input mode" value={prefs.inputMode} options={[{ value: "poll", label: "Poll (recommended)" }, { value: "focus", label: "Focus" }]} onChange={(v) => update((p) => ({ ...p, inputMode: v, focusChosen: v === "focus" }))} /></Field>
         <Field label="Synchronisation" hint="Changes made in the game (layout, section) arrive here within a few seconds. Last change wins."><Pill tone={live?.prefsFile ? "ok" : "plain"}>{live?.prefsFile ? "Preferences file in place" : "Created when you next change a setting"}</Pill></Field>
         <dl className="kv" style={{ marginTop: 10 }}>
           <dt>Last report from the game</dt><dd>{st ? (fresh ? "Running now" : `Not running (last seen ${new Date(st.updatedAt * 1000).toLocaleString()})`) : "None yet. Start GTA V with the ModForge Loader and Runtime."}</dd>
-          {st && <><dt>Overlay</dt><dd>{st.overlay}{st.error ? `: ${st.error}` : ""}</dd><dt>Game window found</dt><dd>{st.gameWindow ? "Yes" : "No"}</dd><dt>Controller</dt><dd>{st.controller ? "Detected" : "Not detected"}</dd><dt>Frames drawn</dt><dd>{st.renders} (average {st.avgRenderMs.toFixed(2)} ms, slowest {st.maxRenderMs.toFixed(2)} ms)</dd><dt>Slow loop passes</dt><dd>{st.loopOverruns}</dd></>}
+          {st && <><dt>Overlay</dt><dd>{st.overlay}{st.error ? `: ${st.error}` : ""}</dd><dt>Game window found</dt><dd>{st.gameWindow ? "Yes" : "No"}</dd><dt>Controller</dt><dd>{st.controller ? "Detected" : "Not detected"}</dd><dt>Frames drawn</dt><dd>{st.renders} (average {st.avgRenderMs.toFixed(2)} ms, slowest {st.maxRenderMs.toFixed(2)} ms)</dd><dt>Display mode (GTA V settings)</dt><dd>{live?.display.mode ?? "unknown"}</dd><dt>Overlay build</dt><dd>{st.overlayBuild ?? "not reported (older runtime)"}</dd><dt>Slow loop passes</dt><dd>{st.loopOverruns}</dd></>}
         </dl>
       </Panel>
       <Panel title="Diagnostics">

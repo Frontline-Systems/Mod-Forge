@@ -52,7 +52,8 @@ pub struct BundleManifest {
     pub runtime_version: String,
     pub protocol: u32,
     pub asi: FileEntry,
-    #[serde(default)]
+    /// Deprecated: Ultimate ASI Loader is no longer bundled. Kept only so older manifests still parse; always ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loader: Option<LoaderEntry>,
     #[serde(default)]
     pub modforge_loader: Option<OwnLoaderEntry>,
@@ -79,16 +80,9 @@ impl Bundle {
             Ok(b)
         };
         let asi = check(&manifest.asi)?;
-        let (loader, notices) = match &manifest.loader {
-            Some(l) => {
-                if l.licence_file.is_empty() || l.licence_file.contains(['/', '\\']) || l.licence_file.contains("..") || !dir.join(&l.licence_file).is_file() { return Err(Error::Invalid("A bundled loader must ship with its licence file.".into())); }
-                let text = String::from_utf8_lossy(&rd(&dir.join(&l.licence_file))?).into_owned();
-                if text.trim().is_empty() { return Err(Error::Invalid("The bundled loader's licence file is empty.".into())); }
-                (Some(check(&l.file)?), Some(text))
-            }
-            None => (None, None),
-        };
-        let modforge_loader = match &manifest.modforge_loader { Some(l) => Some(check(&l.file)?), None => None };
+        // Ultimate ASI Loader is no longer bundled or used. A manifest that still lists one is from an older build and its entry is ignored.
+        let modforge_loader = match &manifest.modforge_loader { Some(l) => Some(check(&l.file)?), None => return Err(Error::Invalid("The bundle has no ModForge Loader. This build of ModForge is incomplete.".into())) };
+        let (loader, notices): (Option<Vec<u8>>, Option<String>) = (None, None);
         Ok(Bundle { manifest, asi, loader, modforge_loader, notices })
     }
 }

@@ -96,3 +96,13 @@
   .rc-what-l { border-right: 0; padding-right: 0; }
   .rc-diagram { padding: 16px 0 0; }
 }
+
+/* tabs */
+.rc-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 2px; flex-wrap: wrap; }
+.rc-tab { background: transparent; border: 0; border-bottom: 3px solid transparent; color: var(--muted); padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+.rc-tab:hover { color: var(--text); }
+.rc-tab.on { color: var(--text); border-bottom-color: var(--ember); }
+.rc-tab:focus-visible { outline: 2px solid var(--ember); outline-offset: -2px; }
+.rc-banner.ok { border-color: var(--ok, #3aa56a); }
+.rc-banner.warn { border-color: var(--warn, #e0a030); }
+.rc-banner.bad { border-color: var(--bad, #d9534f); }

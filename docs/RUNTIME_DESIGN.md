@@ -1,3 +1,5 @@
+> **Historical note (v0.4.27):** ModForge no longer downloads, bundles or installs Ultimate ASI Loader, and there is no loader switch. ModForge uses only its own first-party ModForge Loader (experimental until its in-game stability tests pass). This document describes the earlier arrangement and is kept for provenance and licence history. See docs/RUNTIME_LOADER_REDESIGN.md.
+
 # ModForge Core Runtime — design and feasibility (Phase 4.1)
 
 ## Honest status

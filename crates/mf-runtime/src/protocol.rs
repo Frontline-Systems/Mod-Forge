@@ -25,13 +25,29 @@ pub enum Request {
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Response {
     Hello { protocol: u32 },
-    Status { info: GameInfo, verdict: Verdict, safe_mode: bool },
+    /// `identity` is what the loaded runtime says about itself. Runtimes older than 0.4.27 do not send it, which is itself the proof that an old runtime is loaded.
+    Status { info: GameInfo, verdict: Verdict, safe_mode: bool, #[serde(default)] identity: Option<Identity> },
     ActiveCharacter { character: Character },
     Value { character: Character, value: i64 },
     Written { character: Character, value: i64 },
     Ok,
     Diagnostics { lines: Vec<String> },
     Error { code: String, message: String },
+}
+
+/// The loaded runtime's own identity, so the app can compare what is *running* in GTA V with what is installed and what is bundled.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub version: String,
+    /// SHA-256 of the `.asi` file this code was loaded from (hashed at start-up). Empty if the file could not be read.
+    pub sha256: String,
+    pub path: String,
+    pub pid: u32,
+    /// Unix seconds when the runtime started inside the game.
+    pub started_at: u64,
+    /// Which overlay renderer this build contains (see `mf-ingame::live::OVERLAY_BUILD`).
+    pub overlay_build: String,
 }
 
 pub fn encode_frame<T: Serialize>(msg: &T) -> Result<Vec<u8>> {

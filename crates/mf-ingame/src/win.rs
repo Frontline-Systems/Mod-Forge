@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
 use windows_sys::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
-use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
 use windows_sys::Win32::System::Pipes::*;
 use windows_sys::Win32::System::ProcessStatus::{K32EnumProcessModules, K32GetModuleBaseNameW};
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
@@ -56,6 +56,27 @@ fn log(line: &str) {
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(f, "{} {line}", utc_stamp());
+    }
+}
+
+/// The path of this very .asi (the file the loader loaded), found from the address of code inside it.
+fn own_module_path() -> Option<PathBuf> {
+    let mut h: HMODULE = std::ptr::null_mut();
+    let ok = unsafe { GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, own_module_path as *const () as usize as *const u16, &mut h) };
+    if ok == 0 || h.is_null() { return None; }
+    let mut buf = [0u16; 1024];
+    let n = unsafe { GetModuleFileNameW(h, buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() { return None; }
+    Some(PathBuf::from(String::from_utf16_lossy(&buf[..n])))
+}
+
+/// What this loaded runtime is: version and the SHA-256 of its own file, reported to the app and written to loaded.json.
+fn identity() -> mf_runtime::protocol::Identity {
+    let path = own_module_path();
+    let sha = path.as_ref().and_then(|p| std::fs::read(p).ok()).map(|b| mf_runtime::bundle::sha256_hex(&b)).unwrap_or_default();
+    mf_runtime::protocol::Identity {
+        version: RUNTIME_VERSION.into(), sha256: sha, path: path.map(|p| p.display().to_string()).unwrap_or_default(), pid: std::process::id(),
+        started_at: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), overlay_build: crate::live::OVERLAY_BUILD.into(),
     }
 }
 
@@ -144,6 +165,9 @@ fn run() {
     let modules = module_names();
     log(&format!("loaded modules ({}): {}", modules.len(), modules.join(", ")));
     for p in interesting_module_paths() { log(&format!("module path (position in load order): {p}")); }
+    let ident = identity();
+    log(&format!("runtime identity: version {}, sha256 {}, file {}, overlay build {}", ident.version, if ident.sha256.is_empty() { "(unreadable)" } else { &ident.sha256 }, ident.path, ident.overlay_build));
+    let _ = std::fs::write(data_dir().join("loaded.json"), serde_json::to_vec_pretty(&ident).unwrap_or_default());
     let anticheat = looks_like_anticheat(&modules);
     log(&format!("anti-cheat module present (heuristic): {anticheat}"));
     if anticheat { log("live: the in-game menu is not started while an anti-cheat module is present"); } else { crate::live::start(log); }
@@ -151,6 +175,7 @@ fn run() {
     log(&format!("executable size {size}, blake3 {hash}"));
     let Some(token) = make_token() else { log("could not create the connection token; runtime will not start"); return; };
     let mut rt = Runtime::new(IngameBackend { snap: Snapshot { exe_name, exe_size: size, build_hash: hash, modules } }, BuildRegistry::default());
+    rt.identity = Some(ident);
     rt.log_line(format!("runtime {RUNTIME_VERSION} started; native access unavailable in this build"));
     for l in drain(&mut rt) { log(&l); }
 

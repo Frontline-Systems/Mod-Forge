@@ -64,7 +64,7 @@ impl Prefs {
             offset_x: num(v, "offsetX", -600, 600, 0) as i32, offset_y: num(v, "offsetY", -400, 400, 0) as i32,
             font_scale: num(v, "fontScale", 85, 140, 100) as u8, animations: boolean(v, "animations", true),
             open_hold: one_of(v, "openMode", &["toggle", "hold"], "toggle") == "hold", ingame_enabled: boolean(v, "ingameEnabled", true),
-            input_focus: one_of(v, "inputMode", &["focus", "poll"], "poll") == "focus", nav_speed: num(v, "navSpeed", 1, 5, 3) as u8,
+            input_focus: boolean(v, "focusChosen", false) && one_of(v, "inputMode", &["focus", "poll"], "poll") == "focus", nav_speed: num(v, "navSpeed", 1, 5, 3) as u8,
             high_contrast: boolean(v, "highContrast", false), reduce_motion: boolean(v, "reduceMotion", false), emergency_installed: boolean(v, "emergencyInstalled", true),
             last_section: v.get("lastSection").and_then(|x| x.as_str()).filter(|s| sections.contains(s)).unwrap_or("vehicles").to_string(), binds,
         }
@@ -79,7 +79,7 @@ impl Prefs {
             "v": 1, "gameId": "gta5-legacy", "layout": self.layout.name(), "theme": self.theme, "accent": self.accent, "background": self.background,
             "transparency": self.transparency, "size": self.size, "posX": self.pos_x, "posY": self.pos_y, "offsetX": self.offset_x, "offsetY": self.offset_y, "fontScale": self.font_scale, "animations": self.animations,
             "sounds": false, "notifyPos": "top-right", "openMode": if self.open_hold { "hold" } else { "toggle" }, "ingameEnabled": self.ingame_enabled,
-            "inputMode": if self.input_focus { "focus" } else { "poll" }, "navSpeed": self.nav_speed, "highContrast": self.high_contrast, "reduceMotion": self.reduce_motion,
+            "inputMode": if self.input_focus { "focus" } else { "poll" }, "focusChosen": self.input_focus, "navSpeed": self.nav_speed, "highContrast": self.high_contrast, "reduceMotion": self.reduce_motion,
             "emergencyInstalled": self.emergency_installed, "lastSection": self.last_section, "binds": binds,
         })
     }
@@ -128,6 +128,17 @@ mod tests {
         for a in ACTIONS { assert!(d.binds.contains_key(a), "{a}"); }
         assert!(d.sections.iter().all(|s| !s.items.is_empty()));
     }
+    #[test]
+    fn a_saved_focus_mode_from_older_builds_is_treated_as_poll_unless_chosen_by_the_person() {
+        // v0.4.25 stored "inputMode":"focus" as a silent default; that must not keep stealing focus from the game.
+        assert!(!Prefs::parse(r#"{"inputMode":"focus"}"#).input_focus);
+        assert!(!Prefs::parse(r#"{"inputMode":"focus","focusChosen":false}"#).input_focus);
+        assert!(Prefs::parse(r#"{"inputMode":"focus","focusChosen":true}"#).input_focus);
+        assert!(!Prefs::parse(r#"{"inputMode":"poll","focusChosen":true}"#).input_focus);
+        let round = Prefs::parse(&Prefs::parse(r#"{"inputMode":"focus","focusChosen":true}"#).to_value().to_string());
+        assert!(round.input_focus, "a deliberate choice survives the round trip");
+    }
+
     #[test]
     fn defaults_are_layout_b_top_left_and_never_steal_focus() {
         let p = Prefs::default();

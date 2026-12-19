@@ -147,14 +147,94 @@ fn find_game_window(ours: HWND) -> HWND {
     g.best
 }
 
+/// Which overlay renderer and behaviour this build has. Reported to the app (so an old runtime is recognisable) and written to status.json.
+pub const OVERLAY_BUILD: &str = "0.4.27: per-pixel-alpha canvas, never-activated window, poll input unless chosen, watchdog with automatic recovery";
+
 #[derive(Default)]
 struct Stats { renders: u64, total_us: u64, max_us: u64, overruns: u64, last_error: String }
 
-fn write_status(open: bool, p: &Prefs, st: &Stats, game: bool, pad: bool, state: &str) {
+/// Everything useful for working out why a game went dark, written into status.json and the log.
+#[derive(Default)]
+struct Health { recovery: Option<serde_json::Value>, display_mode: serde_json::Value, game: serde_json::Value, last_open: serde_json::Value }
+
+fn write_status(open: bool, p: &Prefs, st: &Stats, game: bool, pad: bool, state: &str, h: &Health) {
     let avg = if st.renders > 0 { st.total_us as f64 / st.renders as f64 / 1000.0 } else { 0.0 };
-    let j = format!("{{\"schema\":1,\"pid\":{},\"overlay\":\"{}\",\"gameWindow\":{},\"open\":{},\"layout\":\"{}\",\"input\":\"{}\",\"controller\":{},\"renders\":{},\"avgRenderMs\":{:.2},\"maxRenderMs\":{:.2},\"loopOverruns\":{},\"error\":\"{}\",\"updatedAt\":{}}}\n",
-        unsafe { GetCurrentProcessId() }, state, game, open, p.layout.name(), if p.input_focus { "focus" } else { "poll" }, pad, st.renders, avg, st.max_us as f64 / 1000.0, st.overruns, st.last_error.replace('\\', "\\\\").replace('"', "'"), secs());
-    let _ = std::fs::write(live_dir().join("status.json"), j);
+    let j = serde_json::json!({
+        "schema": 2, "pid": unsafe { GetCurrentProcessId() }, "runtimeVersion": crate::RUNTIME_VERSION, "overlayBuild": OVERLAY_BUILD,
+        "overlay": state, "gameWindow": game, "open": open, "layout": p.layout.name(), "input": if p.input_focus { "focus" } else { "poll" }, "controller": pad,
+        "renders": st.renders, "avgRenderMs": (avg * 100.0).round() / 100.0, "maxRenderMs": ((st.max_us as f64 / 1000.0) * 100.0).round() / 100.0, "loopOverruns": st.overruns,
+        "error": st.last_error, "updatedAt": secs(),
+        "recovery": h.recovery, "displayMode": h.display_mode, "gameWindowInfo": h.game, "lastOpen": h.last_open,
+    });
+    let _ = std::fs::write(live_dir().join("status.json"), serde_json::to_vec_pretty(&j).unwrap_or_default());
+}
+
+fn recovery_path() -> PathBuf { live_dir().join("overlay-disabled.json") }
+
+/// GTA V's settings.xml (display mode). Looked for in the usual Documents locations; only ever read.
+fn read_game_display() -> serde_json::Value {
+    let mut roots: Vec<PathBuf> = vec![];
+    if let Some(u) = std::env::var_os("USERPROFILE").map(PathBuf::from) { roots.push(u.join("Documents")); roots.push(u.join("OneDrive").join("Documents")); }
+    for r in roots {
+        let f = r.join("Rockstar Games").join("GTA V").join("settings.xml");
+        if let Ok(t) = std::fs::read_to_string(&f) {
+            return match mf_live::health::display_mode_from_settings(&t) {
+                Some((m, raw)) => serde_json::json!({ "mode": m, "raw": raw, "advice": mf_live::health::display_advice(m), "pauseOnFocusLoss": mf_live::health::pause_on_focus_loss(&t), "file": f.display().to_string(), "mapping": "0 fullscreen, 1 windowed, 2 borderless (community documentation, not verified here)" }),
+                None => serde_json::json!({ "mode": "unknown", "advice": mf_live::health::display_advice(mf_live::health::DisplayMode::Unknown), "file": f.display().to_string() }),
+            };
+        }
+    }
+    serde_json::json!({ "mode": "unknown", "advice": "settings.xml was not found in Documents\\Rockstar Games\\GTA V." })
+}
+
+/// Facts about the game window right now (styles, rectangle, monitor), for the log and status.json.
+fn describe_game(game: HWND, ours: HWND) -> serde_json::Value {
+    unsafe {
+        if game.is_null() || IsWindow(game) == 0 { return serde_json::json!({ "found": false }); }
+        let mut r: RECT = std::mem::zeroed(); GetWindowRect(game, &mut r);
+        let mut c: RECT = std::mem::zeroed(); GetClientRect(game, &mut c);
+        let style = GetWindowLongPtrW(game, GWL_STYLE) as u32; let ex = GetWindowLongPtrW(game, GWL_EXSTYLE) as u32;
+        let mon = MonitorFromWindow(game, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed(); mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        let has_mon = !mon.is_null() && GetMonitorInfoW(mon, &mut mi) != 0;
+        let covers = has_mon && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+        let fg = GetForegroundWindow();
+        let (ours_ex, ours_vis) = if ours.is_null() { (0, false) } else { (GetWindowLongPtrW(ours, GWL_EXSTYLE) as u32, IsWindowVisible(ours) != 0) };
+        serde_json::json!({
+            "found": true, "rect": [r.left, r.top, r.right, r.bottom], "client": [c.right - c.left, c.bottom - c.top],
+            "style": format!("{style:#010x}"), "exStyle": format!("{ex:#010x}"), "hasCaption": style & WS_CAPTION == WS_CAPTION, "hasPopup": style & WS_POPUP != 0,
+            "monitor": if has_mon { serde_json::json!([mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right, mi.rcMonitor.bottom]) } else { serde_json::Value::Null },
+            "coversMonitor": covers, "minimised": IsIconic(game) != 0, "visible": IsWindowVisible(game) != 0, "hung": IsHungAppWindow(game) != 0,
+            "foregroundIsGame": fg == game, "foregroundIsOverlay": fg == ours,
+            "overlayExStyle": format!("{ours_ex:#010x}"), "overlayNoActivate": ours_ex & WS_EX_NOACTIVATE != 0, "overlayVisible": ours_vis,
+        })
+    }
+}
+
+/// Look at the game: window state plus a grid of screen pixels outside the menu (are they black?).
+fn sample_game(game: HWND, menu_rect: Option<(i32, i32, i32, i32)>) -> mf_live::health::Sample {
+    unsafe {
+        let mut s = mf_live::health::Sample::default();
+        if game.is_null() || IsWindow(game) == 0 { return s; }
+        let mut r: RECT = std::mem::zeroed(); GetWindowRect(game, &mut r);
+        s.game_rect = (r.left, r.top, r.right, r.bottom);
+        s.game_visible = IsWindowVisible(game) != 0; s.game_minimised = IsIconic(game) != 0; s.game_hung = IsHungAppWindow(game) != 0;
+        if s.game_minimised || !s.game_visible { return s; }
+        let dc = GetDC(std::ptr::null_mut());
+        if dc.is_null() { return s; }
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        let (mut total, mut black) = (0u32, 0u32);
+        for iy in 1..=4 { for ix in 1..=6 {
+            let (x, y) = (r.left + w * ix / 7, r.top + h * iy / 5);
+            if let Some((mx, my, mw, mh)) = menu_rect { if x >= mx - 4 && x < mx + mw + 4 && y >= my - 4 && y < my + mh + 4 { continue; } }
+            let px = GetPixel(dc, x, y);
+            if px == 0xFFFF_FFFF { continue; }
+            total += 1; if px & 0x00FF_FFFF == 0 { black += 1; }
+        } }
+        ReleaseDC(std::ptr::null_mut(), dc);
+        if total >= 8 { s.black_fraction = Some(black as f32 / total as f32); }
+        s
+    }
 }
 
 /// Start the overlay thread. Called once by the runtime; never blocks, never panics into the game.
@@ -188,9 +268,17 @@ fn run(log: fn(&str)) {
     let mut game = std::ptr::null_mut::<c_void>() as HWND;
     let (mut visible, mut last_frame, mut last_rect, mut last_status, mut last_prefs_check, mut last_game_search) = (false, None::<view::Frame>, (0, 0, 0, 0, 0u8), Instant::now() - Duration::from_secs(10), Instant::now(), Instant::now() - Duration::from_secs(10));
     let mut last_write = Instant::now();
-    let mut panics = 0u32;
     let t0 = Instant::now();
     let mut watched = input::watched(&menu.prefs);
+    let mut watchdog = mf_live::health::Watchdog::new();
+    let mut health = Health { display_mode: read_game_display(), ..Health::default() };
+    let mut last_watch = Instant::now();
+    let mut last_recovery_check = Instant::now();
+    let mut shown_rect: Option<(i32, i32, i32, i32)> = None;
+    health.recovery = std::fs::read_to_string(recovery_path()).ok().and_then(|t| serde_json::from_str(&t).ok());
+    log(&format!("live: runtime {} overlay build: {OVERLAY_BUILD}", crate::RUNTIME_VERSION));
+    log(&format!("live: game display mode: {}", health.display_mode));
+    if let Some(r) = &health.recovery { log(&format!("live: the overlay is switched off because of an earlier problem: {r}. Re-enable it in ModForge Desktop (Settings > ModForge Live).")); }
     let mut pad_any = false;
     let mut state_name = "ok";
 
@@ -210,9 +298,16 @@ fn run(log: fn(&str)) {
                     if let Some(p) = read_prefs().and_then(|t| sync::game_should_apply(&t)) { menu.set_prefs(p); watched = input::watched(&menu.prefs); log("live: preferences updated from ModForge Desktop"); }
                 }
             }
-            if !menu.prefs.ingame_enabled {
+            // the Desktop re-enables the overlay after a recovery by deleting the flag file
+            if health.recovery.is_some() && last_recovery_check.elapsed() > Duration::from_secs(1) {
+                last_recovery_check = Instant::now();
+                if !recovery_path().exists() { health.recovery = None; watchdog.on_close(); st.last_error.clear(); log("live: the overlay was re-enabled from ModForge Desktop"); }
+            }
+            if !menu.prefs.ingame_enabled || health.recovery.is_some() {
                 if visible { unsafe { ShowWindow(hwnd, SW_HIDE); } visible = false; menu.open = false; }
-                state_name = "disabled"; std::thread::sleep(Duration::from_millis(250)); return;
+                state_name = if health.recovery.is_some() { "recovered-off" } else { "disabled" };
+                if last_status.elapsed() > Duration::from_secs(2) { last_status = Instant::now(); write_status(false, &menu.prefs, &st, !game.is_null(), pad_any, state_name, &health); }
+                std::thread::sleep(Duration::from_millis(250)); return;
             }
             state_name = "ok";
 
@@ -228,11 +323,12 @@ fn run(log: fn(&str)) {
                 let was_open = menu.open;
                 for ev in tracker.update(now_ms, &down, &menu.prefs, menu.open) { menu.handle(ev, now_ms); }
                 if menu.open != was_open {
-                    if menu.open { log(&format!("live: menu opened (layout {})", menu.prefs.layout.name())); if menu.prefs.input_focus { unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetForegroundWindow(hwnd); } } }
-                    else { log(&format!("live: menu closed ({} renders, avg {:.2} ms, max {:.2} ms)", st.renders, if st.renders > 0 { st.total_us as f64 / st.renders as f64 / 1000.0 } else { 0.0 }, st.max_us as f64 / 1000.0)); if menu.prefs.input_focus && fg == hwnd { unsafe { SetForegroundWindow(game); } } }
+                    if menu.open { log(&format!("live: menu opened (layout {}, input {})", menu.prefs.layout.name(), if menu.prefs.input_focus { "focus" } else { "poll" })); health.last_open = serde_json::Value::Null; health.game = describe_game(game, hwnd); log(&format!("live: game window before showing the menu: {}", health.game)); watchdog.on_open(now_ms, sample_game(game, None)); last_watch = Instant::now(); if menu.prefs.input_focus { unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE); SetForegroundWindow(hwnd); } } }
+                    else { watchdog.on_close(); log(&format!("live: menu closed ({} renders, avg {:.2} ms, max {:.2} ms)", st.renders, if st.renders > 0 { st.total_us as f64 / st.renders as f64 / 1000.0 } else { 0.0 }, st.max_us as f64 / 1000.0)); if menu.prefs.input_focus && fg == hwnd { unsafe { SetForegroundWindow(game); } } }
                 }
             } else { tracker.reset(); if menu.open && !fg.is_null() && fg != hwnd { menu.open = false; log("live: menu closed because the game lost focus"); } }
 
+            let mut trip: Option<mf_live::health::Trip> = None;
             if menu.open && active {
                 let mut cr = unsafe { std::mem::zeroed::<RECT>() };
                 let mut org = POINT { x: 0, y: 0 };
@@ -251,6 +347,7 @@ fn run(log: fn(&str)) {
                 if last_frame.as_ref() != Some(&frame) || last_rect != rect_key || !visible {
                     let t = Instant::now();
                     let canvas = renderer.canvas(&frame, scale);
+                    let mut draw_trip: Option<mf_live::health::Trip> = None;
                     unsafe {
                         if let Some((dc, bmp, old)) = renderer.dib(&canvas) {
                             let screen = GetDC(std::ptr::null_mut());
@@ -260,15 +357,35 @@ fn run(log: fn(&str)) {
                             ReleaseDC(std::ptr::null_mut(), screen);
                             SelectObject(dc, old); DeleteObject(bmp as HGDIOBJ); DeleteDC(dc);
                             if ok == 0 { st.last_error = format!("UpdateLayeredWindow failed: {}", std::io::Error::last_os_error()); }
+                            draw_trip = watchdog.on_draw(ok != 0);
                             // never activates: the game keeps focus and keeps rendering
                             SetWindowPos(hwnd, HWND_TOPMOST, x, y, canvas.w, canvas.h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                         } else { st.last_error = "could not create the drawing surface".into(); }
                     }
                     let us = t.elapsed().as_micros() as u64;
                     st.renders += 1; st.total_us += us; st.max_us = st.max_us.max(us);
-                    last_frame = Some(frame); last_rect = rect_key; visible = true;
+                    last_frame = Some(frame); last_rect = rect_key; visible = true; shown_rect = Some((x, y, w, h));
+                    if !health.last_open.is_object() || health.last_open["afterShowing"].is_null() { health.game = describe_game(game, hwnd); health.last_open = serde_json::json!({ "afterShowing": health.game.clone(), "firstRenderMs": us as f64 / 1000.0 }); log(&format!("live: game window after showing the menu: {}", health.game)); }
+                    if let Some(t) = draw_trip { trip = Some(t); }
+                }
+                // watch the game while the menu is open
+                if watchdog.is_watching() && last_watch.elapsed() > Duration::from_millis(250) {
+                    last_watch = Instant::now();
+                    if let Some(t) = watchdog.observe(now_ms, &sample_game(game, shown_rect)) { trip = Some(t); }
                 }
             } else if visible { unsafe { ShowWindow(hwnd, SW_HIDE); } visible = false; last_frame = None; last_rect = (0, 0, 0, 0, 0); }
+
+            // something looks wrong: stop drawing, give the game back, remember why, and stay off until the person re-enables it
+            if let Some(t) = trip.take() {
+                log(&format!("live: RECOVERY: {} ({})", t.code(), t.explain()));
+                unsafe { ShowWindow(hwnd, SW_HIDE); if matches!(t, mf_live::health::Trip::GameMinimised) && !game.is_null() { ShowWindow(game, SW_RESTORE); } }
+                menu.open = false; visible = false; last_frame = None; last_rect = (0, 0, 0, 0, 0); watchdog.on_close();
+                let rec = serde_json::json!({ "reason": t.code(), "detail": t.explain(), "trip": t, "at": secs(), "runtimeVersion": crate::RUNTIME_VERSION, "overlayBuild": OVERLAY_BUILD, "input": if menu.prefs.input_focus { "focus" } else { "poll" }, "gameWindow": describe_game(game, hwnd), "displayMode": health.display_mode.clone() });
+                let _ = std::fs::write(recovery_path(), serde_json::to_vec_pretty(&rec).unwrap_or_default());
+                health.recovery = Some(rec);
+                write_status(false, &menu.prefs, &st, !game.is_null(), pad_any, "recovered-off", &health);
+                return;
+            }
 
             // preferences changed in the game go back to the Desktop's file (at most every 2 s)
             if menu.prefs_dirty && last_write.elapsed() > Duration::from_secs(2) {
@@ -276,9 +393,23 @@ fn run(log: fn(&str)) {
                 let _ = std::fs::write(&prefs_path, sync::write(&menu.prefs, sync::Writer::Game, secs()));
                 file_mtime = std::fs::metadata(&prefs_path).and_then(|m| m.modified()).ok();
             }
-            if last_status.elapsed() > Duration::from_secs(2) { last_status = Instant::now(); write_status(menu.open, &menu.prefs, &st, !game.is_null(), pad_any, state_name); }
+            if last_status.elapsed() > Duration::from_secs(2) { last_status = Instant::now(); write_status(menu.open, &menu.prefs, &st, !game.is_null(), pad_any, state_name, &health); }
         }));
-        match r { Ok(()) => panics = 0, Err(_) => { panics += 1; st.last_error = "internal error in the overlay loop".into(); if panics >= 5 { log("live: the overlay was switched off after repeated internal errors; the game is unaffected"); unsafe { ShowWindow(hwnd, SW_HIDE); } write_status(false, &menu.prefs, &st, !game.is_null(), pad_any, "failed"); return; } } }
+        match r {
+            Ok(()) => { watchdog.on_internal_error(true); }
+            Err(_) => {
+                st.last_error = "internal error in the overlay loop".into();
+                if let Some(t) = watchdog.on_internal_error(false) {
+                    log(&format!("live: RECOVERY: {} ({}); the game is unaffected", t.code(), t.explain()));
+                    unsafe { ShowWindow(hwnd, SW_HIDE); }
+                    let rec = serde_json::json!({ "reason": t.code(), "detail": t.explain(), "trip": t, "at": secs(), "runtimeVersion": crate::RUNTIME_VERSION, "overlayBuild": OVERLAY_BUILD });
+                    let _ = std::fs::write(recovery_path(), serde_json::to_vec_pretty(&rec).unwrap_or_default());
+                    health.recovery = Some(rec);
+                    write_status(false, &menu.prefs, &st, !game.is_null(), pad_any, "failed", &health);
+                    return;
+                }
+            }
+        }
         let frame_budget = if menu.open { Duration::from_millis(16) } else { Duration::from_millis(33) };
         let used = tick.elapsed();
         if used > frame_budget * 3 && menu.open { st.overruns += 1; }

@@ -1,3 +1,5 @@
+> **Historical note (v0.4.27):** ModForge no longer downloads, bundles or installs Ultimate ASI Loader, and there is no loader switch. ModForge uses only its own first-party ModForge Loader (experimental until its in-game stability tests pass). This document describes the earlier arrangement and is kept for provenance and licence history. See docs/RUNTIME_LOADER_REDESIGN.md.
+
 # ModForge Loader: development scope
 
 Status: **scope APPROVED by Joe (2026-12-18). Implementation of `crates/mf-loader` and its automated Windows tests was approved to start in v0.4.23 while the manual baseline tests (B2, B3a/b, B4, P1, D1) are still outstanding. Those baseline tests remain required before Ultimate ASI Loader is replaced as the default or the ModForge Loader is approved for public use.** See `crates/mf-loader/CHANGELOG.md` for what exists and `docs/LOADER_TEST_PLAN.md` §E for results, labelled simulated vs real.
