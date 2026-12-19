@@ -399,7 +399,7 @@ export interface RuntimeInspection {
   writable: boolean; writeProblem: string | null; writeDenied: boolean; staleTempFiles: string[];
 }
 export interface RuntimePlan { action: RuntimeAction; steps: string[]; backups: string[]; warnings: string[]; blocked: string | null; needsAdmin: boolean; inspection: RuntimeInspection }
-export interface RuntimeVerifyItem { name: string; status: "ok" | "missing" | "mismatch" | "other"; detail: string }
+export interface RuntimeVerifyItem { name: string; status: "ok" | "older" | "missing" | "mismatch" | "other"; detail: string }
 export interface RuntimeBundleInfo { version: string; asiSha256: string; loaderVersion: string | null; loaderSha256: string | null; nativeAccess: boolean; editions: string[]; knownBuilds: number; commit: string | null }
 export interface RuntimeIdentity { version: string; sha256: string; path: string; pid: number; startedAt: number; overlayBuild: string }
 export type LoadedVerdict =

@@ -1,6 +1,7 @@
 //! Safe install/update/repair/uninstall of the runtime into a GTA V Legacy folder.
 //! Rules: never while the game runs; never overwrite a file ModForge did not install without a backup and approval;
 //! never replace an existing ASI loader; verify after writing; roll back on any failure.
+use crate::loader_switch as ls;
 use crate::bundle::{sha256_hex, Bundle};
 use mf_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -391,19 +392,26 @@ pub fn apply_auto_with(approved: bool, typed: &str, game_dir: &Path, bundle: &Bu
 #[serde(rename_all = "camelCase")]
 pub struct VerifyItem { pub name: String, pub status: String, pub detail: String }
 
-pub fn verify(game_dir: &Path, bundle: &Bundle) -> Vec<VerifyItem> {
+pub fn verify(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> Vec<VerifyItem> {
+    let item = |name: &str, status: &str, detail: &str| VerifyItem { name: name.into(), status: status.into(), detail: detail.into() };
     let mut v = vec![];
-    let one = |name: &str, expect: &str| match hash_of(&game_dir.join(name)) {
-        None => VerifyItem { name: name.into(), status: "missing".into(), detail: "Not found in the game folder.".into() },
-        Some(h) if h == expect => VerifyItem { name: name.into(), status: "ok".into(), detail: "Matches the bundled copy.".into() },
-        Some(_) => VerifyItem { name: name.into(), status: "mismatch".into(), detail: "Differs from the bundled copy.".into() },
-    };
-    v.push(one(ASI_NAME, &bundle.manifest.asi.sha256));
-    match (&bundle.manifest.loader, hash_of(&game_dir.join(LOADER_NAME))) {
-        (Some(l), _) => v.push(one(LOADER_NAME, &l.file.sha256)),
-        (None, Some(_)) => v.push(VerifyItem { name: LOADER_NAME.into(), status: "other".into(), detail: "An ASI loader (or other DLL) not supplied by ModForge is present; left alone.".into() }),
-        (None, None) => v.push(VerifyItem { name: LOADER_NAME.into(), status: "missing".into(), detail: "No ASI loader found. This is a separate prerequisite.".into() }),
-    }
+    // Both files are judged by the same rules as installation and updates: verified hash first, then the install record.
+    let ins = inspect(game_dir, bundle, data_root);
+    v.push(match ins.runtime {
+        FileState::Missing => item(ASI_NAME, "missing", "Not found in the game folder."),
+        FileState::Current => item(ASI_NAME, "ok", "Matches the bundled copy."),
+        FileState::OlderOurs => item(ASI_NAME, "older", "An older runtime that ModForge installed. Use Install or update."),
+        FileState::Modified => item(ASI_NAME, "mismatch", "Differs from what ModForge installed (changed since). Repair restores the bundled copy."),
+        FileState::Foreign => item(ASI_NAME, "mismatch", "Not a file ModForge installed."),
+    });
+    let id = ls::identify(game_dir, bundle, data_root);
+    let name = format!("{LOADER_NAME} (loader)");
+    v.push(match id.kind {
+        ls::Kind::Missing => item(&name, "missing", "No ASI loader found. Use Install or update."),
+        ls::Kind::Modforge => item(&name, "ok", id.sentence()),
+        ls::Kind::ModforgeOlder => item(&name, "older", id.sentence()),
+        ls::Kind::Foreign => item(&name, "other", id.sentence()),
+    });
     v
 }
 
@@ -440,7 +448,7 @@ mod tests {
         assert!(p.blocked.is_none());
         run(Action::Install, &e, &b).unwrap();
         assert_eq!(read(&e, ASI_NAME), b"v1-asi");
-        assert!(verify(e.game.path(), &b).iter().any(|i| i.name == ASI_NAME && i.status == "ok"));
+        assert!(verify(e.game.path(), &b, e.data.path()).iter().any(|i| i.name == ASI_NAME && i.status == "ok"));
         run(Action::Uninstall, &e, &b).unwrap();
         assert!(!e.game.path().join(ASI_NAME).exists());
     }
@@ -553,7 +561,7 @@ mod tests {
     fn tampering_is_detected_and_repair_fixes_it() {
         let e = env(); let b = bundle(b"good", None); run(Action::Install, &e, &b).unwrap();
         std::fs::write(e.game.path().join(ASI_NAME), b"tampered").unwrap();
-        assert!(verify(e.game.path(), &b).iter().any(|i| i.status == "mismatch"));
+        assert!(verify(e.game.path(), &b, e.data.path()).iter().any(|i| i.status == "mismatch"));
         run(Action::Repair, &e, &b).unwrap();
         assert_eq!(read(&e, ASI_NAME), b"good");
         assert!(plan(Action::Repair, e.game.path(), &b, e.data.path(), false).blocked.is_some());
@@ -775,4 +783,42 @@ mod tests {
         assert!(err.contains("rolled back"), "{err}");
         assert!(!e.game.path().join(ASI_NAME).exists());
     }
+
+    // ---- one identification of dinput8.dll, used by install, verify, update and recovery ---------------------------------
+    #[test]
+    fn every_part_agrees_on_what_dinput8_is() {
+        let b = bundle_tag(b"RT", "v2");
+        let item = |e: &Env| verify(e.game.path(), &b, e.data.path()).into_iter().find(|i| i.name.contains("dinput8")).unwrap();
+        // missing
+        let e = env();
+        assert_eq!(item(&e).status, "missing");
+        assert_eq!(ls::identify(e.game.path(), &b, e.data.path()).reason, ls::Reason::Absent);
+        // an older ModForge Loader, found only by its embedded markers (no record)
+        std::fs::write(e.game.path().join("dinput8.dll"), loader_bytes("old-build")).unwrap();
+        let id = ls::identify(e.game.path(), &b, e.data.path());
+        assert_eq!((id.kind, id.reason), (ls::Kind::ModforgeOlder, ls::Reason::EmbeddedMarkers));
+        assert_eq!(item(&e).status, "older", "verification must not call our own older loader foreign");
+        assert_eq!(inspect(e.game.path(), &b, e.data.path()).loader, ls::Kind::ModforgeOlder);
+        assert!(ls::status(e.game.path(), &b, e.data.path()).own_outdated);
+        assert!(!plan_auto(e.game.path(), &b, e.data.path(), false).needs_migration_approval, "an older ModForge loader is updated, never migrated");
+        // updating makes every view say current
+        auto(&e, &b).unwrap();
+        assert_eq!(item(&e).status, "ok");
+        assert_eq!(ls::identify(e.game.path(), &b, e.data.path()).reason, ls::Reason::BundledHash);
+        // the file ModForge wrote earlier is recognised by the install record even after the bundle moves on
+        let b3 = bundle_tag(b"RT", "v3");
+        let id = ls::identify(e.game.path(), &b3, e.data.path());
+        assert_eq!(id.kind, ls::Kind::ModforgeOlder);
+        assert_eq!(item_with(&e, &b3).status, "older");
+        // a genuinely unknown file is foreign in every view and is not touched by verify
+        let e2 = env();
+        std::fs::write(e2.game.path().join("dinput8.dll"), b"MZ some other proxy").unwrap();
+        assert_eq!(item(&e2).status, "other");
+        assert_eq!(ls::identify(e2.game.path(), &b, e2.data.path()).kind, ls::Kind::Foreign);
+        assert!(plan_auto(e2.game.path(), &b, e2.data.path(), false).needs_migration_approval);
+        // a file that merely starts with MZ and lacks the markers is not ours
+        std::fs::write(e2.game.path().join("dinput8.dll"), b"MZ ModForge Loader only").unwrap();
+        assert_eq!(ls::identify(e2.game.path(), &b, e2.data.path()).kind, ls::Kind::Foreign);
+    }
+    fn item_with(e: &Env, b: &Bundle) -> VerifyItem { verify(e.game.path(), b, e.data.path()).into_iter().find(|i| i.name.contains("dinput8")).unwrap() }
 }

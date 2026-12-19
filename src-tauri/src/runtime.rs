@@ -200,7 +200,7 @@ pub async fn runtime_apply(app: AppHandle, state: State<'_, AppState>, action: A
 pub async fn runtime_verify(app: AppHandle, state: State<'_, AppState>) -> CmdResult<Vec<VerifyItem>> {
     let folder = legacy_folder(&state).ok_or_else(|| Error::Invalid("GTA V Legacy was not found.".into()))?;
     let bundle = load_bundle(&app).map_err(Error::Invalid)?;
-    tauri::async_runtime::spawn_blocking(move || Ok(installer::verify(&folder, &bundle))).await.map_err(|e| Error::Other(e.to_string()))?
+    tauri::async_runtime::spawn_blocking(move || Ok(installer::verify(&folder, &bundle, &runtime_dir()))).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
 /// What the single Install or update action would do, shown before anything is changed.
@@ -291,7 +291,7 @@ pub async fn runtime_export_diagnostics(app: AppHandle, state: State<'_, AppStat
                     line(format!("Game folder: {}", f.display()));
                     let ins = installer::inspect(f, b, &runtime_dir());
                     line(format!("Inspection: {}", serde_json::to_string(&ins).unwrap_or_default()));
-                    for v in installer::verify(f, b) { line(format!("Verify {}: {} ({})", v.name, v.status, v.detail)); }
+                    for v in installer::verify(f, b, &runtime_dir()) { line(format!("Verify {}: {} ({})", v.name, v.status, v.detail)); }
                     line(format!("Loader: {}", serde_json::to_string(&mf_runtime::loader_switch::status(f, b, &runtime_dir())).unwrap_or_default()));
                     let ap = installer::plan_auto_with(f, b, &runtime_dir(), false, &|_| Ok(()));
                     line(format!("Install or update would: {} (up to date: {})", ap.label, ap.up_to_date));

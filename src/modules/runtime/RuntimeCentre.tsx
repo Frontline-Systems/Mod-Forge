@@ -92,7 +92,7 @@ export function RuntimeCentre() {
   );
   const verPanel = ver && (
     <Panel title="Verification" aside={<Pill tone={ver.every((v) => v.status === "ok" || v.status === "other") ? "ok" : "warn"}>{ver.every((v) => v.status === "ok" || v.status === "other") ? "Verified" : "Needs attention"}</Pill>}>
-      {ver.map((v) => <Row key={v.name} k={v.name}><Pill tone={v.status === "ok" ? "ok" : v.status === "other" ? undefined : "warn"}>{v.status}</Pill> <span className="faint small">{v.detail}</span></Row>)}
+      {ver.map((v) => <Row key={v.name} k={v.name}><Pill tone={v.status === "ok" ? "ok" : v.status === "other" ? undefined : "warn"}>{v.status === "older" ? "update available" : v.status}</Pill> <span className="faint small">{v.detail}</span></Row>)}
     </Panel>
   );
   const mainButton = (

@@ -59,14 +59,49 @@ pub fn looks_like_modforge_loader(bytes: &[u8]) -> bool {
     bytes.starts_with(b"MZ") && contains(bytes, b"ModForge Loader") && contains(bytes, b"modforge_runtime.asi") && contains(bytes, b"DirectInput8Create")
 }
 
-pub fn classify(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> (Kind, Option<String>) {
-    let Ok(bytes) = std::fs::read(game_dir.join(LOADER_NAME)) else { return (Kind::Missing, None) };
-    let h = sha256_hex(&bytes);
-    if bundle.manifest.modforge_loader.as_ref().map(|l| l.file.sha256 == h).unwrap_or(false) { return (Kind::Modforge, Some(h)); }
-    let by_record = read_record(data_root).map(|r| r.to != Kind::Foreign && r.to != Kind::Missing && r.installed_sha256 == h).unwrap_or(false);
-    if by_record || looks_like_modforge_loader(&bytes) { return (Kind::ModforgeOlder, Some(h)); }
-    (Kind::Foreign, Some(h))
+/// How a loader file was recognised. This is the single place that decides what `dinput8.dll` is; installation, verification, updates and recovery all use it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reason {
+    Absent,
+    /// Its SHA-256 equals the ModForge Loader bundled with this app.
+    BundledHash,
+    /// Its SHA-256 equals the file ModForge's own install record says it wrote.
+    InstallRecord,
+    /// Not bundled and not recorded, but it carries the strings every ModForge Loader build carries (older builds, or a record that was lost).
+    EmbeddedMarkers,
+    /// Matches nothing of ours.
+    NoMatch,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity { pub kind: Kind, pub sha256: Option<String>, pub reason: Reason }
+
+impl Identity {
+    /// One plain sentence saying what the file is and how that was established.
+    pub fn sentence(&self) -> &'static str {
+        match (self.kind, self.reason) {
+            (Kind::Missing, _) => "No loader is installed.",
+            (Kind::Modforge, _) => "The current ModForge Loader (matches the bundled copy by hash).",
+            (Kind::ModforgeOlder, Reason::InstallRecord) => "An older ModForge Loader (it is the file ModForge installed, per its install record). An update is available.",
+            (Kind::ModforgeOlder, _) => "An older ModForge Loader (recognised by its embedded ModForge markers). An update is available.",
+            (Kind::Foreign, _) => "A loader that is not ModForge's (it matches neither the bundled loader nor anything ModForge installed). It is left alone.",
+        }
+    }
+}
+
+pub fn identify(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> Identity {
+    let Ok(bytes) = std::fs::read(game_dir.join(LOADER_NAME)) else { return Identity { kind: Kind::Missing, sha256: None, reason: Reason::Absent } };
+    let h = sha256_hex(&bytes);
+    let id = |kind, reason| Identity { kind, sha256: Some(h.clone()), reason };
+    if bundle.manifest.modforge_loader.as_ref().map(|l| l.file.sha256 == h).unwrap_or(false) { return id(Kind::Modforge, Reason::BundledHash); }
+    if read_record(data_root).map(|r| r.to != Kind::Foreign && r.to != Kind::Missing && r.installed_sha256 == h).unwrap_or(false) { return id(Kind::ModforgeOlder, Reason::InstallRecord); }
+    if looks_like_modforge_loader(&bytes) { return id(Kind::ModforgeOlder, Reason::EmbeddedMarkers); }
+    id(Kind::Foreign, Reason::NoMatch)
+}
+
+pub fn classify(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> (Kind, Option<String>) { let i = identify(game_dir, bundle, data_root); (i.kind, i.sha256) }
 
 pub fn own_outdated(game_dir: &Path, bundle: &Bundle, data_root: &Path) -> bool { bundle.modforge_loader.is_some() && classify(game_dir, bundle, data_root).0 == Kind::ModforgeOlder }
 
