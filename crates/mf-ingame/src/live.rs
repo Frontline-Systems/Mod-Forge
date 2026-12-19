@@ -1,15 +1,15 @@
 //! ModForge Live, in-game: a click-through overlay window drawn over the game window, no hooks and no access to game memory.
 //!
-//! How it shows: a separate layered, topmost window is placed over the game's window and painted with GDI. It works with the game
+//! How it shows: a separate layered, topmost, never-activated window is placed over the game's window; its pixels come from a software canvas with per-pixel alpha (only the menu's own shapes are visible). It works with the game
 //! in *borderless windowed* mode; Windows does not draw other windows over true exclusive fullscreen, so there the menu cannot appear.
 //! Input: keyboard and controller are polled (`GetAsyncKeyState`, XInput) only while the game or the menu is the foreground window.
-//! With input mode "focus" the menu takes keyboard focus while open so the game does not also receive the keys.
+//! Default input mode "poll" never takes focus, so the game keeps rendering. Mode "focus" (opt-in) takes keyboard focus while open so the game does not also receive the keys, which can pause or blank a borderless game.
 //! Every menu entry that would act on the game is disabled; only menu preferences change.
 //! UNTESTED in a real game until Joe runs it (docs/LIVE_INGAME.md, tests L1–L9).
 use mf_live::input::{self, Tracker};
 use mf_live::menu::Menu;
 use mf_live::model::Prefs;
-use mf_live::{sync, view};
+use mf_live::{raster, sync, view};
 use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -63,7 +63,10 @@ impl Pads {
     }
 }
 
-// ------------------------------------------------------------------ GDI renderer
+// ------------------------------------------------------------------ renderer
+// Everything the menu draws is composited in software (mf_live::raster) into a premultiplied per-pixel-alpha canvas and handed to
+// UpdateLayeredWindow with AC_SRC_ALPHA. Pixels outside the menu's own shapes have alpha 0, so the game shows through (no black box,
+// no window region needed). GDI is used only to rasterise text into grey coverage masks (white text on black, read back as alpha).
 struct Renderer { fonts: HashMap<(i32, bool), HGDIOBJ> }
 impl Renderer {
     fn new() -> Renderer { Renderer { fonts: HashMap::new() } }
@@ -72,45 +75,55 @@ impl Renderer {
             CreateFontW(-h, 0, 0, 0, if bold { 700 } else { 400 }, 0, 0, 0, DEFAULT_CHARSET as u32, OUT_DEFAULT_PRECIS as u32, CLIP_DEFAULT_PRECIS as u32, ANTIALIASED_QUALITY as u32, (DEFAULT_PITCH | FF_DONTCARE) as u32, wide("Segoe UI").as_ptr()) as HGDIOBJ
         })
     }
-    /// Paint the frame into a new 32-bit DIB of (w, h) pixels scaled by `s`. Returns (memory DC, bitmap, old bitmap) for the caller to present and free.
-    unsafe fn paint(&mut self, f: &view::Frame, s: f32, w: i32, h: i32) -> Option<(HDC, HBITMAP, HGDIOBJ)> {
+    /// Render the frame to a canvas (premultiplied RGBA) at `scale`.
+    fn canvas(&mut self, f: &view::Frame, scale: f32) -> raster::Canvas {
+        let mut tp = GdiText { r: self };
+        raster::render(f, scale, &mut tp)
+    }
+    /// Copy a canvas into a new 32-bit top-down DIB (BGRA, premultiplied). Returns (memory DC, bitmap, old bitmap) for the caller to present and free.
+    unsafe fn dib(&mut self, c: &raster::Canvas) -> Option<(HDC, HBITMAP, HGDIOBJ)> {
         let screen = GetDC(std::ptr::null_mut());
         let dc = CreateCompatibleDC(screen);
         let mut bi: BITMAPINFO = std::mem::zeroed();
-        bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB as u32, ..std::mem::zeroed() };
+        bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: c.w, biHeight: -c.h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB as u32, ..std::mem::zeroed() };
         let mut bits: *mut c_void = std::ptr::null_mut();
         let bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
         ReleaseDC(std::ptr::null_mut(), screen);
-        if bmp.is_null() || dc.is_null() { if !bmp.is_null() { DeleteObject(bmp as HGDIOBJ); } if !dc.is_null() { DeleteDC(dc); } return None; }
+        if bmp.is_null() || bits.is_null() || dc.is_null() { if !bmp.is_null() { DeleteObject(bmp as HGDIOBJ); } if !dc.is_null() { DeleteDC(dc); } return None; }
+        let dst = std::slice::from_raw_parts_mut(bits as *mut u8, (c.w * c.h * 4) as usize);
+        for (d, s) in dst.chunks_exact_mut(4).zip(c.px.chunks_exact(4)) { d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = s[3]; }
         let old = SelectObject(dc, bmp as HGDIOBJ);
-        let col = |c: view::Rgb| (c.0 as u32) | ((c.1 as u32) << 8) | ((c.2 as u32) << 16);
-        let sc = |v: i32| (v as f32 * s).round() as i32;
-        let full = RECT { left: 0, top: 0, right: w, bottom: h };
-        let b = CreateSolidBrush(col(f.bg)); FillRect(dc, &full, b); DeleteObject(b as HGDIOBJ);
-        SetBkMode(dc, TRANSPARENT as i32);
-        let nullpen = GetStockObject(NULL_PEN);
-        SelectObject(dc, nullpen);
-        for c in &f.cmds {
-            match c {
-                view::Cmd::Rect { x, y, w: rw, h: rh, radius, fill } => {
-                    let br = CreateSolidBrush(col(*fill));
-                    let ob = SelectObject(dc, br as HGDIOBJ);
-                    RoundRect(dc, sc(*x), sc(*y), sc(*x + *rw) + 1, sc(*y + *rh) + 1, sc(*radius * 2), sc(*radius * 2));
-                    SelectObject(dc, ob); DeleteObject(br as HGDIOBJ);
-                }
-                view::Cmd::Text { x, y, w: tw, h: th, size, bold, color, align, text } => {
-                    let font = self.font(((*size as f32) * s).round().max(8.0) as i32, *bold);
-                    let of = SelectObject(dc, font);
-                    SetTextColor(dc, col(*color));
-                    let mut r = RECT { left: sc(*x), top: sc(*y), right: sc(*x + *tw), bottom: sc(*y + *th) };
-                    let flags = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | match align { view::Align::Left => DT_LEFT, view::Align::Center => DT_CENTER, view::Align::Right => DT_RIGHT };
-                    let t = wide(text);
-                    DrawTextW(dc, t.as_ptr(), (t.len() - 1) as i32, &mut r, flags);
-                    SelectObject(dc, of);
-                }
-            }
-        }
         Some((dc, bmp, old))
+    }
+}
+
+struct GdiText<'a> { r: &'a mut Renderer }
+impl raster::TextProvider for GdiText<'_> {
+    fn mask(&mut self, text: &str, size_px: i32, bold: bool, w: i32, h: i32, align: view::Align) -> Option<Vec<u8>> {
+        unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            let dc = CreateCompatibleDC(screen);
+            let mut bi: BITMAPINFO = std::mem::zeroed();
+            bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB as u32, ..std::mem::zeroed() };
+            let mut bits: *mut c_void = std::ptr::null_mut();
+            let bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            ReleaseDC(std::ptr::null_mut(), screen);
+            if bmp.is_null() || bits.is_null() || dc.is_null() { if !bmp.is_null() { DeleteObject(bmp as HGDIOBJ); } if !dc.is_null() { DeleteDC(dc); } return None; }
+            let old = SelectObject(dc, bmp as HGDIOBJ);
+            std::ptr::write_bytes(bits as *mut u8, 0, (w * h * 4) as usize);
+            SetBkMode(dc, TRANSPARENT as i32);
+            SetTextColor(dc, 0x00FF_FFFF);
+            let of = SelectObject(dc, self.r.font(size_px, bold));
+            let mut r = RECT { left: 0, top: 0, right: w, bottom: h };
+            let flags = DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS | match align { view::Align::Left => DT_LEFT, view::Align::Center => DT_CENTER, view::Align::Right => DT_RIGHT };
+            let t = wide(text);
+            DrawTextW(dc, t.as_ptr(), (t.len() - 1) as i32, &mut r, flags);
+            GdiFlush();
+            let src = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
+            let out: Vec<u8> = src.chunks_exact(4).map(|p| p[1]).collect();
+            SelectObject(dc, of); SelectObject(dc, old); DeleteObject(bmp as HGDIOBJ); DeleteDC(dc);
+            Some(out)
+        }
     }
 }
 
@@ -163,7 +176,7 @@ fn run(log: fn(&str)) {
     let hinst = unsafe { GetModuleHandleW(std::ptr::null()) };
     let wc = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, style: 0, lpfnWndProc: Some(wndproc), cbClsExtra: 0, cbWndExtra: 0, hInstance: hinst, hIcon: std::ptr::null_mut(), hCursor: std::ptr::null_mut(), hbrBackground: std::ptr::null_mut(), lpszMenuName: std::ptr::null(), lpszClassName: class.as_ptr(), hIconSm: std::ptr::null_mut() };
     if unsafe { RegisterClassExW(&wc) } == 0 { log(&format!("live: could not register the overlay window class ({})", std::io::Error::last_os_error())); return; }
-    let hwnd = unsafe { CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, class.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 1, 1, std::ptr::null_mut(), std::ptr::null_mut(), hinst, std::ptr::null()) };
+    let hwnd = unsafe { CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, class.as_ptr(), title.as_ptr(), WS_POPUP, 0, 0, 1, 1, std::ptr::null_mut(), std::ptr::null_mut(), hinst, std::ptr::null()) };
     if hwnd.is_null() { log(&format!("live: could not create the overlay window ({})", std::io::Error::last_os_error())); return; }
     log(&format!("live: overlay window created; open key {}, layout {}, input mode {}", menu.prefs.binds["open"].keyboard, menu.prefs.layout.name(), if menu.prefs.input_focus { "focus" } else { "poll" }));
 
@@ -229,27 +242,26 @@ fn run(log: fn(&str)) {
                 let notice = menu.notice_now(now_ms).map(String::from);
                 let frame = view::build(&menu.prefs, &menu.nav, notice.as_deref());
                 let scale = ((ch as f32 / 1080.0).clamp(0.6, 2.0) * menu.prefs.size as f32 / 100.0).min(cw as f32 / frame.w as f32).min(ch as f32 / frame.h as f32);
-                let (w, h) = ((frame.w as f32 * scale).round() as i32, (frame.h as f32 * scale).round() as i32);
-                let margin = (24.0 * scale) as i32;
-                let x = org.x + match menu.prefs.pos_x.as_str() { "left" => margin, "right" => cw - w - margin, _ => (cw - w) / 2 };
-                let y = org.y + match menu.prefs.pos_y.as_str() { "top" => margin, "bottom" => ch - h - margin, _ => (ch - h) / 2 };
+                let (w, h) = ((frame.w as f32 * scale).round().max(1.0) as i32, (frame.h as f32 * scale).round().max(1.0) as i32);
+                let margin = (16.0 * scale) as i32;
+                let (dx, dy) = ((menu.prefs.offset_x as f32 * scale) as i32, (menu.prefs.offset_y as f32 * scale) as i32);
+                let x = org.x + (match menu.prefs.pos_x.as_str() { "left" => margin, "right" => cw - w - margin, _ => (cw - w) / 2 } + dx).clamp(0, (cw - w).max(0));
+                let y = org.y + (match menu.prefs.pos_y.as_str() { "top" => margin, "bottom" => ch - h - margin, _ => (ch - h) / 2 } + dy).clamp(0, (ch - h).max(0));
                 let rect_key = (x, y, w, h, menu.prefs.transparency);
                 if last_frame.as_ref() != Some(&frame) || last_rect != rect_key || !visible {
                     let t = Instant::now();
+                    let canvas = renderer.canvas(&frame, scale);
                     unsafe {
-                        if let Some((dc, bmp, old)) = renderer.paint(&frame, scale, w, h) {
-                            if last_rect.2 != w || last_rect.3 != h || !visible {
-                                let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, (28.0 * scale) as i32, (28.0 * scale) as i32);
-                                SetWindowRgn(hwnd, rgn, 0);
-                            }
+                        if let Some((dc, bmp, old)) = renderer.dib(&canvas) {
                             let screen = GetDC(std::ptr::null_mut());
-                            let (pt, sz, src) = (POINT { x, y }, SIZE { cx: w, cy: h }, POINT { x: 0, y: 0 });
-                            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (menu.prefs.transparency as u32 * 255 / 100) as u8, AlphaFormat: 0 };
+                            let (pt, sz, src) = (POINT { x, y }, SIZE { cx: canvas.w, cy: canvas.h }, POINT { x: 0, y: 0 });
+                            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
                             let ok = UpdateLayeredWindow(hwnd, screen, &pt, &sz, dc, &src, 0, &blend, ULW_ALPHA);
                             ReleaseDC(std::ptr::null_mut(), screen);
                             SelectObject(dc, old); DeleteObject(bmp as HGDIOBJ); DeleteDC(dc);
                             if ok == 0 { st.last_error = format!("UpdateLayeredWindow failed: {}", std::io::Error::last_os_error()); }
-                            SetWindowPos(hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                            // never activates: the game keeps focus and keeps rendering
+                            SetWindowPos(hwnd, HWND_TOPMOST, x, y, canvas.w, canvas.h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                         } else { st.last_error = "could not create the drawing surface".into(); }
                     }
                     let us = t.elapsed().as_micros() as u64;
@@ -279,36 +291,37 @@ mod tests {
     use super::*;
     use mf_live::{model::*, nav};
 
-    /// Real GDI on the Windows runner: every layout paints, the colours land where the draw list says, and a frame is cheap.
+    /// Real GDI text masks on the Windows runner: every layout renders, corners stay transparent (no black box), shapes and text land where the draw list says, and a frame is cheap.
     #[test]
-    fn gdi_paints_all_layouts_quickly() {
+    fn canvas_renders_all_layouts_with_transparent_surroundings() {
         let mut r = Renderer::new();
         for layout in [Layout::A, Layout::B, Layout::C] {
             let p = Prefs { layout, ..Prefs::default() };
             let n = nav::initial(layout, "vehicles", &p);
             let f = view::build(&p, &n, None);
-            let (w, h) = (f.w, f.h);
             let t = Instant::now();
-            let (dc, bmp, old) = unsafe { r.paint(&f, 1.0, w, h) }.expect("paint");
+            let c = r.canvas(&f, 1.0);
             let ms = t.elapsed().as_secs_f64() * 1000.0;
-            let col = |c: view::Rgb| (c.0 as u32) | ((c.1 as u32) << 8) | ((c.2 as u32) << 16);
-            unsafe {
-                assert_eq!(GetPixel(dc, 1, h - 2), col(f.bg), "{layout:?}: background");
-                let acc = view::Rgb::parse(&p.accent_hex());
-                let sel = f.cmds.iter().find_map(|c| match c { view::Cmd::Rect { x, y, w, h, fill, .. } if *fill == acc && *w >= 200 && *h >= 40 => Some((*x, *y, *w, *h)), _ => None }).expect("selected row");
-                assert_eq!(GetPixel(dc, sel.0 + sel.2 / 2, sel.1 + 2), col(acc), "{layout:?}: selected row colour");
-                // text really drew something: some pixel inside the first row differs from the row fill
-                let (tx, ty) = (sel.0 + 50, sel.1 + sel.3 / 2);
-                let drew = (0..200).any(|dx| GetPixel(dc, tx + dx, ty) != col(acc));
-                assert!(drew, "{layout:?}: text pixels");
-                SelectObject(dc, old); DeleteObject(bmp as HGDIOBJ); DeleteDC(dc);
-            }
-            assert!(ms < 100.0, "{layout:?} took {ms:.1} ms");
-            eprintln!("{layout:?}: painted {w}x{h} in {ms:.2} ms");
+            assert_eq!((c.w, c.h), (f.w, f.h));
+            assert_eq!(c.alpha_at(0, 0), 0, "{layout:?}: corner must be transparent, not black");
+            assert_eq!(c.alpha_at(c.w - 1, c.h - 1), 0, "{layout:?}: corner must be transparent");
+            let acc = view::Rgb::parse(&p.accent_hex());
+            let sel = f.cmds.iter().find_map(|c| match c { view::Cmd::Rect { x, y, w, h, fill, alpha: 255, .. } if *fill == acc && *w >= 150 && *h >= 32 => Some((*x, *y, *w, *h)), _ => None }).expect("selected row");
+            let i = (((sel.1 + 2) * c.w + sel.0 + sel.2 / 2) * 4) as usize;
+            assert_eq!(&c.px[i..i + 4], &[acc.0, acc.1, acc.2, 255], "{layout:?}: selected row is opaque accent");
+            // text drew something: coverage from the GDI mask changed some pixel along the first text line of that row
+            let ty = sel.1 + sel.3 / 2;
+            let drew = (sel.0 + 40..sel.0 + 200).any(|x| { let j = ((ty * c.w + x) * 4) as usize; c.px[j..j + 3] != [acc.0, acc.1, acc.2] });
+            assert!(drew, "{layout:?}: text pixels");
+            assert!(ms < 150.0, "{layout:?} took {ms:.1} ms");
+            // the DIB copy is valid and premultiplied
+            let (dc, bmp, old) = unsafe { r.dib(&c) }.expect("dib");
+            unsafe { SelectObject(dc, old); DeleteObject(bmp as HGDIOBJ); DeleteDC(dc); }
+            eprintln!("{layout:?}: rendered {}x{} in {ms:.2} ms", c.w, c.h);
         }
     }
 
-    /// The overlay window can be created and shown on a runner; used to catch API misuse, not to prove it looks right in a game.
+    /// The overlay window can be created and shown on a runner with per-pixel alpha; used to catch API misuse, not to prove it looks right in a game.
     #[test]
     fn overlay_window_creates_and_updates() {
         unsafe {
@@ -316,15 +329,16 @@ mod tests {
             let hinst = GetModuleHandleW(std::ptr::null());
             let wc = WNDCLASSEXW { cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, style: 0, lpfnWndProc: Some(wndproc), cbClsExtra: 0, cbWndExtra: 0, hInstance: hinst, hIcon: std::ptr::null_mut(), hCursor: std::ptr::null_mut(), hbrBackground: std::ptr::null_mut(), lpszMenuName: std::ptr::null(), lpszClassName: class.as_ptr(), hIconSm: std::ptr::null_mut() };
             assert!(RegisterClassExW(&wc) != 0);
-            let hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, class.as_ptr(), class.as_ptr(), WS_POPUP, 0, 0, 1, 1, std::ptr::null_mut(), std::ptr::null_mut(), hinst, std::ptr::null());
+            let hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE, class.as_ptr(), class.as_ptr(), WS_POPUP, 0, 0, 1, 1, std::ptr::null_mut(), std::ptr::null_mut(), hinst, std::ptr::null());
             assert!(!hwnd.is_null(), "CreateWindowExW");
             let p = Prefs::default();
             let f = view::build(&p, &nav::initial(p.layout, "vehicles", &p), None);
             let mut r = Renderer::new();
-            let (dc, bmp, old) = r.paint(&f, 1.0, f.w, f.h).unwrap();
+            let c = r.canvas(&f, 1.0);
+            let (dc, bmp, old) = r.dib(&c).unwrap();
             let screen = GetDC(std::ptr::null_mut());
-            let (pt, sz, src) = (POINT { x: 10, y: 10 }, SIZE { cx: f.w, cy: f.h }, POINT { x: 0, y: 0 });
-            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 200, AlphaFormat: 0 };
+            let (pt, sz, src) = (POINT { x: 10, y: 10 }, SIZE { cx: c.w, cy: c.h }, POINT { x: 0, y: 0 });
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
             let ok = UpdateLayeredWindow(hwnd, screen, &pt, &sz, dc, &src, 0, &blend, ULW_ALPHA);
             let err = std::io::Error::last_os_error();
             ReleaseDC(std::ptr::null_mut(), screen);

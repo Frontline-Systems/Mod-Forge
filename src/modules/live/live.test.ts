@@ -117,9 +117,10 @@ test("navigation never produces an out-of-range cursor", () => {
 // ---- the in-game menu (crates/mf-live) reads data/menu.json; this keeps it identical to the Desktop model ----
 import { readFileSync, writeFileSync } from "node:fs";
 import { SECTIONS } from "./model";
+import { ICON_PATHS } from "./iconPaths";
 test("crates/mf-live/data/menu.json matches the Desktop menu model (set UPDATE_LIVE_MENU=1 to regenerate)", () => {
   const data = {
-    sections: SECTIONS.map((s) => ({ id: s.id, label: s.label, title: s.title, tile: s.tile, optional: !!s.optional, items: s.items.map((i) => ({ id: i.id, label: i.label, ...(i.goto ? { goto: i.goto } : {}), ...(i.pref ? { pref: i.pref } : {}), ...(i.onlyC ? { onlyC: true } : {}) })) })),
+    sections: SECTIONS.map((s) => ({ id: s.id, label: s.label, title: s.title, tile: s.tile, icon: s.icon, optional: !!s.optional, items: s.items.map((i) => ({ id: i.id, label: i.label, ...(i.icon ? { icon: i.icon } : {}), ...(i.goto ? { goto: i.goto } : {}), ...(i.pref ? { pref: i.pref } : {}), ...(i.onlyC ? { onlyC: true } : {}) })) })),
     themes: MENU_THEMES.map((t) => ({ id: t.id, name: t.name, accent: t.accent, hot: t.hot, bg: t.bg })),
     binds: DEFAULT_BINDS,
   };
@@ -127,6 +128,9 @@ test("crates/mf-live/data/menu.json matches the Desktop menu model (set UPDATE_L
   const file = new URL("../../../crates/mf-live/data/menu.json", import.meta.url);
   const path = (process.env.MF_ROOT ?? process.cwd()) + "/crates/mf-live/data/menu.json";
   void file;
-  if (process.env.UPDATE_LIVE_MENU) writeFileSync(path, text);
+  const ipath = (process.env.MF_ROOT ?? process.cwd()) + "/crates/mf-live/data/icons.json";
+  const itext = JSON.stringify(ICON_PATHS, null, 1) + "\n";
+  if (process.env.UPDATE_LIVE_MENU) { writeFileSync(path, text); writeFileSync(ipath, itext); }
+  assert.equal(readFileSync(ipath, "utf8").split("\r\n").join("\n"), itext);
   assert.equal(readFileSync(path, "utf8").split("\r\n").join("\n"), text);
 });

@@ -74,7 +74,7 @@ function Stage({ prefs, update, active, height }: { prefs: Prefs; update: Update
   return (
     <div>
       <div className="lv-stage" style={{ minHeight: height ?? 740 }}>
-        <div className="slot" style={{ justifyContent: jx, alignItems: ay }}>
+        <div className="slot" style={{ justifyContent: jx, alignItems: ay, padding: 16, transform: `translate(${prefs.offsetX * 0.6}px, ${prefs.offsetY * 0.6}px)` }}>
           {game.support !== "preview" ? (
             <div className="banner" style={{ maxWidth: 380, alignSelf: "center" }}><strong>{game.name}: not available yet.</strong><div className="small" style={{ marginTop: 4 }}>{game.note}</div></div>
           ) : visible && (
@@ -176,6 +176,7 @@ function Look({ prefs, update }: { prefs: Prefs; update: Update }) {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 28px)", gap: 4 }}>{(["top", "middle", "bottom"] as const).flatMap((y) => (["left", "center", "right"] as const).map((x) => (
               <button key={x + y} aria-label={`${y} ${x}`} aria-pressed={prefs.posX === x && prefs.posY === y} className="swatch" style={{ borderRadius: 4, background: prefs.posX === x && prefs.posY === y ? "var(--ember-hot)" : "var(--surface-2, #2a2a2e)" }} onClick={() => update((p) => ({ ...p, posX: x, posY: y }))} />)))}</div>
           </Field>
+          <Field label="Fine-tune position" hint="Pixels at 1080p, from the chosen position."><span className="row" style={{ gap: 12, flexWrap: "wrap" }}><Slide value={prefs.offsetX} min={-600} max={600} onChange={(n) => set("offsetX", n)} unit="px" /><Slide value={prefs.offsetY} min={-400} max={400} onChange={(n) => set("offsetY", n)} unit="px" /><Button small variant="quiet" onClick={() => update((p) => ({ ...p, posX: "left", posY: "top", offsetX: 0, offsetY: 0 }))}>Top left</Button></span></Field>
           <Field label="Font size"><Slide value={prefs.fontScale} min={85} max={140} onChange={(n) => set("fontScale", n)} /></Field>
           <Field label="Notification position"><select className="select" aria-label="Notification position" value={prefs.notifyPos} onChange={(e) => set("notifyPos", e.target.value as Corner)}>
             <option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></Field>
@@ -288,7 +289,7 @@ function Install({ prefs, update, reset, replace }: { prefs: Prefs; update: Upda
       <Panel title="In-game menu">
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "76ch" }}>The in-game menu is drawn as a separate window over GTA V Legacy, so the game must run in <strong>borderless windowed</strong> mode (Windows cannot draw over exclusive fullscreen). It needs the ModForge Runtime, and it is untested in a real game until you run the checks in docs/LIVE_INGAME.md. Every game function stays disabled.</p>
         <Field label="Show the menu in the game" hint="Off hides it completely. Takes effect within a second."><Switch label="Show the menu in the game" checked={prefs.ingameEnabled} onChange={(v) => update((p) => ({ ...p, ingameEnabled: v }))} /></Field>
-        <Field label="Keyboard focus while open" hint="Focus: the menu takes focus so the game does not also get the keys (the game pauses, like Alt-Tab). Poll: the game keeps focus and still sees the keys."><Segmented label="Input mode" value={prefs.inputMode} options={[{ value: "focus", label: "Focus (recommended)" }, { value: "poll", label: "Poll" }]} onChange={(v) => update((p) => ({ ...p, inputMode: v }))} /></Field>
+        <Field label="Keyboard focus while open" hint="Poll (recommended): the menu never takes focus, so the game keeps rendering; until native access exists the game also still sees the menu keys. Focus: the menu takes focus so the game does not get the keys, but a borderless game may pause or blank, like Alt-Tab."><Segmented label="Input mode" value={prefs.inputMode} options={[{ value: "poll", label: "Poll (recommended)" }, { value: "focus", label: "Focus" }]} onChange={(v) => update((p) => ({ ...p, inputMode: v }))} /></Field>
         <Field label="Synchronisation" hint="Changes made in the game (layout, section) arrive here within a few seconds. Last change wins."><Pill tone={live?.prefsFile ? "ok" : "plain"}>{live?.prefsFile ? "Preferences file in place" : "Created when you next change a setting"}</Pill></Field>
         <dl className="kv" style={{ marginTop: 10 }}>
           <dt>Last report from the game</dt><dd>{st ? (fresh ? "Running now" : `Not running (last seen ${new Date(st.updatedAt * 1000).toLocaleString()})`) : "None yet. Start GTA V with the ModForge Loader and Runtime."}</dd>

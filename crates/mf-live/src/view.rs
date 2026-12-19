@@ -20,9 +20,14 @@ impl Rgb {
 pub enum Align { Left, Center, Right }
 #[derive(Clone, PartialEq, Debug)]
 pub enum Cmd {
-    Rect { x: i32, y: i32, w: i32, h: i32, radius: i32, fill: Rgb },
-    /// Text vertically centred in the box (x, y, w, h); `size` is the font height in logical pixels.
+    /// `alpha` 0..=255: how opaque the shape is. The panel and rows follow the transparency setting; selected rows are always 255.
+    Rect { x: i32, y: i32, w: i32, h: i32, radius: i32, fill: Rgb, alpha: u8 },
+    /// Text vertically centred in the box (x, y, w, h); `size` is the font height in logical pixels. Always fully opaque.
     Text { x: i32, y: i32, w: i32, h: i32, size: i32, bold: bool, color: Rgb, align: Align, text: String },
+    /// A stroked icon from data/icons.json, drawn in a `size` square.
+    Icon { name: String, x: i32, y: i32, size: i32, color: Rgb },
+    /// The ModForge mark, `w` wide (height is 0.75 w).
+    Logo { x: i32, y: i32, w: i32, color: Rgb },
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Frame { pub w: i32, pub h: i32, pub bg: Rgb, pub cmds: Vec<Cmd> }
@@ -34,114 +39,118 @@ pub fn key_label(code: &str) -> String {
     match code { "ArrowUp" => "↑", "ArrowDown" => "↓", "ArrowLeft" => "←", "ArrowRight" => "→", "Escape" => "Esc", "Backquote" => "`", c => c }.into()
 }
 
-struct B<'a> { cmds: Vec<Cmd>, fs: f32, text: Rgb, dim: Rgb, row: Rgb, sel: Rgb, on_sel: Rgb, accent: Rgb, bg: Rgb, _p: &'a Prefs }
-impl B<'_> {
-    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, fill: Rgb) { self.cmds.push(Cmd::Rect { x, y, w, h, radius: r, fill }); }
+struct B { cmds: Vec<Cmd>, fs: f32, text: Rgb, dim: Rgb, row: Rgb, accent: Rgb, on_sel: Rgb, row_a: u8 }
+impl B {
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, r: i32, fill: Rgb, alpha: u8) { self.cmds.push(Cmd::Rect { x, y, w, h, radius: r, fill, alpha }); }
     fn text(&mut self, x: i32, y: i32, w: i32, h: i32, size: i32, bold: bool, color: Rgb, align: Align, t: &str) {
         self.cmds.push(Cmd::Text { x, y, w, h, size: (size as f32 * self.fs).round() as i32, bold, color, align, text: t.into() });
     }
-    fn head(&mut self, w: i32, company: bool) {
-        self.rect(14, 12, 32, 32, 8, self.accent);
-        self.text(14, 12, 32, 32, 18, true, self.accent.on(), Align::Center, "M");
-        self.text(56, 12, 220, 32, 16, true, self.text, Align::Left, "MODFORGE LIVE");
-        if company { self.text(w - 220, 12, 206, 32, 12, false, self.dim, Align::Right, "Frontline Systems"); }
+    fn icon(&mut self, name: &str, x: i32, y: i32, size: i32, color: Rgb) { self.cmds.push(Cmd::Icon { name: name.into(), x, y, size, color }); }
+    fn head(&mut self, w: i32, right: &str) {
+        self.cmds.push(Cmd::Logo { x: 12, y: 11, w: 30, color: self.accent });
+        self.text(50, 6, 200, 28, 13, true, self.text, Align::Left, "MODFORGE LIVE");
+        if !right.is_empty() { self.text(w - 90, 6, 78, 28, 11, false, self.dim, Align::Right, right); }
+        self.rect(10, 37, w - 20, 2, 1, self.accent, 255);
     }
-    fn badge(&mut self, x: i32, y: i32, size: i32, letter: &str, on: bool) {
-        let (bg, fg) = if on { (self.on_sel.mix(self.sel, 0.78), self.on_sel) } else { (self.bg.mix(self.text, 0.12), self.text) };
-        self.rect(x, y, size, size, 6, bg);
-        self.text(x, y, size, size, size * 6 / 10, true, fg, Align::Center, letter);
-    }
-    fn item_row(&mut self, x: i32, y: i32, w: i32, h: i32, label: &str, value: Option<&str>, selected: bool, letter: &str) {
-        let (fill, fg) = if selected { (self.sel, self.on_sel) } else { (self.row, self.text) };
-        self.rect(x, y, w, h, 8, fill);
-        self.badge(x + 8, y + (h - 26) / 2, 26, letter, selected);
+    fn item_row(&mut self, x: i32, y: i32, w: i32, h: i32, label: &str, icon: &str, value: Option<&str>, selected: bool) {
+        let (fill, fg, a) = if selected { (self.accent, self.on_sel, 255) } else { (self.row, self.text, self.row_a) };
+        self.rect(x, y, w, h, 6, fill, a);
+        self.icon(icon, x + 9, y + (h - 18) / 2, 18, fg);
         match value {
-            Some(v) => { self.text(x + 46, y, w - 46 - 150, h, 15, false, fg, Align::Left, label); self.text(x + w - 150, y, 138, h, 14, true, if selected { fg } else { self.accent }, Align::Right, v); }
-            None => { self.text(x + 46, y, w - 46 - 36, h, 15, false, fg, Align::Left, label); self.text(x + w - 36, y, 24, h, 16, true, if selected { fg } else { self.dim }, Align::Center, "›"); }
+            Some(v) => { self.text(x + 36, y, w - 36 - 130, h, 14, false, fg, Align::Left, label); self.text(x + w - 130, y, 120, h, 12, true, if selected { fg } else { self.accent }, Align::Right, v); }
+            None => { self.text(x + 36, y, w - 36 - 30, h, 14, false, fg, Align::Left, label); self.icon("chevron", x + w - 24, y + (h - 14) / 2, 14, if selected { fg } else { self.dim }); }
         }
     }
 }
-
-fn letter(t: &str) -> String { t.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default() }
 
 pub fn build(p: &Prefs, nav: &Nav, notice: Option<&str>) -> Frame {
     let bg = Rgb::parse(&p.bg_hex());
     let accent = Rgb::parse(&p.accent_hex());
     let hc = p.high_contrast;
     let text = if hc { Rgb(255, 255, 255) } else { Rgb(0xee, 0xee, 0xee) };
-    let mut b = B { cmds: vec![], fs: p.font_scale as f32 / 100.0, text, dim: bg.mix(text, if hc { 0.85 } else { 0.55 }), row: bg.mix(Rgb(255, 255, 255), if hc { 0.16 } else { 0.06 }), sel: accent, on_sel: accent.on(), accent, bg, _p: p };
+    let ta = (p.transparency as f32 * 2.55).round() as u8;
+    let row_a = (ta as f32 + (255.0 - ta as f32) * 0.35).round() as u8;
+    let mut b = B { cmds: vec![], fs: p.font_scale as f32 / 100.0, text, dim: bg.mix(text, if hc { 0.85 } else { 0.58 }), row: bg.mix(Rgb(255, 255, 255), if hc { 0.18 } else { 0.08 }), accent, on_sel: accent.on(), row_a };
     let roots = root_sections(p.layout, p);
     let sec = section_by_id(&nav.section);
     let items = items_of(sec, p.layout);
-    let binds = &p.binds;
-    let kb = |a: &str| key_label(&binds[a].keyboard);
+    let kb = |a: &str| key_label(&p.binds[a].keyboard);
     let item_val = |i: &Item| i.pref.as_deref().map(|w| pref_value(p, w));
+    let icon_of = |i: &Item| i.icon.clone().unwrap_or_else(|| "dot".into());
+    let counter = |cur: usize, n: usize| if n == 0 { String::new() } else { format!("{}/{}", cur + 1, n) };
 
-    let (w, mut h);
+    let w;
+    let mut h;
+    // The first rectangle is the panel itself: translucent, so the game shows through.
     match p.layout {
         Layout::A => {
-            w = 360;
-            b.head(w, false);
-            let mut y = 60;
+            w = 300;
             let root = nav.page == Page::Root;
-            if !root { b.text(14, y, w - 28, 30, 14, true, b.dim, Align::Left, &format!("‹  {}", sec.title)); y += 34; }
-            if root {
-                for (i, s) in roots.iter().enumerate() { b.item_row(12, y, w - 24, 40, &s.label, None, nav.root_cursor == i, &letter(&s.tile)); y += 44; }
-            } else {
-                for (i, it) in items.iter().enumerate() { let v = item_val(it); b.item_row(12, y, w - 24, 40, &it.label, v.as_deref(), nav.item_cursor == i, &letter(&it.label)); y += 44; }
-            }
-            y += 6;
-            b.text(14, y, w - 28, 28, 12, false, b.dim, Align::Left, &format!("{} {} Navigate   {} Select   {} Back", kb("up"), kb("down"), kb("select"), kb("back")));
-            h = y + 36;
+            let n = if root { roots.len() } else { items.len() };
+            let rows_h = if root { roots.len() } else { items.len() } as i32 * 34;
+            h = 44 + if root { 0 } else { 26 } + rows_h + 40;
+            b.rect(0, 0, w, h, 12, bg, ta);
+            b.head(w, &counter(if root { nav.root_cursor } else { nav.item_cursor }, n));
+            let mut y = 46;
+            if !root { b.icon("back", 10, y + 4, 14, b.dim); b.text(28, y, w - 40, 22, 12, true, b.dim, Align::Left, &sec.title); y += 26; }
+            if root { for (i, s) in roots.iter().enumerate() { b.item_row(8, y, w - 16, 32, &s.label, &s.icon, None, nav.root_cursor == i); y += 34; } }
+            else { for (i, it) in items.iter().enumerate() { let v = item_val(it); b.item_row(8, y, w - 16, 32, &it.label, &icon_of(it), v.as_deref(), nav.item_cursor == i); y += 34; } }
+            b.text(12, y + 4, w - 24, 22, 11, false, b.dim, Align::Left, &format!("{}{}  Move    {}  Select    {}  Back", kb("up"), kb("down"), kb("select"), kb("back")));
         }
         Layout::B => {
-            w = 760;
-            b.head(w, true);
-            let rail_x = 12;
-            let mut y = 62;
+            w = 440;
+            let rail_h = roots.len() as i32 * 38;
+            let content_h = 34 + items.len() as i32 * 34;
+            h = 46 + rail_h.max(content_h) + 10;
+            b.rect(0, 0, w, h, 12, bg, ta);
+            b.head(w, &counter(nav.item_cursor, items.len()));
+            let mut y = 46;
             for (i, s) in roots.iter().enumerate() {
                 let on = nav.root_cursor == i;
                 let focus = on && nav.zone == Zone::Nav;
-                b.rect(rail_x, y, 56, 50, 10, if on { accent } else { b.row });
-                if focus { b.rect(rail_x - 3, y - 3, 62, 56, 12, accent.mix(Rgb(255, 255, 255), 0.55)); b.rect(rail_x, y, 56, 50, 10, accent); }
-                b.text(rail_x, y, 56, 50, 20, true, if on { accent.on() } else { text }, Align::Center, &letter(&s.tile));
-                y += 58;
+                if focus { b.rect(5, y - 2, 42, 38, 9, accent.mix(Rgb(255, 255, 255), 0.5), 255); }
+                b.rect(8, y, 36, 34, 7, if on { accent } else { b.row }, if on { 255 } else { row_a });
+                b.icon(&s.icon, 16, y + 7, 20, if on { b.on_sel } else { text });
+                y += 38;
             }
-            let rail_end = y + 8;
-            let cx = 84;
-            let cw = w - cx - 14;
-            b.text(cx, 58, cw, 44, 22, true, text, Align::Left, &sec.title);
-            let mut ry = 108;
-            for (i, it) in items.iter().enumerate() { let v = item_val(it); b.item_row(cx, ry, cw, 42, &it.label, v.as_deref(), nav.item_cursor == i && nav.zone == Zone::Items, &letter(&it.label)); ry += 46; }
-            h = rail_end.max(ry + 8);
+            let cx = 54;
+            let cw = w - cx - 8;
+            b.icon(&sec.icon, cx + 4, 48, 18, accent);
+            b.text(cx + 28, 44, cw - 30, 26, 15, true, text, Align::Left, &sec.title);
+            let mut ry = 76;
+            for (i, it) in items.iter().enumerate() { let v = item_val(it); b.item_row(cx, ry, cw, 32, &it.label, &icon_of(it), v.as_deref(), nav.item_cursor == i && nav.zone == Zone::Items); ry += 34; }
         }
         Layout::C => {
-            w = 640;
-            b.head(w, true);
-            let mut y = 62;
-            if nav.page == Page::Root {
-                let tw = (w - 36) / 2;
+            w = 440;
+            let root = nav.page == Page::Root;
+            h = if root { 46 + ((roots.len() as i32 + 1) / 2) * 60 + 40 } else { 46 + 26 + items.len() as i32 * 42 + 40 };
+            b.rect(0, 0, w, h, 12, bg, ta);
+            b.head(w, &counter(if root { nav.root_cursor } else { nav.item_cursor }, if root { roots.len() } else { items.len() }));
+            let mut y = 46;
+            if root {
+                let tw = (w - 24) / 2;
                 for (i, s) in roots.iter().enumerate() {
-                    let (x, ty) = (12 + (i as i32 % 2) * (tw + 12), y + (i as i32 / 2) * 100);
+                    let (x, ty) = (8 + (i as i32 % 2) * (tw + 8), y + (i as i32 / 2) * 60);
                     let sel = nav.root_cursor == i;
-                    b.rect(x, ty, tw, 88, 12, if sel { accent } else { b.row });
-                    b.badge(x + 16, ty + 28, 32, &letter(&s.tile), sel);
-                    b.text(x + 60, ty, tw - 70, 88, 20, true, if sel { accent.on() } else { text }, Align::Left, &s.tile);
+                    b.rect(x, ty, tw, 52, 9, if sel { accent } else { b.row }, if sel { 255 } else { row_a });
+                    b.icon(&s.icon, x + 14, ty + 15, 22, if sel { b.on_sel } else { text });
+                    b.text(x + 46, ty, tw - 54, 52, 14, true, if sel { b.on_sel } else { text }, Align::Left, &s.tile);
                 }
-                y += ((roots.len() as i32 + 1) / 2) * 100;
+                y += ((roots.len() as i32 + 1) / 2) * 60;
             } else {
-                b.text(14, y, w - 28, 30, 14, true, b.dim, Align::Left, &format!("‹  {}", sec.title)); y += 34;
-                for (i, it) in items.iter().enumerate() { let v = item_val(it); b.item_row(12, y, w - 24, 50, &it.label, v.as_deref(), nav.item_cursor == i, &letter(&it.label)); y += 56; }
+                b.icon("back", 10, y + 4, 14, b.dim); b.text(28, y, w - 40, 22, 12, true, b.dim, Align::Left, &sec.title); y += 26;
+                for (i, it) in items.iter().enumerate() { let v = item_val(it); b.item_row(8, y, w - 16, 38, &it.label, &icon_of(it), v.as_deref(), nav.item_cursor == i); y += 42; }
             }
-            let c = |a: &str| binds[a].controller.clone();
-            b.text(14, y + 4, w - 28, 28, 13, false, b.dim, Align::Left, &format!("({})  Select      ({})  Back", c("select"), c("back")));
-            h = y + 40;
+            b.text(12, y + 4, w - 24, 22, 11, false, b.dim, Align::Left, &format!("({})  Select    ({})  Back", p.binds["select"].controller, p.binds["back"].controller));
         }
     }
     if let Some(n) = notice {
-        b.rect(12, h, w - 24, 38, 8, bg.mix(accent, 0.35));
-        b.text(24, h, w - 48, 38, 13, false, text, Align::Left, n);
-        h += 48;
+        let ny = h - 4;
+        b.rect(8, ny, w - 16, 34, 8, bg.mix(accent, 0.35), 245);
+        b.text(18, ny, w - 36, 34, 12, false, text, Align::Left, n);
+        h = ny + 42;
+        // the panel grows to hold the notice
+        if let Some(Cmd::Rect { h: ph, .. }) = b.cmds.first_mut() { *ph = h; }
     }
     Frame { w, h, bg, cmds: b.cmds }
 }
@@ -168,28 +177,56 @@ mod tests {
         let a = texts(&frame(Layout::A, "player", false));
         for s in ["Player & Character", "Teleport", "Emergency Response", "Settings"] { assert!(a.iter().any(|x| x == s), "{s}"); }
         let c = texts(&frame(Layout::C, "player", false));
-        assert!(c.iter().any(|x| x == "Teleport") == false && c.iter().any(|x| x == "Settings"));
+        assert!(!c.iter().any(|x| x == "Teleport") && c.iter().any(|x| x == "Settings"));
     }
     #[test]
     fn exactly_one_row_is_selected_in_each_layout() {
+        let acc = Rgb::parse(&Prefs::default().accent_hex());
         for (l, sec, ps) in [(Layout::A, "world", true), (Layout::B, "world", false), (Layout::C, "world", true), (Layout::A, "world", false), (Layout::C, "world", false)] {
             let f = frame(l, sec, ps);
-            let acc = Rgb::parse(&Prefs::default().accent_hex());
-            let n = f.cmds.iter().filter(|c| matches!(c, Cmd::Rect { fill, h, w, .. } if *fill == acc && *h >= 40 && *w >= 200)).count();
+            let n = f.cmds.iter().filter(|c| matches!(c, Cmd::Rect { fill, h, w, alpha: 255, .. } if *fill == acc && *h >= 32 && *w >= 150)).count();
             assert_eq!(n, 1, "{l:?} {sec} section={ps}");
+        }
+    }
+    #[test]
+    fn compact_sizes() {
+        for l in [Layout::A, Layout::B, Layout::C] { let f = frame(l, "vehicles", false); assert!(f.w <= 440 && f.h <= 480, "{l:?} {}x{}", f.w, f.h); }
+        // the largest content: Emergency Response (9 items) in B and a 9-section root in A
+        assert!(frame(Layout::B, "emergency", false).h <= 480 && frame(Layout::A, "player", false).h <= 420);
+    }
+    #[test]
+    fn panel_is_translucent_by_the_transparency_setting_and_selection_is_opaque() {
+        let p = Prefs { transparency: 60, ..Prefs::default() };
+        let f = build(&p, &nav::initial(p.layout, "vehicles", &p), None);
+        let Cmd::Rect { alpha, .. } = f.cmds[0] else { panic!() };
+        assert_eq!(alpha, 153);
+        assert!(f.cmds.iter().any(|c| matches!(c, Cmd::Rect { alpha: 255, fill, .. } if *fill == Rgb::parse(&p.accent_hex()))));
+    }
+    #[test]
+    fn real_icons_not_letters() {
+        for l in [Layout::A, Layout::B, Layout::C] {
+            let f = frame(l, "vehicles", false);
+            assert!(f.cmds.iter().any(|c| matches!(c, Cmd::Icon { name, .. } if name == "car")), "{l:?}");
+            assert!(f.cmds.iter().any(|c| matches!(c, Cmd::Logo { .. })));
+            let single_letters = texts(&f).iter().filter(|t| t.chars().count() == 1).count();
+            assert_eq!(single_letters, 0, "{l:?}: placeholder letters must be gone");
+            for c in &f.cmds { if let Cmd::Icon { name, .. } = c { assert!(crate::icons::paths().contains_key(name), "unknown icon {name}"); } }
         }
     }
     #[test]
     fn everything_fits_inside_the_frame() {
         for l in [Layout::A, Layout::B, Layout::C] { for s in &data().sections { for ps in [false, true] {
             let f = frame(l, &s.id, ps);
-            for c in &f.cmds { match c { Cmd::Rect { x, y, w, h, .. } | Cmd::Text { x, y, w, h, .. } => assert!(*x >= 0 && *y >= 0 && x + w <= f.w + 4 && y + h <= f.h, "{l:?} {} {c:?} in {}x{}", s.id, f.w, f.h) } }
+            for c in &f.cmds { let (x, y, w, h) = match c { Cmd::Rect { x, y, w, h, .. } | Cmd::Text { x, y, w, h, .. } => (*x, *y, *w, *h), Cmd::Icon { x, y, size, .. } => (*x, *y, *size, *size), Cmd::Logo { x, y, w, .. } => (*x, *y, *w, w * 3 / 4) };
+                assert!(x >= 0 && y >= 0 && x + w <= f.w && y + h <= f.h, "{l:?} {} {c:?} in {}x{}", s.id, f.w, f.h); }
         } } }
     }
     #[test]
-    fn notice_extends_the_frame() {
+    fn notice_extends_the_frame_and_panel() {
         let p = Prefs::default(); let n = nav::initial(p.layout, "vehicles", &p);
-        assert!(build(&p, &n, Some("x")).h > build(&p, &n, None).h);
+        let (a, b) = (build(&p, &n, None), build(&p, &n, Some("x")));
+        assert!(b.h > a.h);
+        assert!(matches!(b.cmds[0], Cmd::Rect { h, .. } if h == b.h));
     }
     #[test]
     fn colours_follow_theme_overrides_and_contrast_rule() {

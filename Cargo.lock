@@ -1949,7 +1949,7 @@ dependencies = [
 
 [[package]]
 name = "mf-artwork"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "serde",
@@ -1959,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "mf-backup"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "mf-core",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "mf-core"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "serde",
@@ -1982,7 +1982,7 @@ dependencies = [
 
 [[package]]
 name = "mf-db"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "mf-core",
  "rusqlite",
@@ -1993,7 +1993,7 @@ dependencies = [
 
 [[package]]
 name = "mf-games"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "mf-core",
  "serde",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "mf-ingame"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "mf-installer"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "mf-backup",
@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "mf-live"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "serde",
  "serde_json",
@@ -2042,7 +2042,7 @@ dependencies = [
 
 [[package]]
 name = "mf-loader"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "sha2 0.10.9",
  "tempfile",
@@ -2051,14 +2051,14 @@ dependencies = [
 
 [[package]]
 name = "mf-loader-fixture"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "windows-sys 0.59.0",
 ]
 
 [[package]]
 name = "mf-log"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "mf-core",
  "serde",
@@ -2070,7 +2070,7 @@ dependencies = [
 
 [[package]]
 name = "mf-manage"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "mf-backup",
  "mf-core",
@@ -2088,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "mf-rpf"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2098,7 +2098,7 @@ dependencies = [
 
 [[package]]
 name = "mf-runtime"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "mf-saves"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "aes",
  "blake3",
@@ -2125,7 +2125,7 @@ dependencies = [
 
 [[package]]
 name = "mf-studio"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "blake3",
  "fs4",
@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "modforge"
-version = "0.4.25"
+version = "0.4.26"
 dependencies = [
  "base64 0.22.1",
  "blake3",

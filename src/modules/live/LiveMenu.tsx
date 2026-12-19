@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import "./live.css";
 import { LiveIcon, LiveLogo } from "./icons";
 import {
-  ACTIONS, cyclePref, itemsOf, isHex, onColor, prefValue, rootSections, sectionById, SIMULATED_SAVED_VEHICLES, themeById, PAD_BUTTONS,
+  ACTIONS, cyclePref, itemsOf, isHex, keyLabel, onColor, prefValue, rootSections, sectionById, SIMULATED_SAVED_VEHICLES, themeById, PAD_BUTTONS,
   type ActionId, type LayoutId, type Prefs,
 } from "./model";
 import { fit, initialState, step, type NavAction, type NavState } from "./nav";
@@ -53,7 +53,7 @@ export function LiveMenu({ layout, prefs, nav, onRoot, onItem, onNavZone }: Menu
               <span className="ico"><LiveIcon name={s.icon} /></span><span className="lbl">{s.label}</span><LiveIcon name="chevron" size={16} />
             </div>)) : items.map((_, i) => itemRow(i, items[i].id))}
         </div>
-        <div className="keys"><span><kbd>↑</kbd><kbd>↓</kbd>Navigate</span><span><kbd>Enter</kbd>Select</span><span><kbd>Esc</kbd>Back</span></div>
+        <div className="keys"><span><kbd>↑</kbd><kbd>↓</kbd>Navigate</span><span><kbd>Enter</kbd>Select</span><span><kbd>{keyLabel(prefs.binds.back.keyboard)}</kbd>Back</span></div>
       </div>
     );
   }

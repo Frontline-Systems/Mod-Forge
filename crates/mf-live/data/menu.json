@@ -5,6 +5,7 @@
    "label": "Player & Character",
    "title": "Player & Character",
    "tile": "Player",
+   "icon": "person",
    "optional": false,
    "items": [
     {
@@ -46,6 +47,7 @@
    "label": "Wardrobe",
    "title": "Wardrobe & Appearance",
    "tile": "Wardrobe",
+   "icon": "hanger",
    "optional": false,
    "items": [
     {
@@ -87,27 +89,33 @@
    "label": "Vehicles",
    "title": "Vehicle Studio",
    "tile": "Vehicles",
+   "icon": "car",
    "optional": false,
    "items": [
     {
      "id": "spawn",
-     "label": "Spawn vehicle"
+     "label": "Spawn vehicle",
+     "icon": "plus"
     },
     {
      "id": "customise",
-     "label": "Customise vehicle"
+     "label": "Customise vehicle",
+     "icon": "sliders"
     },
     {
      "id": "repair",
-     "label": "Repair vehicle"
+     "label": "Repair vehicle",
+     "icon": "wrench"
     },
     {
      "id": "saved",
-     "label": "Saved vehicles"
+     "label": "Saved vehicles",
+     "icon": "bookmark"
     },
     {
      "id": "garage",
-     "label": "Garage manager"
+     "label": "Garage manager",
+     "icon": "garage"
     }
    ]
   },
@@ -116,6 +124,7 @@
    "label": "World",
    "title": "World & Environment",
    "tile": "World",
+   "icon": "pin",
    "optional": false,
    "items": [
     {
@@ -155,6 +164,7 @@
    "label": "Teleport",
    "title": "Teleportation",
    "tile": "Teleport",
+   "icon": "plane",
    "optional": false,
    "items": [
     {
@@ -188,6 +198,7 @@
    "label": "Save Studio",
    "title": "Live Save Studio",
    "tile": "Live Saves",
+   "icon": "save",
    "optional": false,
    "items": [
     {
@@ -225,6 +236,7 @@
    "label": "Scripts & Mods",
    "title": "Scripts & Mods",
    "tile": "Scripts",
+   "icon": "code",
    "optional": false,
    "items": [
     {
@@ -266,6 +278,7 @@
    "label": "Emergency Response",
    "title": "Emergency Response",
    "tile": "Emergency",
+   "icon": "siren",
    "optional": true,
    "items": [
     {
@@ -311,31 +324,37 @@
    "label": "Settings",
    "title": "Settings",
    "tile": "Settings",
+   "icon": "gear",
    "optional": false,
    "items": [
     {
      "id": "layout",
      "label": "Menu layout",
+     "icon": "sliders",
      "pref": "layout"
     },
     {
      "id": "theme",
      "label": "Colour theme",
+     "icon": "sliders",
      "pref": "theme"
     },
     {
      "id": "transparency",
      "label": "Transparency",
+     "icon": "sliders",
      "pref": "transparency"
     },
     {
      "id": "size",
      "label": "Menu size",
+     "icon": "sliders",
      "pref": "size"
     },
     {
      "id": "animations",
      "label": "Animations",
+     "icon": "sliders",
      "pref": "animations"
     }
    ]
@@ -425,7 +444,7 @@
    "controller": "A"
   },
   "back": {
-   "keyboard": "Escape",
+   "keyboard": "Backspace",
    "controller": "B"
   },
   "layout": {

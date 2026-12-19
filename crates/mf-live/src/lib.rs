@@ -4,9 +4,11 @@
 //! The same menu data as the Desktop preview: `data/menu.json` is checked against `src/modules/live/model.ts` by `npm run test:ui`.
 //! Every game function is disabled: menu items other than the live settings only show a notice.
 pub mod input;
+pub mod icons;
 pub mod menu;
 pub mod model;
 pub mod nav;
+pub mod raster;
 pub mod svg;
 pub mod view;
 pub mod sync;

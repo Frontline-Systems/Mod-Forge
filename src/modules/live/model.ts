@@ -157,7 +157,7 @@ export type Binds = Record<ActionId, { keyboard: string; controller: string }>;
 export const DEFAULT_BINDS: Binds = {
   open: { keyboard: "F5", controller: "LB+RB" }, up: { keyboard: "ArrowUp", controller: "DPadUp" }, down: { keyboard: "ArrowDown", controller: "DPadDown" },
   left: { keyboard: "ArrowLeft", controller: "DPadLeft" }, right: { keyboard: "ArrowRight", controller: "DPadRight" }, select: { keyboard: "Enter", controller: "A" },
-  back: { keyboard: "Escape", controller: "B" }, layout: { keyboard: "F7", controller: "Y" }, tabPrev: { keyboard: "KeyQ", controller: "LB" }, tabNext: { keyboard: "KeyE", controller: "RB" },
+  back: { keyboard: "Backspace", controller: "B" }, layout: { keyboard: "F7", controller: "Y" }, tabPrev: { keyboard: "KeyQ", controller: "LB" }, tabNext: { keyboard: "KeyE", controller: "RB" },
 };
 export const PAD_BUTTONS = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "DPadUp", "DPadDown", "DPadLeft", "DPadRight"] as const;
 export function keyLabel(code: string): string {
@@ -197,6 +197,9 @@ export interface Prefs {
   size: number; // 70..130 (%)
   posX: "left" | "center" | "right";
   posY: "top" | "middle" | "bottom";
+  /** Fine position, in pixels at 1080p, added to the corner/edge chosen above. Scales with the menu. */
+  offsetX: number; // -600..600
+  offsetY: number; // -400..400
   fontScale: number; // 85..140
   animations: boolean;
   sounds: boolean;
@@ -204,7 +207,7 @@ export interface Prefs {
   openMode: "toggle" | "hold";
   /** Show the menu inside the game at all. */
   ingameEnabled: boolean;
-  /** focus: the menu takes keyboard focus while open, so the game does not also receive the keys (the game pauses like an Alt-Tab). poll: never takes focus; the game still sees the keys. */
+  /** poll (default): the menu never takes focus, so the game keeps rendering; the game still sees the keys. focus: the menu takes keyboard focus while open (can pause or blank a borderless game). */
   inputMode: "focus" | "poll";
   navSpeed: number; // 1..5
   highContrast: boolean;
@@ -215,8 +218,8 @@ export interface Prefs {
   binds: Binds;
 }
 export const DEFAULT_PREFS: Prefs = {
-  v: 1, gameId: "gta5-legacy", layout: "B", theme: "red", accent: null, background: null, transparency: 92, size: 100, posX: "center", posY: "middle",
-  fontScale: 100, animations: true, sounds: false, notifyPos: "top-right", openMode: "toggle", ingameEnabled: true, inputMode: "focus", navSpeed: 3, highContrast: false, reduceMotion: false,
+  v: 1, gameId: "gta5-legacy", layout: "B", theme: "red", accent: null, background: null, transparency: 92, size: 100, posX: "left", posY: "top", offsetX: 0, offsetY: 0,
+  fontScale: 100, animations: true, sounds: false, notifyPos: "top-right", openMode: "toggle", ingameEnabled: true, inputMode: "poll", navSpeed: 3, highContrast: false, reduceMotion: false,
   emergencyInstalled: true, lastSection: "vehicles", binds: DEFAULT_BINDS,
 };
 
@@ -251,6 +254,8 @@ export function sanitise(raw: unknown): Prefs {
     openMode: oneOf(r.openMode, ["toggle", "hold"] as const, D.openMode),
     ingameEnabled: bool(r.ingameEnabled, D.ingameEnabled),
     inputMode: oneOf(r.inputMode, ["focus", "poll"] as const, D.inputMode),
+    offsetX: clamp(r.offsetX, -600, 600, 0),
+    offsetY: clamp(r.offsetY, -400, 400, 0),
     navSpeed: clamp(r.navSpeed, 1, 5, D.navSpeed),
     highContrast: bool(r.highContrast, D.highContrast),
     reduceMotion: bool(r.reduceMotion, D.reduceMotion),
