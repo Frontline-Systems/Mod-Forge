@@ -9,6 +9,7 @@ The start of ModForge 2.0. Phase 1: foundations.
 - Go to any page, game or setting with Ctrl+K. Collapse the sidebar with Ctrl+B.
 - Updates page with stable and development channels, release notes, progress and a history of what happened.
 - Accent colours for every standard theme, and three new themes: Graphite, Midnight and Ember.
+- Check again for updates while one is on offer.
 - Help and Support page with answers and a report you can copy.
 - The Overview shows what works for each game, and what needs your attention.
 - Planned pages for Discover, Graphics Studio, Performance Centre, Hardware Centre and Downloads. They say what is coming and have no controls.

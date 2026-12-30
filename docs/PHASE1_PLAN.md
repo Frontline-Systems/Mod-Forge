@@ -51,17 +51,33 @@ Problems found:
 | Every page opened | No crashes, no console errors, no sideways scrolling at 1024, 1360 and 1920 pixels wide |
 | Signed update | Seven cases on Linux, all as expected ([details](UPDATE_INFRASTRUCTURE.md)) |
 | Installer packaging | NSIS produced a signed 2.0.0-alpha.1 installer from a stand-in program, which proves the settings and not the app |
-| **Windows build and run** | **Not done** |
+| Windows build and run | Automated on GitHub's Windows machines: see below |
+| **Real Windows PC** | **Not done** |
+
+### Automated results on Windows
+
+These ran on GitHub's virtual machines (Windows Server 2022 and 2025). They install and drive the real program, but they are **not** tests on a real PC: no real games, artwork, graphics card, display scaling or SmartScreen.
+
+| Suite | Result |
+|---|---|
+| Rust tests on Windows, including the loader | Passed |
+| Installer and application, Server 2022 (WebView2 131) | 57 of 57 |
+| Installer and application, Server 2025 (WebView2 158) | 57 of 57 |
+| Update from one signed version to the next, Server 2025 | The update passed, with progress, restart, settings, database, games and backups kept. Channel separation, automatic and manual checks passed |
+| Refusing bad packages, broken download, server offline, on Windows | **Not proven yet.** The first run could not reach these steps because the page had no way to check again while an update was on offer. That is fixed. The new run was still waiting for a machine when this was written |
+
+The 57 checks cover a fresh install, branding, start-up, all 15 pages, all 12 themes, settings after a restart, game detection with stand-in folders, database creation, backup, restore and damage detection, an upgrade from the real 0.4.29 build, and uninstalling. The upgrade check needs a 0.4.29 build that GitHub deletes on 2 January 2027. After that it is reported as skipped.
+
+Found and fixed by these runs: a file name clash that broke the Windows build, and the missing **Check again** button.
 
 ## Build status
 
-- Linux debug and release builds succeed.
-- The Windows build has not run. This environment cannot get the Windows Rust libraries. The `windows-test-build` workflow does it once the branch is pushed.
+The **windows-test-build** workflow makes the normal installer and the update test kit on every push to `modforge-2.0`. The normal build is checked for rehearsal code before it is offered. No production signing key is used, and nothing is released.
 
 ## Known limits
 
-- Nothing here has run on Windows, including the title bar, dragging, scaling, artwork download and the installer.
-- Real artwork could not be downloaded here, so the screens were checked with ModForge's own backgrounds.
+- Not run on a real PC yet: see [WINDOWS_TEST_CHECKLIST.md](WINDOWS_TEST_CHECKLIST.md).
+- Installing on a PC without WebView2 has not been tested. The installer is set to download it.
 - Pages from 0.4 keep their old layout inside the new frame until their phase.
 - The new integration files describe the games but do not yet drive detection.
 - The installer has no Windows publisher certificate.
@@ -70,8 +86,7 @@ Problems found:
 
 | Blocker | Needed from |
 |---|---|
-| Push the branch so GitHub can build for Windows | Project owner |
-| Run the checks in [BUILD_WINDOWS.md](BUILD_WINDOWS.md) on a real PC | Project owner |
+| Run the [Windows test checklist](WINDOWS_TEST_CHECKLIST.md) on a real PC | Project owner |
 | New update key with a password, before the first public release | Project owner |
 
 ## Decisions, 30 December 2026
@@ -80,10 +95,9 @@ Phase 1 is provisionally approved until the Windows tests pass. Discover moves t
 
 ## Next
 
-1. Push, download the test installer, run the Windows checks.
-2. Fix what they show.
-3. Publish alpha.1 and alpha.2 as pre-releases to prove one update on Windows.
-4. Review Phase 1. Phase 2 starts after that.
+1. The update suite finishes on both Windows versions.
+2. The project owner runs the Windows test checklist.
+3. Fix what it shows, then close Phase 1. Phase 2 starts after that.
 
 ## Files
 

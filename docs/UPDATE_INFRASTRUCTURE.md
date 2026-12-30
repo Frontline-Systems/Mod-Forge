@@ -6,10 +6,10 @@
 |---|---|
 | Update service, channels, manifest checks, history, database snapshot | Built and tested |
 | A complete signed update from one version to the next | **Rehearsed on Linux** with a throwaway key: see below |
-| The same on Windows through the NSIS installer | **Not tested yet** |
+| The same on Windows through the NSIS installer | **Passed in automation** on Windows Server 2025. Not yet done on a real PC |
 | A published release for installed copies to find | **None exists.** `latest.json` returned 404 on 30 December 2026 |
 
-Automatic updates must not be described as working until the Windows test at the end of this page has passed.
+Automatic updates must not be described as working until part A of the Windows checklist has passed on a real PC.
 
 ## How an update happens
 
