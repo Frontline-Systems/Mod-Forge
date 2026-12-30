@@ -37,7 +37,7 @@ Windows will show a blue SmartScreen warning for each installer, because there i
 - [ ] A9. Press **1**, then choose **Development**. **ModForge 1.99.0-alpha.2 is ready** appears, with release notes.
 
 ### Bad updates must be refused
-For each: press the number, Check for updates, then Download and install. Each must end with **The update was not installed**, and the bottom left must still say alpha.1.
+For each: press the number, choose **Check again** (or Check for updates), then **Download and install**. Each must end with **The update was not installed**, and the bottom left must still say alpha.1.
 - [ ] A10. **3** Package changed: not signed, or changed on the way.
 - [ ] A11. **4** Signed with another key: the same message.
 - [ ] A12. **5** Lies about its version: the signature does not match the version.

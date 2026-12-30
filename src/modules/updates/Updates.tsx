@@ -38,7 +38,7 @@ export function Updates() {
         <span className="up-ico"><Icon name={view.icon} size={30} /></span>
         <div className="up-text"><h2>{view.title}</h2><p>{view.text}</p>
           {phase.s === "downloading" && <Progress done={phase.done} total={phase.total ?? 0} />}</div>
-        {phase.s === "available" ? <Button variant="primary" onClick={() => void install()}>Download and install</Button>
+        {phase.s === "available" ? <div className="row"><Button variant="quiet" onClick={() => void check()}>Check again</Button><Button variant="primary" onClick={() => void install()}>Download and install</Button></div>
           : phase.s === "restart" ? <Button variant="primary" onClick={() => void updates.restart().catch(fail)}>Restart ModForge</Button>
           : <Button disabled={busy || !can} onClick={() => void check()}>{phase.s === "checking" ? "Checking…" : "Check for updates"}</Button>}
       </section>

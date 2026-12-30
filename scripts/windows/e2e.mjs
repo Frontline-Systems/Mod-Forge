@@ -234,7 +234,7 @@ async function update() {
   const head = () => page.innerText(".up-text h2"), body = () => page.innerText(".up-text p");
   const press = (t) => page.click(`.up-state button:text-is("${t}")`);
   const heading = (t, ms = 30_000) => until(async () => (await head()) === t, ms, `"${t}"`);
-  const checkNow = async () => { await press("Check for updates"); await until(async () => !/^Checking/.test(await head()), 30_000, "the check"); };
+  const checkNow = async () => { await page.locator(".up-state button", { hasText: /^Check (for updates|again)$/ }).click({ timeout: 8000 }); await until(async () => !/^Checking/.test(await head()), 30_000, "the check"); };
   const history = () => query("SELECT from_version f, to_version t, state s, detail d FROM app_updates ORDER BY id");
   const hashOf = () => createHash("sha256").update(readFileSync(exe())).digest("hex");
 

@@ -122,7 +122,10 @@ jobs:
 
   try-update:
     needs: update-kit
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -133,4 +136,4 @@ jobs:
       - run: node scripts/windows/e2e.mjs update kit
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: results-update, path: e2e-results, retention-days: 30 }
+        with: { name: "results-update-${{ matrix.os }}", path: e2e-results, retention-days: 30 }
