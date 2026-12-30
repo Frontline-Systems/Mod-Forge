@@ -4,7 +4,7 @@ Version 2.0.0-alpha.1, 30 December 2026. Branch `modforge-2.0`, starting from `m
 
 ## Audit of the existing repository
 
-About 36,000 lines, 17 Rust crates plus the desktop app, 9 database migrations. Before any change: 336 Rust tests and 42 interface tests, all passing.
+About 36,000 lines including documents, 16 Rust crates plus the desktop app, 9 database migrations. Before any change: 336 Rust tests and 42 interface tests, all passing.
 
 | Verdict | Component | Why |
 |---|---|---|
@@ -44,7 +44,7 @@ Problems found:
 
 | Check | Result |
 |---|---|
-| Rust tests | 353 passed, 0 failed, 2 ignored (they need real save files) |
+| Rust tests | 353 passed, 0 failed, 2 ignored (one needs real save files, one only prints data) |
 | Interface tests | 48 passed, 0 failed |
 | Type check | Passed |
 | App launched for real | Linux only: debug and release builds, new and 0.4-era profiles |
