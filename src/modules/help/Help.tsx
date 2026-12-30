@@ -10,7 +10,7 @@ const Q: [string, ReactNode][] = [
   ["Windows warns me about the installer", "ModForge is not yet signed with a Windows publisher certificate, so SmartScreen shows a warning for new versions. Only install copies from the official release page, and leave your antivirus on."],
   ["I want to undo a change", "Open Repair Centre to restore files a mod replaced, or Backup Centre to restore any backup. ModForge copies files before it replaces them."],
   ["Why can't I edit my GTA V saves?", "They are encrypted, and there is no authorised, verified way to change them yet. Finding, inspecting, comparing, backing up and restoring saves all work."],
-  ["Does ModForge work with GTA Online or Red Dead Online?", "No. ModForge is for single-player only and has no online features."],
+  ["Does ModForge work with GTA Online or Red Dead Online?", "No. ModForge never changes GTA Online or Red Dead Online. FiveM is separate: it runs its own servers, and ModForge supports it for managing files and resources, never for cheating."],
 ];
 
 export function Help() {

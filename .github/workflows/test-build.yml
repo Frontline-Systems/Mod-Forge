@@ -1,6 +1,10 @@
 name: windows-test-build
-# Builds an installable Windows copy for hands-on testing. Makes NO release and publishes nothing:
-# the installer is attached to the workflow run as a downloadable artifact (kept 14 days).
+# Builds installable Windows copies for hands-on testing and runs them on GitHub's Windows machines.
+# It makes NO release, publishes nothing and never uses the production signing key.
+#   installer       the normal build, for Windows x64
+#   update-kit      two signed test versions and a local feed, signed with a throwaway key
+#   try-installer   installs, clicks through, upgrades from 0.4 and uninstalls the normal build
+#   try-update      updates the first test version to the second through ModForge itself
 on:
   push:
     branches: [main, modforge-2.0]
@@ -8,9 +12,14 @@ on:
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: windows-test-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  installer:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,10 +43,13 @@ jobs:
           MF_LOADER_DLL: ${{ github.workspace }}/target/runtime-static/release/dinput8.dll
           MF_REQUIRE_LOADER_ARTIFACT: "1"
       - run: cargo test --workspace --exclude modforge --exclude mf-loader
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Build the installer (no update package, so no signing key is needed)
+        shell: bash
+        run: |
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > "$RUNNER_TEMP/installer.conf.json"
+          npx tauri build --config "$RUNNER_TEMP/installer.conf.json"
+      - name: Confirm it is a production build with no rehearsal code
+        run: node scripts/check-build.mjs target/release/modforge.exe
       - name: Verify the runtime travelled with the app
         run: node scripts/build-runtime.mjs --verify --require-own-loader --require-static-crt
       - name: Check the built installer contains the runtime and loader (compares hashes)
@@ -60,13 +72,65 @@ jobs:
             if (Get-ChildItem $x -Recurse -File -Filter $n | Where-Object { $_.FullName -like "*resources*runtime*" }) { Write-Host "UNEXPECTED third-party loader file in the installer: $n"; $fail = $true }
           }
           if ($fail) { exit 1 }
+      - name: Gather the installer, checklist and checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/release/bundle/nsis/*-setup.exe out/
+          Copy-Item docs/WINDOWS_TEST_CHECKLIST.md "out/Windows test checklist.md"
+          Get-ChildItem out/*.exe | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Tee-Object out/SHA256.txt
       - uses: actions/upload-artifact@v4
-        with:
-          name: ModForge-windows-test-build
-          path: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/msi/*.msi
-            src-tauri/resources/runtime/manifest.json
-            src-tauri/resources/runtime/THIRD_PARTY_NOTICES.txt
-          retention-days: 14
-          if-no-files-found: error
+        with: { name: ModForge-windows-test-installer, path: out, retention-days: 30, if-no-files-found: error }
+
+  update-kit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: ". -> target" }
+      - run: npm ci
+      - name: Build two signed test versions with a throwaway key
+        run: node scripts/rehearsal.mjs kit
+      - uses: actions/upload-artifact@v4
+        with: { name: ModForge-update-test-kit, path: kit, retention-days: 30, if-no-files-found: error }
+
+  try-installer:
+    needs: installer
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with: { name: ModForge-windows-test-installer, path: installer }
+      # The last 0.4 test build, kept by GitHub until 2 January 2027. After that the upgrade checks are reported as skipped.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: ModForge-windows-test-build, path: old, run-id: "50496329641", github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: node scripts/windows/e2e.mjs app (Get-ChildItem installer/*-setup.exe | Select-Object -First 1).FullName old
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-installer-${{ matrix.os }}", path: e2e-results, retention-days: 30 }
+
+  try-update:
+    needs: update-kit
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with: { name: ModForge-update-test-kit, path: kit }
+      - run: node scripts/windows/e2e.mjs update kit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: results-update, path: e2e-results, retention-days: 30 }

@@ -46,6 +46,6 @@ An integration fails to load, and the build fails its tests, if it leaves out a 
 
 ## Limits every integration accepts
 
-- Single-player only. No online money, no multiplayer changes, no working around anti-cheat.
+- No GTA Online or Red Dead Online changes, no online money, no cheating and no working around anti-cheat. FiveM is a separate multiplayer platform with its own rules (see the roadmap) and gets its own kind of integration.
 - No invented offsets, keys or save structures, and no encryption keys in the repository.
 - All writes go through the shared backup and journal services.

@@ -543,7 +543,7 @@ export interface DecodeReport {
 // ----- ModForge's own updates -----
 export interface AppRelease { version: string; notes: string | null; published: string | null; url: string }
 export interface AppUpdate { id: number; fromVersion: string; toVersion: string; channel: string; state: "downloading" | "installing" | "installed" | "failed"; detail: string; startedAt: string; finishedAt: string | null }
-export interface UpdateStatus { version: string; channel: "stable" | "development"; supported: boolean; lastCheck: string | null; history: AppUpdate[] }
+export interface UpdateStatus { version: string; channel: "stable" | "development"; supported: boolean; rehearsal: boolean; lastCheck: string | null; history: AppUpdate[] }
 export interface UpdateCheck { state: "available" | "current" | "unpublished"; release: AppRelease | null; checkedAt: string }
 export interface UpdateProgress { phase: "downloading" | "verifying" | "installing"; done: number; total: number | null }
 export const updates = {

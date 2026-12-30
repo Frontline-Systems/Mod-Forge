@@ -33,6 +33,7 @@ export function Updates() {
   return (
     <div className="page">
       <PageHead title="Updates" lede="Updates to ModForge itself. Mod updates are in Mod Centre." actions={<Button onClick={() => nav("/mods/updates")}>Mod updates</Button>} />
+      {status?.rehearsal && <div className="banner warn">This is an update test build. It reads updates from the test feed on this PC and uses a throwaway signing key. Install a normal build when you have finished testing.</div>}
       <section className="up-state" data-tone={view.tone} aria-live="polite">
         <span className="up-ico"><Icon name={view.icon} size={30} /></span>
         <div className="up-text"><h2>{view.title}</h2><p>{view.text}</p>

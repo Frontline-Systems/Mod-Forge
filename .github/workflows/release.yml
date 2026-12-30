@@ -53,6 +53,8 @@ jobs:
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           includeUpdaterJson: true
+      - name: Confirm it is a production build with no rehearsal code
+        run: node scripts/check-build.mjs target/release/modforge.exe
       - name: Verify the runtime travelled with the app
         run: node scripts/build-runtime.mjs --verify --require-own-loader --require-static-crt
       - name: Check the built installer contains the runtime and loader (compares hashes)

@@ -43,7 +43,7 @@ The version check exists because tags `v0.4.28` and `v0.4.29` both point at a co
 ## Signing keys
 
 - The private key is stored only as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, plus an offline copy. It is never committed.
-- `docs/archive-0.4/RELEASING.md` says the current key has no password. Before the first public release, create a new key with a password (`npx tauri signer generate -w modforge.key`), change `pubkey`, and replace both secrets. No public release uses the old key, so this is the cheapest moment to change it. Copies already installed will need one manual reinstall.
+- The 0.4 notes say the current key has no password. Replace it before the first public release: [SIGNING_KEYS.md](SIGNING_KEYS.md). No public release uses the old key, so this is the cheapest moment to change it.
 - If the private key is lost, installed copies can never update again.
 - This key is not a Windows code-signing certificate. Without one, SmartScreen warns about new installers.
 
@@ -61,14 +61,15 @@ Two real builds of the app (2.0.0-alpha.1 and alpha.2), a local feed, a throwawa
 | ModForge closed during the download | Recorded as not installed at next start |
 | Genuine update, starting from a 0.4 (schema 9) profile | Installed. Alpha.2 running, theme and sidebar settings kept, two database snapshots made |
 
-To repeat it, use a debug build with `MODFORGE_TEST_FEED` (a local address) and `MODFORGE_TEST_PUBKEY`. Release builds do not contain this code.
 
-## Windows test still to do
+## Testing an update on Windows
 
-1. Publish `v2.0.0-alpha.1` as a pre-release and install it on a PC.
-2. Change the theme, add a game and make a backup.
-3. Publish `v2.0.0-alpha.2`.
-4. In ModForge: Updates, Check, Download and install.
-5. Confirm it reopens as alpha.2, the history says Installed, and the theme, game and backup are still there.
+Nothing has to be published. `node scripts/rehearsal.mjs <folder>` builds two signed test versions and a small feed that runs on the same PC. The **windows-test-build** workflow does this on every push and attaches `ModForge-update-test-kit`. The steps are in part A of [WINDOWS_TEST_CHECKLIST.md](WINDOWS_TEST_CHECKLIST.md).
+
+| Safeguard | How |
+|---|---|
+| Test builds cannot be mistaken for real ones | They show "Update test build" and use version 1.99.0, below 2.0.0 |
+| Ordinary builds contain no test code | It is behind the `rehearsal` build feature. `scripts/check-build.mjs` stops a build that contains it |
+| Test keys stay separate | Made for one run, used and deleted. The production key is not used |
 
 **Upgrading from 0.4:** the publisher name changed from "ModForge" to "Frontline Systems", and the installer stores its remembered folder under that name. Copies in the default folder are replaced as normal. Someone who chose a custom folder in 0.4 must choose it again.

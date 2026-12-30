@@ -26,13 +26,15 @@ const TARGETS: &[&str] = &["windows-x86_64-nsis", "windows-x86_64"];
 #[cfg(not(windows))]
 const TARGETS: &[&str] = &["linux-x86_64"];
 
-/// Test-only feed and key, compiled out of release builds, so a complete signed update can be rehearsed locally.
-#[cfg(debug_assertions)]
-fn rehearsal() -> Option<(String, String)> {
-    Some((std::env::var("MODFORGE_TEST_FEED").ok()?, std::env::var("MODFORGE_TEST_PUBKEY").ok()?))
+/// Rehearsal builds read their feed from this PC so a complete signed update can be tested without publishing anything.
+/// Compiled in only with the `rehearsal` feature. The throwaway public key comes from that build's own configuration.
+#[cfg(feature = "rehearsal")]
+fn feeds(ch: Channel) -> (Vec<String>, Origin) {
+    let at = |c: &str| format!("http://127.0.0.1:47820/modforge-rehearsal/{c}/latest.json");
+    (match ch { Channel::Stable => vec![at("stable")], Channel::Development => vec![at("development"), at("stable")] }, Origin::Local)
 }
-#[cfg(not(debug_assertions))]
-fn rehearsal() -> Option<(String, String)> { None }
+#[cfg(not(feature = "rehearsal"))]
+fn feeds(ch: Channel) -> (Vec<String>, Origin) { (ch.feeds(), Origin::GitHub) }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +43,8 @@ pub struct Status {
     channel: &'static str,
     /// Updates install through the Windows installer; other systems are for development only.
     supported: bool,
+    /// True only in update rehearsal builds, which the interface labels.
+    rehearsal: bool,
     last_check: Option<String>,
     history: Vec<AppUpdate>,
 }
@@ -67,7 +71,8 @@ pub fn update_status(state: State<'_, AppState>) -> CmdResult<Status> {
     Ok(Status {
         version: APP_VERSION,
         channel: channel(&state).as_str(),
-        supported: cfg!(windows) || rehearsal().is_some(),
+        supported: cfg!(windows) || cfg!(feature = "rehearsal"),
+        rehearsal: cfg!(feature = "rehearsal"),
         last_check: state.0.db.get_module_config(MODULE, "last_check")?,
         history: state.0.db.updates_history(10)?,
     })
@@ -90,13 +95,11 @@ fn explain(e: &tauri_plugin_updater::Error) -> String {
 #[tauri::command]
 pub async fn update_check(app: AppHandle, state: State<'_, AppState>, pending: State<'_, Pending>) -> CmdResult<CheckResult> {
     let ch = channel(&state);
-    let test = rehearsal();
-    let (feeds, origin) = match &test { Some((f, _)) => (vec![f.clone()], Origin::Local), None => (ch.feeds(), Origin::GitHub) };
+    let (feeds, origin) = feeds(ch);
     let (mut best, mut reached, mut problem): (Option<(Update, Release)>, bool, Option<String>) = (None, false, None);
     for feed in feeds {
         let url = tauri::Url::parse(&feed).map_err(|e| Error::Other(e.to_string()))?;
-        let mut b = app.updater_builder().timeout(std::time::Duration::from_secs(20)).endpoints(vec![url]).map_err(|e| Error::Other(explain(&e)))?;
-        if let Some((_, key)) = &test { b = b.pubkey(key.clone()); }
+        let b = app.updater_builder().timeout(std::time::Duration::from_secs(20)).endpoints(vec![url]).map_err(|e| Error::Other(explain(&e)))?;
         match b.build().map_err(|e| Error::Other(explain(&e)))?.check().await {
             Ok(None) => reached = true,
             Ok(Some(u)) => match mf_update::validate(&u.raw_json, ch, TARGETS, origin) {
@@ -143,7 +146,10 @@ pub async fn update_install(app: AppHandle, state: State<'_, AppState>, pending:
             last = std::time::Instant::now();
             let _ = app.emit("update-progress", Progress { phase: "downloading", done, total });
         }
-    }, move || { let _ = checking.emit("update-progress", Progress { phase: "verifying", done: 0, total: None }); }).await.map_err(|e| fail(explain(&e)))?;
+    }, move || { let _ = checking.emit("update-progress", Progress { phase: "verifying", done: 0, total: None }); }).await.map_err(|e| fail(match e {
+        tauri_plugin_updater::Error::Reqwest(_) => "The download was interrupted, so nothing was installed. Check your internet connection and try again.".into(),
+        e => explain(&e),
+    }))?;
     // The signature has been verified by now; `install` verifies it again before running anything.
     let _ = app.emit("update-progress", Progress { phase: "installing", done, total: Some(done) });
     let snap = db.snapshot(&format!("before-{}", update.version)).map_err(|e| fail(format!("Your settings and database could not be backed up first, so the update was not installed. {e}")))?;

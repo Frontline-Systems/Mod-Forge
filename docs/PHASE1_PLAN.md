@@ -70,14 +70,13 @@ Problems found:
 
 | Blocker | Needed from |
 |---|---|
-| Push the branch so GitHub can build for Windows | Joe |
-| Run the checks in [BUILD_WINDOWS.md](BUILD_WINDOWS.md) on a real PC | Joe |
-| New update key with a password, before the first public release | Joe |
+| Push the branch so GitHub can build for Windows | Project owner |
+| Run the checks in [BUILD_WINDOWS.md](BUILD_WINDOWS.md) on a real PC | Project owner |
+| New update key with a password, before the first public release | Project owner |
 
-## Decisions to confirm
+## Decisions, 30 December 2026
 
-1. Phases for Discover (9), Game File Studio (4) and Downloads (4). The brief does not give them one.
-2. FiveM in the Games Library: keep it view-only, or remove it, since the brief is single-player only.
+Phase 1 is provisionally approved until the Windows tests pass. Discover moves to Phase 4, Game File Studio to Phase 3 and Downloads to Phase 2. FiveM stays as a separate multiplayer platform for management and development work.
 
 ## Next
 

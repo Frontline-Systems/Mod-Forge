@@ -5,6 +5,11 @@ edition.workspace = true
 publish.workspace = true
 description = "ModForge desktop application"
 
+[features]
+# Update rehearsal builds only (scripts/rehearsal.mjs): read the update feed from this PC and trust a throwaway key.
+# Never enable this for a release. CI checks that ordinary builds do not contain it.
+rehearsal = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

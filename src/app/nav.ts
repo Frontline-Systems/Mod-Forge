@@ -20,20 +20,20 @@ export const GROUPS: NavGroup[] = [
   { id: "platform", title: "Platform", icon: "home", items: [
     { id: "overview", label: "Overview", to: "/overview", icon: "home", stage: "ready", words: "home start dashboard" },
     { id: "library", label: "Games Library", to: "/library", icon: "library", stage: "carried", phase: 2, words: "games steam epic rockstar scan installed" },
-    { id: "discover", label: "Discover", to: "/discover", icon: "compass", stage: "planned", phase: 9, words: "browse find new" },
+    { id: "discover", label: "Discover", to: "/discover", icon: "compass", stage: "planned", phase: 4, words: "browse find new" },
   ] },
   { id: "tools", title: "Gaming tools", icon: "wrench", items: [
     { id: "saves", label: "Save Studio", to: "/saves", icon: "saves", stage: "carried", phase: 5, words: "save files compare inspect" },
     { id: "graphics", label: "Graphics Studio", to: "/graphics", icon: "display", stage: "planned", phase: 3, words: "settings resolution dlss fsr presets" },
     { id: "mods", label: "Mod Centre", to: "/mods/overview", icon: "layers", stage: "carried", phase: 4, words: "install mods profiles conflicts dependencies" },
-    { id: "files", label: "Game File Studio", to: "/studio", icon: "folder", stage: "carried", phase: 4, words: "rpf archive explorer files" },
+    { id: "files", label: "Game File Studio", to: "/studio", icon: "folder", stage: "carried", phase: 3, words: "rpf archive explorer files" },
     { id: "performance", label: "Performance Centre", to: "/performance", icon: "gauge", stage: "planned", phase: 6, words: "fps benchmark frame time monitor" },
     { id: "hardware", label: "Hardware Centre", to: "/hardware", icon: "chip", stage: "planned", phase: 6, words: "cpu gpu ram drivers system" },
     { id: "repair", label: "Repair Centre", to: "/repair", icon: "wrench", stage: "carried", phase: 7, words: "fix broken verify" },
     { id: "backups", label: "Backup Centre", to: "/backups", icon: "shield", stage: "carried", phase: 7, words: "restore recovery" },
   ] },
   { id: "app", title: "Application", icon: "settings", items: [
-    { id: "downloads", label: "Downloads", to: "/downloads", icon: "downloads", stage: "planned", phase: 4, words: "queue" },
+    { id: "downloads", label: "Downloads", to: "/downloads", icon: "downloads", stage: "planned", phase: 2, words: "queue" },
     { id: "updates", label: "Updates", to: "/updates", icon: "refresh", stage: "ready", words: "version release channel new" },
     { id: "settings", label: "Settings", to: "/settings", icon: "settings", stage: "ready", words: "preferences options theme" },
     { id: "help", label: "Help and Support", to: "/help", icon: "help", stage: "ready", words: "logs report problem shortcuts about" },

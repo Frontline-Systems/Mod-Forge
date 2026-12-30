@@ -4,7 +4,7 @@ A free PC gaming management platform for Windows, by Frontline Systems. Manage y
 
 **Status: 2.0 alpha, in development. There is no public release to download yet.**
 
-ModForge is for single-player games. It does not change online games or work around anti-cheat.
+ModForge manages single-player games, and supports FiveM as a separate platform for server and resource work. It never changes GTA Online or Red Dead Online, helps with cheating, or works around anti-cheat.
 
 ## What works
 

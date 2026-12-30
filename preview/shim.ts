@@ -37,7 +37,7 @@ mockIPC((cmd, args) => {
     case "set_setting": { const a = args as { key: string; value: string }; settings[a.key] = a.value; return { ...settings }; }
     case "banner_load": return "";
     case "integrations_list": return [legacy, enhanced, rdr2];
-    case "update_status": return { version: pkg.version, channel: settings.update_channel, supported: false, lastCheck: null, history: [] };
+    case "update_status": return { version: pkg.version, channel: settings.update_channel, supported: false, rehearsal: false, lastCheck: null, history: [] };
     case "overview": return { version: info.version, supportedGames: 4, backupRoot: none, recentActivity: mode.sample ? activity : [], stats: { installations: 0, gamesWithInstallation: 0, backups: 0, lastBackupAt: null, lastBackupVerified: null, profiles: 0 } };
     case "games_overview": case "list_games": return games();
     case "backup_list": return mode.sample ? backups : [];

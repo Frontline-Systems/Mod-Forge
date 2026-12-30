@@ -105,7 +105,7 @@ export function Shell() {
         </div>
         {inSettings ? <SettingsNav /> : <Sidebar />}
         <div className="rail-foot">
-          <div className="rail-ver"><b>{info.version}</b><small>{status?.channel === "development" ? "Development channel" : "Free, no accounts"}</small></div>
+          <div className="rail-ver"><b>{info.version}</b><small>{status?.rehearsal ? "Update test build" : status?.channel === "development" ? "Development channel" : "Free, no accounts"}</small></div>
           {!inSettings && <button className="tbtn" aria-label={p.collapsed ? "Expand sidebar" : "Collapse sidebar"} title={`${p.collapsed ? "Expand" : "Collapse"} sidebar (Ctrl B)`} onClick={() => void setSetting("sidebar_collapsed", String(!p.collapsed))}><Icon name={p.collapsed ? "right" : "left"} size={16} /></button>}
         </div>
       </nav>

@@ -8,7 +8,8 @@ Only the newest release gets fixes.
 
 ## What ModForge will not do
 
-- Change online or multiplayer games, including online money.
+- Change GTA Online or Red Dead Online, including online money.
+- Cheat in multiplayer. FiveM support is for managing servers, resources and files, and development.
 - Work around anti-cheat.
 - Change files in the background or without showing you first.
 - Contain proprietary encryption keys, or guess at encrypted save formats.
