@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ALL, EXTRA, GROUPS, activeGroupId, activeItem, readPrefs, revealActive, stageLabel, toggleClosed, visibleGroups } from "./nav";
-import { match } from "./palette";
+import { match } from "./commandMatch";
 
 const items = GROUPS.flatMap((g) => g.items);
 

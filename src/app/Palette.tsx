@@ -4,7 +4,7 @@ import { Icon, type IconName } from "../components/Icon";
 import { manage, type CardGame } from "../lib/api";
 import { SECTIONS } from "../modules/settings/sections";
 import { ALL, stageLabel } from "./nav";
-import { match, type Command } from "./palette";
+import { match, type Command } from "./commandMatch";
 
 type Cmd = Command & { run: () => void };
 
