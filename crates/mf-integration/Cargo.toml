@@ -1,0 +1,16 @@
+[package]
+name = "mf-integration"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "The contract every ModForge game integration fulfils"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+mf-games.workspace = true
+mf-saves.workspace = true
+mf-studio.workspace = true
+tempfile.workspace = true

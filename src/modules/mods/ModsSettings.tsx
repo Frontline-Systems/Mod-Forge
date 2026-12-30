@@ -28,7 +28,7 @@ export function ModsSettings({ ctx }: { ctx: StudioContext }) {
           <Button small variant="quiet" onClick={() => nav("/backups")}>Backup location and backups</Button>
           <Button small variant="quiet" onClick={() => nav("/runtime")}>Runtime Centre</Button>
         </div>
-        <div className="faint small" style={{ marginTop: 8 }}>Mods Centre has no options of its own to store yet. Your mods, profiles, records and backups are unchanged from before this page existed.</div>
+        <div className="faint small" style={{ marginTop: 8 }}>Mod Centre has no options of its own to store yet. Your mods, profiles, records and backups are unchanged from before this page existed.</div>
       </Panel>
     </div>
   );

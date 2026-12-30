@@ -1,4 +1,4 @@
-import { activeSeason, readCustomList, resolveTheme, themeVars, type CustomTheme, type Season, type ThemeDef } from "../lib/themes";
+import { activeSeason, readCustomList, resolveTheme, themeVars, withAccent, type CustomTheme, type Season, type ThemeDef } from "../lib/themes";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type AppInfo, type Settings } from "../lib/api";
 
@@ -61,7 +61,11 @@ export function AppProvider({ info: initialInfo, initial, children }: { info: Ap
   const customThemes = useMemo(() => readCustomList(settings.custom_themes), [settings.custom_themes]);
   const auto = settings.seasonal_auto === "true" ? activeSeason(new Date()) : null;
   const autoId = auto && settings.seasonal_dismissed !== auto.key ? auto.season : null;
-  const active = useMemo(() => resolveTheme(preview ?? autoId ?? settings.theme, customThemes), [preview, autoId, settings.theme, customThemes]);
+  const active = useMemo(() => {
+    const t = resolveTheme(preview ?? autoId ?? settings.theme, customThemes);
+    // The accent choice applies to the saved theme. Previews, seasons and custom themes show their own colours.
+    return preview || autoId || t.kind !== "standard" ? t : { ...t, tokens: withAccent(t.tokens, settings.accent) };
+  }, [preview, autoId, settings.theme, settings.accent, customThemes]);
   const season = active.season ?? null;
 
   useEffect(() => {

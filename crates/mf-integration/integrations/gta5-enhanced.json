@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "gta5-enhanced",
+  "name": "Grand Theft Auto V Enhanced",
+  "stores": [
+    "steam",
+    "rockstar",
+    "epic"
+  ],
+  "detection": {
+    "requiredFiles": [
+      "GTA5_Enhanced.exe"
+    ],
+    "forbiddenFiles": []
+  },
+  "verifiedBuilds": [],
+  "saveLocations": [
+    {
+      "base": "documents",
+      "path": "Rockstar Games/GTAV Enhanced/Profiles"
+    }
+  ],
+  "configFiles": [],
+  "features": {
+    "launch": {
+      "level": "experimental",
+      "note": "Starts the game's own launcher after a pre-launch check. Not confirmed on the real game."
+    },
+    "saves.manage": {
+      "level": "experimental",
+      "note": "Find, inspect, back up, compare and restore. Tested on synthetic files."
+    },
+    "saves.edit": {
+      "level": "unavailable",
+      "note": "Saves are encrypted. Editing stays off until an authorised, verified method exists."
+    },
+    "graphics": {
+      "level": "unavailable",
+      "note": "The settings format has not been researched."
+    },
+    "mods": {
+      "level": "unavailable",
+      "note": "Not enabled until tested on Enhanced."
+    },
+    "files": {
+      "level": "read-only",
+      "note": "Browse files and read archive headers. Nothing is changed."
+    },
+    "performance": {
+      "level": "unavailable",
+      "note": "Planned for Phase 6."
+    },
+    "repair": {
+      "level": "unavailable",
+      "note": "Needs mod installation first."
+    },
+    "backups": {
+      "level": "experimental",
+      "note": "Verified backups of folders you choose. Tested on simulated installs."
+    }
+  },
+  "multiplayerExcluded": [
+    "GTA Online"
+  ]
+}

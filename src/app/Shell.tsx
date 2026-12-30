@@ -1,101 +1,123 @@
-import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { Component, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { SECTIONS } from "../modules/settings/sections";
-import { inDesktopShell } from "../lib/api";
 import { Icon } from "../components/Icon";
+import { Mark } from "../components/Mark";
+import { Button } from "../components/ui";
+import { inDesktopShell } from "../lib/api";
+import { SECTIONS } from "../modules/settings/sections";
 import { useApp } from "./AppContext";
+import { Palette } from "./Palette";
 import { SeasonFX } from "./SeasonFX";
 import { Sidebar } from "./Sidebar";
-import { activeItem, readPrefs } from "./nav";
+import { useUpdates } from "./UpdatesContext";
+import { activeItem, readPrefs, stageLabel } from "./nav";
 
 async function win(action: "minimize" | "toggleMaximize" | "close") {
   if (!inDesktopShell()) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  const w = getCurrentWindow();
-  if (action === "minimize") await w.minimize(); else if (action === "close") await w.close(); else await w.toggleMaximize();
+  await getCurrentWindow()[action]();
 }
 
-function TopBar() {
+function TitleBar({ onSearch }: { onSearch: () => void }) {
   const nav = useNavigate();
-  const loc = useLocation();
+  const { pathname } = useLocation();
   const { crumb } = useApp();
-  const [q, setQ] = useState("");
-  const title = activeItem(loc.pathname, loc.search)?.label ?? "ModForge";
-  const submit = (e: FormEvent) => { e.preventDefault(); nav(q.trim() ? `/library?q=${encodeURIComponent(q.trim())}` : "/library"); };
+  const { phase } = useUpdates();
+  const it = activeItem(pathname);
+  const note = it && stageLabel(it);
   return (
-    <header className="topbar" data-tauri-drag-region>
-      <div className="tb-nav">
-        <button className="tb-btn" aria-label="Back" title="Back" onClick={() => nav(-1)}><Icon name="up" size={16} /></button>
-        <button className="tb-btn" aria-label="Forward" title="Forward" onClick={() => nav(1)}><Icon name="up" size={16} /></button>
+    <header className="titlebar" data-tauri-drag-region>
+      <button className="tbtn" aria-label="Back" title="Back" onClick={() => nav(-1)}><Icon name="left" size={16} /></button>
+      <button className="tbtn" aria-label="Forward" title="Forward" onClick={() => nav(1)}><Icon name="right" size={16} /></button>
+      <div className="crumbline" data-tauri-drag-region>
+        <strong>{it?.label ?? "ModForge"}</strong>{crumb && <span>{crumb}</span>}
+        {note && <em className="stage" data-stage={it!.stage}>{note}</em>}
       </div>
-      <div className="topbar-title" data-tauri-drag-region>{title}{crumb && <><span className="crumb-sep">›</span><span className="crumb">{crumb}</span></>}</div>
-      <form className="topbar-search" onSubmit={submit} role="search">
-        <Icon name="search" size={16} /><input aria-label="Search games" placeholder="Search your games…" value={q} onChange={(e) => setQ(e.target.value)} />
-      </form>
-      <div className="topbar-right" data-tauri-drag-region>
-        <button className="tb-btn" aria-label="Notifications" title="Notification settings" onClick={() => nav("/settings?s=notifications")}><Icon name="bell" size={18} /></button>
-        <button className="tb-btn" aria-label="Profiles" title="Profiles" onClick={() => nav("/profiles")}><Icon name="profiles" size={18} /></button>
-        <button className="tb-btn" aria-label="Settings" title="Settings" onClick={() => nav("/settings")}><Icon name="gear" size={18} /></button>
-        <span className="tb-sep" />
-        <button className="tb-btn win" aria-label="Minimise" onClick={() => void win("minimize")}><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" strokeWidth="1.3" /></svg></button>
-        <button className="tb-btn win" aria-label="Maximise" onClick={() => void win("toggleMaximize")}><svg width="12" height="12" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
-        <button className="tb-btn win close" aria-label="Close" onClick={() => void win("close")}><svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" strokeWidth="1.3" /></svg></button>
+      <button className="searchbtn" onClick={onSearch}><Icon name="search" size={15} />Go to…<kbd>Ctrl K</kbd></button>
+      {phase.s === "available" && <button className="upbtn" onClick={() => nav("/updates")}><Icon name="downloads" size={15} />Update to {phase.release.version}</button>}
+      <div className="winbtns">
+        <button aria-label="Minimise" onClick={() => void win("minimize")}><svg width="11" height="11" viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" strokeWidth="1.2" /></svg></button>
+        <button aria-label="Maximise" onClick={() => void win("toggleMaximize")}><svg width="11" height="11" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg></button>
+        <button aria-label="Close" className="close" onClick={() => void win("close")}><svg width="11" height="11" viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" strokeWidth="1.2" /></svg></button>
       </div>
     </header>
   );
 }
 
-/** While Settings is open its categories replace the main menu, until the user exits Settings. */
-function SettingsRail() {
+/** While Settings is open its sections replace the main menu, until the user leaves Settings. */
+function SettingsNav() {
   const nav = useNavigate();
   const loc = useLocation();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState("");
   const current = params.get("s") ?? "general";
-  const shown = useMemo(() => SECTIONS.filter((x) => !q.trim() || `${x.label} ${x.words}`.toLowerCase().includes(q.trim().toLowerCase())), [q]);
-  const exit = () => (loc.key === "default" ? nav("/overview") : nav(-1));
+  const shown = useMemo(() => SECTIONS.filter((x) => `${x.label} ${x.words}`.toLowerCase().includes(q.trim().toLowerCase())), [q]);
   return (
-    <>
-      <button className="set-exit" onClick={exit}><Icon name="up" size={16} />Exit Settings</button>
-      <div className="set-search"><Icon name="search" size={16} /><input aria-label="Search settings" placeholder="Search settings…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <div className="nav-group" style={{ marginTop: 4 }}>
-        {shown.map((x) => (
-          <button key={x.id} className={`set-item ${current === x.id ? "on" : ""}`} aria-current={current === x.id} onClick={() => setParams({ s: x.id }, { replace: true })}><Icon name={x.icon} size={19} />{x.label}</button>
-        ))}
-        {shown.length === 0 && <div className="faint small" style={{ padding: 10 }}>No settings match.</div>}
-      </div>
-      <div style={{ flex: 1 }} />
-    </>
+    <div className="nav-scroll">
+      <button className="nav-item back" onClick={() => (loc.key === "default" ? nav("/overview") : nav(-1))}><span className="nav-ico"><Icon name="left" size={17} /></span>Back to ModForge</button>
+      <input className="input nav-find" aria-label="Search settings" placeholder="Search settings" value={q} onChange={(e) => setQ(e.target.value)} />
+      {shown.map((x) => <button key={x.id} className="nav-item" aria-current={current === x.id ? "page" : undefined} onClick={() => setParams({ s: x.id }, { replace: true })}><span className="nav-ico"><Icon name={x.icon} size={18} /></span><span className="nav-label">{x.label}</span></button>)}
+      {shown.length === 0 && <p className="faint small" style={{ padding: "4px 12px" }}>No settings match.</p>}
+    </div>
   );
 }
 
+/** A crash in one page must not take down the whole app. Going to another page clears it. */
+class PageGuard extends Component<{ children: ReactNode; at: string }, { error: string | null; at: string }> {
+  state = { error: null as string | null, at: this.props.at };
+  static getDerivedStateFromError(e: unknown) { return { error: e instanceof Error ? e.message : String(e) }; }
+  static getDerivedStateFromProps(p: { at: string }, s: { at: string }) { return p.at !== s.at ? { error: null, at: p.at } : null; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <div className="page"><h1 className="title">This page stopped working</h1><p className="lede">The rest of ModForge is unaffected and no files were changed. If it happens again, send a report from Help and Support.</p>
+      <div className="logbox" style={{ margin: "18px 0" }}>{this.state.error}</div><Button onClick={() => this.setState({ error: null })}>Try again</Button></div>;
+  }
+}
+
 export function Shell() {
-  const inSettings = useLocation().pathname.startsWith("/settings");
+  const loc = useLocation();
+  const inSettings = loc.pathname.startsWith("/settings");
   const { info, settings, setSetting, season } = useApp();
+  const { status } = useUpdates();
   const p = readPrefs(settings);
+  const slim = p.collapsed && !inSettings;
+  const [find, setFind] = useState(false);
+  const close = useCallback(() => setFind(false), []);
+
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        if (e.key.toLowerCase() === "k") { e.preventDefault(); setFind((v) => !v); }
+        if (e.key.toLowerCase() === "b") { e.preventDefault(); void setSetting("sidebar_collapsed", String(!p.collapsed)); }
+      }
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, [p.collapsed, setSetting]);
+
   return (
-    <div className={`shell ${inSettings ? "in-settings" : ""}`} style={{ "--rail-w": `${p.collapsed && !inSettings ? 72 : p.width}px` } as CSSProperties}>
+    <div className="shell" style={{ "--rail-w": `${slim ? 64 : p.width}px` } as CSSProperties}>
       <SeasonFX />
-      <nav className={`rail sb ${inSettings ? "in-settings" : ""}`} aria-label="Main" data-layout={p.layout} data-collapsed={p.collapsed && !inSettings ? "true" : "false"} data-spacing={p.spacing} data-icons={p.icons || p.collapsed} data-anim={p.anim}>
-        <div className="brand">
-          <svg className="brand-mark" viewBox="0 0 48 36" aria-hidden="true">
-            <defs><linearGradient id="mfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style={{ stopColor: "var(--ember-hot)" }} /><stop offset="1" style={{ stopColor: "var(--ember)" }} /></linearGradient></defs>
-            <path fill="url(#mfg)" d="M2 34 13 2l11 17L35 2l11 32h-8.5L33 17l-9 15-9-15-4.5 17z" />
-          </svg>
-          <div className="wordmark">MODFORGE</div>
-          <div className="tagline">BY FRONTLINE SYSTEMS</div>
-          {season && <div className="season-badge">{{ halloween: "Halloween Edition", christmas: "Festive Edition", newyear: "New Year Edition" }[season]}</div>}
+      <nav className="rail" aria-label={inSettings ? "Settings" : "Main"} data-layout={p.layout} data-collapsed={slim} data-spacing={p.spacing} data-anim={p.anim}>
+        <div className="brand" data-tauri-drag-region>
+          <Mark size={30} />
+          <div className="brand-text"><b>ModForge</b><small>{season ? { halloween: "Halloween edition", christmas: "Festive edition", newyear: "New Year edition" }[season] : "Frontline Systems"}</small></div>
         </div>
-        {inSettings ? <SettingsRail /> : <Sidebar />}
-        <div className="rail-foot"><div className="rail-ver"><strong>ModForge v{info.version}</strong><div>Fully Free</div></div>
-          <button className="rail-collapse" aria-label={p.collapsed ? "Expand sidebar" : "Collapse sidebar"} title={p.collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => void setSetting("sidebar_collapsed", String(!p.collapsed))}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M18 6l-6 6 6 6" /></svg></button></div>
+        {inSettings ? <SettingsNav /> : <Sidebar />}
+        <div className="rail-foot">
+          <div className="rail-ver"><b>{info.version}</b><small>{status?.channel === "development" ? "Development channel" : "Free, no accounts"}</small></div>
+          {!inSettings && <button className="tbtn" aria-label={p.collapsed ? "Expand sidebar" : "Collapse sidebar"} title={`${p.collapsed ? "Expand" : "Collapse"} sidebar (Ctrl B)`} onClick={() => void setSetting("sidebar_collapsed", String(!p.collapsed))}><Icon name={p.collapsed ? "right" : "left"} size={16} /></button>}
+        </div>
       </nav>
-      <div className="mainwrap">
-        <TopBar />
-        <main className="main">
-          <Outlet />
+      <div className="stage-area">
+        <TitleBar onSearch={() => setFind(true)} />
+        <main className="main" key={loc.pathname.split("/")[1]}>
+          <PageGuard at={loc.pathname}>
+            <Suspense fallback={<div className="page" role="status" aria-label="Loading"><div className="skel head" /><div className="skel" /><div className="skel" /></div>}><Outlet /></Suspense>
+          </PageGuard>
         </main>
       </div>
+      {find && <Palette onClose={close} />}
     </div>
   );
 }

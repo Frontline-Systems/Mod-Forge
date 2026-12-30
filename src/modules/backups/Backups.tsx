@@ -76,7 +76,7 @@ export function Backups() {
 
   return (
     <div className="page">
-      <PageHead title="Backups" lede="Copy files or folders somewhere safe, check the copy, and restore it later. Originals are never changed by a backup." />
+      <PageHead title="Backup Centre" lede="Copy files or folders somewhere safe, check the copy, and restore it later. Originals are never changed by a backup." />
       {error && <ErrorBanner message={error} />}
       <div className="stack">
         <Panel title="New backup">

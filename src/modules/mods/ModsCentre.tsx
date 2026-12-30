@@ -35,10 +35,10 @@ export function ModsCentre() {
   const known = SECTIONS.some((s) => s.id === section);
   if (!known) return <Navigate to="/mods/overview" replace />;
   return (
-    <InstallationFrame title="Mods Centre" lede="Install, organise, update and repair mods for each game in one place. Every change is previewed, confirmed, backed up and recorded.">
+    <InstallationFrame title="Mod Centre" lede="Install, organise, update and repair mods for each game in one place. Every change is previewed, confirmed, backed up and recorded.">
       {(ctx, refresh) => (
         <div className="mc">
-          <nav className="mc-nav" aria-label="Mods Centre">
+          <nav className="mc-nav" aria-label="Mod Centre">
             {SECTIONS.map((s) => (
               <button key={s.id} className={`mc-item ${s.id === section ? "on" : ""}`} aria-current={s.id === section ? "page" : undefined} onClick={() => nav(`/mods/${s.id}`)}>
                 <Icon name={s.icon} size={16} /><span>{s.label}</span>

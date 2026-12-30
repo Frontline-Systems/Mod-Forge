@@ -26,6 +26,16 @@ const paths = {
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
   sliders: "M5 5v6M5 15v4M12 5v2M12 11v8M19 5v8M19 17v2M3 11h4M10 7h4M17 13h4",
   trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+  compass: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z",
+  display: "M3 5h18v11H3zM9 20h6M12 16v4",
+  gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4-5M12 15a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
+  chip: "M7 7h10v10H7zM10 10h4v4h-4zM9 7V4M15 7V4M9 20v-3M15 20v-3M7 9H4M7 15H4M20 9h-3M20 15h-3",
+  shield: "M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6zM9 12l2.2 2.2L15.2 10",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9.5a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.7M12 16.6v.1",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
+  warn: "M12 4 2.8 20h18.4zM12 10v4.5M12 17.2v.1",
 } as const;
 
 /** Solid sidebar icons, drawn filled rather than as outlines. */

@@ -3,7 +3,7 @@ name: windows-test-build
 # the installer is attached to the workflow run as a downloadable artifact (kept 14 days).
 on:
   push:
-    branches: [main]
+    branches: [main, modforge-2.0]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +19,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with: { workspaces: ". -> target" }
+      - run: node scripts/version.mjs
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:ui

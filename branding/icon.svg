@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="b" x2="0" y2="1"><stop stop-color="#24242B"/><stop offset="1" stop-color="#101014"/></linearGradient></defs>
+<path d="M176 40H772L984 252V848Q984 984 848 984H176Q40 984 40 848V176Q40 40 176 40Z" fill="url(#b)"/>
+<path transform="translate(182 261.500) scale(14.350)" d="M2 34 13 2l11 17L35 2l11 32h-8.500L33 17l-9 15-9-15-4.500 17z" fill="#E51E35" /></svg>

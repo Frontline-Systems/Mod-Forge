@@ -6,10 +6,12 @@ mod installer;
 mod manage;
 mod live;
 mod elevate;
+mod platform;
 mod runtime;
 mod saves;
 mod studio;
 mod state;
+mod updates;
 
 use mf_core::paths::AppPaths;
 use mf_db::Db;
@@ -29,7 +31,6 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let data_dir = app.path().data_dir()?.join("ModForge");
             let paths = AppPaths::new(data_dir);
@@ -92,12 +93,20 @@ fn main() {
                 }
             }
             app.manage(AppState(Arc::new(inner)));
+            app.manage(updates::Pending::default());
+            updates::settle(app.handle());
             // Fetch any missing game artwork in the background; the UI is told as images arrive.
             artwork::kick(app.handle(), app.state::<AppState>().inner().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            platform::integrations_list,
+            platform::open_link,
+            updates::update_status,
+            updates::update_check,
+            updates::update_install,
+            updates::update_restart,
             commands::get_settings,
             commands::set_setting,
             commands::overview,

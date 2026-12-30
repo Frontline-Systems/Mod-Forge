@@ -1949,7 +1949,7 @@ dependencies = [
 
 [[package]]
 name = "mf-artwork"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "serde",
@@ -1959,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "mf-backup"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "mf-core",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "mf-core"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "serde",
@@ -1982,7 +1982,7 @@ dependencies = [
 
 [[package]]
 name = "mf-db"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "mf-core",
  "rusqlite",
@@ -1993,7 +1993,7 @@ dependencies = [
 
 [[package]]
 name = "mf-games"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "mf-core",
  "serde",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "mf-ingame"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "mf-installer"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "mf-backup",
@@ -2034,8 +2034,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mf-integration"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "mf-games",
+ "mf-saves",
+ "mf-studio",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "mf-live"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2043,7 +2055,7 @@ dependencies = [
 
 [[package]]
 name = "mf-loader"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "sha2 0.10.9",
  "tempfile",
@@ -2052,14 +2064,14 @@ dependencies = [
 
 [[package]]
 name = "mf-loader-fixture"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "windows-sys 0.59.0",
 ]
 
 [[package]]
 name = "mf-log"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "mf-core",
  "serde",
@@ -2071,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "mf-manage"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "mf-backup",
  "mf-core",
@@ -2089,7 +2101,7 @@ dependencies = [
 
 [[package]]
 name = "mf-rpf"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2099,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "mf-runtime"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "mf-core",
@@ -2111,7 +2123,7 @@ dependencies = [
 
 [[package]]
 name = "mf-saves"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "aes",
  "blake3",
@@ -2126,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "mf-studio"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "blake3",
  "fs4",
@@ -2140,6 +2152,16 @@ dependencies = [
  "tracing",
  "walkdir",
  "zip 2.6.1",
+]
+
+[[package]]
+name = "mf-update"
+version = "2.0.0-alpha.1"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]
@@ -2187,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "modforge"
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -2197,6 +2219,7 @@ dependencies = [
  "mf-db",
  "mf-games",
  "mf-installer",
+ "mf-integration",
  "mf-live",
  "mf-log",
  "mf-manage",
@@ -2204,13 +2227,13 @@ dependencies = [
  "mf-runtime",
  "mf-saves",
  "mf-studio",
+ "mf-update",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
- "tauri-plugin-process",
  "tauri-plugin-updater",
  "tracing",
  "windows-sys 0.59.0",
@@ -3925,16 +3948,6 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "url",
-]
-
-[[package]]
-name = "tauri-plugin-process"
-version = "2.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74ae3d8549ae564c0397377373e262f340908eb23a5b9fbe03f2a00007dc0038"
-dependencies = [
- "tauri",
- "tauri-plugin",
 ]
 
 [[package]]

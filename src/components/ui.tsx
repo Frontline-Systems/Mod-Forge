@@ -47,7 +47,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function ErrorBanner({ message }: { message: string }) {
-  return <div className="banner" role="alert">{message}</div>;
+  return <div className="banner bad" role="alert">{message}</div>;
 }
 
 export function Progress({ done, total }: { done: number; total: number }) {

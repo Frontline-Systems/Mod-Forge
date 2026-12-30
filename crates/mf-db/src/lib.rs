@@ -8,8 +8,10 @@ mod save_queries;
 mod installer_queries;
 mod game_queries;
 mod profile_queries;
+mod update_queries;
 
 pub use models::*;
+pub use update_queries::AppUpdate;
 
 use mf_core::{Error, IoContext, Result};
 use rusqlite::Connection;
@@ -41,7 +43,7 @@ impl Db {
 
     fn init(conn: Connection, path: Option<PathBuf>) -> Result<Db> {
         conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;").map_err(dberr)?;
-        migrations::run(&conn)?;
+        migrations::run(&conn, path.as_deref())?;
         Ok(Db { conn: Mutex::new(conn), path })
     }
 

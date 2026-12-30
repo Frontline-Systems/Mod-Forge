@@ -20,9 +20,12 @@ pub const MIGRATIONS: &[Migration] =
         Migration { version: 7, name: "save_access", sql: include_str!("../migrations/0007_save_access.sql") },
         Migration { version: 8, name: "mod_profiles", sql: include_str!("../migrations/0008_mod_profiles.sql") },
         Migration { version: 9, name: "profile_transactions", sql: include_str!("../migrations/0009_profile_transactions.sql") },
+        Migration { version: 10, name: "app_updates", sql: include_str!("../migrations/0010_app_updates.sql") },
     ];
 
-pub fn run(conn: &Connection) -> Result<()> {
+/// `path` is the database file, or `None` in memory. A database that is about to be upgraded is copied first,
+/// so an older ModForge can be reinstalled and given its data back.
+pub fn run(conn: &Connection, path: Option<&std::path::Path>) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
            version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);",
@@ -37,6 +40,9 @@ pub fn run(conn: &Connection) -> Result<()> {
                 "The database was created by a newer version of ModForge (schema {current})."
             )));
         }
+    }
+    if let (Some(p), true) = (path, current > 0 && MIGRATIONS.last().is_some_and(|l| l.version > current)) {
+        crate::update_queries::snapshot(conn, p, &format!("schema{current}"))?;
     }
     for m in MIGRATIONS.iter().filter(|m| m.version > current) {
         let tx = conn.unchecked_transaction().map_err(dberr)?;

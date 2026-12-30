@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ModForge",
-  "version": "0.4.29",
+  "version": "2.0.0-alpha.1",
   "identifier": "app.modforge.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -14,10 +14,10 @@
       {
         "label": "main",
         "title": "ModForge",
-        "width": 1280,
-        "height": 820,
+        "width": 1360,
+        "height": 860,
         "minWidth": 1024,
-        "minHeight": 680,
+        "minHeight": 660,
         "center": true,
         "decorations": false
       }
@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "resources": ["resources/runtime/*"],
+    "resources": [
+      "resources/runtime/*"
+    ],
     "targets": [
       "nsis"
     ],
@@ -52,11 +54,13 @@
       }
     },
     "createUpdaterArtifacts": true,
-    "publisher": "ModForge",
-    "shortDescription": "ModForge, a game modding and file management platform"
+    "publisher": "Frontline Systems",
+    "shortDescription": "ModForge, a PC gaming management platform by Frontline Systems",
+    "copyright": "© 2026 Frontline Systems"
   },
   "plugins": {
     "updater": {
+      "requireSignedVersion": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENFMUZGRjMxNTM0MTlDNjIKUldSaW5FRlRNZjhmem5UeGVwY1ZSN013MnRKelVaWldGbTNFZHNFV2tWa1VJbm1Ra0RLQ3dLajkK",
       "endpoints": [
         "https://github.com/Frontline-Systems/Mod-Forge/releases/latest/download/latest.json"

@@ -20,6 +20,9 @@ export function Games() {
   const { reload: reloadArt } = useArtwork();
   const [managing, setManaging] = useState<number | null>(null);
   const [params] = useSearchParams();
+  // The Overview opens a game's own page directly.
+  const open = Number(params.get("open"));
+  useEffect(() => { if (open > 0) setManaging(open); }, [open]);
   const [q, setQ] = useState(params.get("q") ?? "");
   useEffect(() => setQ(params.get("q") ?? ""), [params]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -105,7 +108,7 @@ export function Games() {
 
   return (
     <div className="page">
-      <PageHead title="Games" lede="Find your games, point ModForge at their folders, and manage everything for each game in one place. Scanning only reads; it never changes game files."
+      <PageHead title="Games Library" lede="Find your games, point ModForge at their folders, and manage everything for each game in one place. Scanning only reads; it never changes game files."
         actions={<div className="row">
           <Button variant="primary" onClick={startScan} disabled={scan?.busy}><Icon name="refresh" size={16} />{scan?.busy ? "Scanning…" : "Scan for Games"}</Button>
           <Button onClick={startAdd}><Icon name="plus" size={16} />Add Game</Button>

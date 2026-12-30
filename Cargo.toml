@@ -4,7 +4,7 @@ resolver = "2"
 members = ["crates/*", "src-tauri"]
 
 [workspace.package]
-version = "0.4.29"
+version = "2.0.0-alpha.1"
 edition = "2021"
 publish = false
 
@@ -29,6 +29,8 @@ mf-manage = { path = "crates/mf-manage" }
 mf-artwork = { path = "crates/mf-artwork" }
 mf-saves = { path = "crates/mf-saves" }
 mf-rpf = { path = "crates/mf-rpf" }
+mf-update = { path = "crates/mf-update" }
+mf-integration = { path = "crates/mf-integration" }
 
 [profile.release]
 lto = "thin"

@@ -1,49 +1,31 @@
-# Release checklist (do not publish the draft until every box is ticked)
+# Release checklist
 
-The tag build creates a **draft** release. Installed copies cannot see a draft, so nothing ships until you publish it.
+A tag builds a **draft**. Installed copies see nothing until you publish it. Use a real Windows PC.
 
-## 1. Build
-- [ ] Actions run for the tag is green (tests, typecheck, installer build).
-- [ ] Draft release lists: `ModForge_<ver>_x64-setup.exe`, its `.sig`, and `latest.json`.
-- [ ] `latest.json` shows the right version and a URL under `Frontline-Systems/Mod-Forge`.
+## Build
+- [ ] The Release run for the tag is green.
+- [ ] The draft has `ModForge_<version>_x64-setup.exe`, its `.sig` and `latest.json`.
+- [ ] `latest.json` shows the same version as the tag.
 
-## 2. Fresh install (Windows 10/11, ideally a clean user or VM)
-- [ ] Download the setup from the draft (you must be signed in to GitHub). Branded installer art shows.
-- [ ] Installs without admin rights, launches, no crash on first start.
-- [ ] Sidebar shows Overview, Game Library, Downloads, Profiles, Game File Studio, Save Studio, Backups, Settings.
-- [ ] Settings → About shows the new version.
+## New install
+- [ ] Installs without administrator rights and opens. The installer shows the ModForge mark.
+- [ ] The version at the bottom left matches the tag.
+- [ ] Every page in the sidebar opens. Ctrl+K and Ctrl+B work.
+- [ ] Theme, accent and backup folder are still set after a restart.
 
-## 3. Existing functionality (nothing regressed)
-- [ ] Overview detects your installed games as before.
-- [ ] Game File Studio: scan a mods folder; preview a change (do not apply to a live game folder).
-- [ ] Backups: create, verify and restore a backup of a throwaway folder.
-- [ ] Settings → change theme and backup folder; restart; settings persisted.
+## Upgrade
+- [ ] Install the previous version, add a game, change the theme and make a backup.
+- [ ] Install the new version over it. All three are still there.
+- [ ] `%APPDATA%\ModForge\db-snapshots` has a new copy if the database changed.
 
-## 4. Save Studio (use COPIES of saves, never your only copy)
-- [ ] Save Studio → Overview → Scan for Saves: finds your GTA V / RDR2 save folders (or the Game Library says folder not found).
-- [ ] Save Explorer on one save: fields and hex shown, payload marked Protected, nothing claims to be editable.
-- [ ] Sidebar shows only Overview, Games, Save Studio, Downloads and Settings; Settings has no PS5 or Save Cloud category.
-- [ ] Back up a save; the backup shows Verified. Restore it onto a **copy**; confirm the file is identical.
-- [ ] Import a file; the original is untouched. Export a copy to a folder; refuses to overwrite.
-- [ ] Save Editor, Character Studio, Vehicle Studio and World & Progression say not available.
+## Existing tools, on a copy of the game
+- [ ] Scan finds the installed games.
+- [ ] Back up a folder, verify it and restore it.
+- [ ] Install and uninstall a small mod. The original files are back.
+- [ ] Save Studio finds, inspects and backs up a save.
 
-
-## 5. Updating (needs two published releases, so use a pre-release test)
-- [ ] Install the previous published version.
-- [ ] Publish the new release only after steps 2-4 pass on the new installer.
-- [ ] Settings → Updates → Check: offers the new version, installs, restarts into it, data and settings intact.
-
-## 6. Publish
-- [ ] Edit the draft, untick "pre-release" if ticked, click **Publish release**.
-
-## 0.4.0 additions
-- [ ] `cargo test --workspace --exclude modforge` and `npx tsc --noEmit` pass
-- [ ] Controlled real-game test in `PHASE4_TESTING.md` completed on a copy
-- [ ] Mod Installer and Repair Centre open in the installed build; the Phase 2 Mods tab still works
-- [ ] Update from the previous installed version keeps the library, backups and history
-
-## Games Library V2 additions
-- [ ] On a copy: Scan for Games lists the install and adds nothing until selected
-- [ ] Locate Folder rejects a wrong-edition folder and keeps the old path
-- [ ] Graphics Settings shows the real values from your settings.xml; apply, then Restore previous
-- [ ] Pre-Launch Check shows integrity as Not checked; Launch Game starts the game and the history shows "process started"
+## Publish
+- [ ] Replace the placeholder release text with real notes. ModForge shows them.
+- [ ] Pre-release is ticked for versions with a dash, and not for others.
+- [ ] Publish. The **Update channel** run is green.
+- [ ] In the previous version: Updates, Check, Download and install. It reopens on the new version and the history says Installed.

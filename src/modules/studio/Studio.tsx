@@ -10,7 +10,7 @@ import { msg, supportText } from "./shared";
 
 export function Studio() {
   const { data: games, error } = useLoad(api.listGames);
-  // Mods Centre can open the explorer at a place (its Workspace page opens the mods folder).
+  // Mod Centre can open the explorer at a place (its Workspace page opens the mods folder).
   const from = (useLocation().state ?? {}) as { inst?: number; startRel?: string };
   const [instId, setInstId] = useState<number | null>(from.inst ?? null);
   const [ctx, setCtx] = useState<StudioContext | null>(null);
@@ -74,7 +74,7 @@ export function Studio() {
         )}
       </Panel>
 
-      <div className="banner" style={{ marginTop: 14 }}>Installing mods, the mods folder, profiles, updates and conflicts now live in <Link to="/mods/overview" style={{ color: "var(--ember-hot)" }}>Mods Centre</Link>
+      <div className="banner" style={{ marginTop: 14 }}>Installing mods, the mods folder, profiles, updates and conflicts now live in <Link to="/mods/overview" style={{ color: "var(--ember-hot)" }}>Mod Centre</Link>
         {" "}(<Link to="/mods/install" style={{ color: "var(--ember-hot)" }}>Install</Link>, <Link to="/mods/workspace" style={{ color: "var(--ember-hot)" }}>Workspace</Link>, <Link to="/mods/history" style={{ color: "var(--ember-hot)" }}>History</Link>).</div>
 
       {ctx && instId !== null && (

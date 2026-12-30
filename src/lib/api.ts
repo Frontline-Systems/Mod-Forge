@@ -539,3 +539,25 @@ export interface DecodeReport {
   chks: { present: boolean; storedLength: number | null; actualLength: number; lengthOk: boolean | null; storedChecksum: number | null; computedChecksum: number | null; checksumOk: boolean | null } | null;
   reserialiseIdentical: boolean | null; reencryptIdentical: boolean | null; verdict: string;
 }
+
+// ----- ModForge's own updates -----
+export interface AppRelease { version: string; notes: string | null; published: string | null; url: string }
+export interface AppUpdate { id: number; fromVersion: string; toVersion: string; channel: string; state: "downloading" | "installing" | "installed" | "failed"; detail: string; startedAt: string; finishedAt: string | null }
+export interface UpdateStatus { version: string; channel: "stable" | "development"; supported: boolean; lastCheck: string | null; history: AppUpdate[] }
+export interface UpdateCheck { state: "available" | "current" | "unpublished"; release: AppRelease | null; checkedAt: string }
+export interface UpdateProgress { phase: "downloading" | "verifying" | "installing"; done: number; total: number | null }
+export const updates = {
+  status: () => call<UpdateStatus>("update_status"),
+  check: () => call<UpdateCheck>("update_check"),
+  install: () => call<void>("update_install"),
+  restart: () => call<void>("update_restart"),
+  onProgress: (fn: (p: UpdateProgress) => void) => listen<UpdateProgress>("update-progress", (e) => fn(e.payload)),
+};
+
+// ----- game integrations -----
+export type SupportLevel = "supported" | "experimental" | "read-only" | "unavailable";
+export interface Integration { id: string; name: string; stores: string[]; verifiedBuilds: string[]; features: Record<string, { level: SupportLevel; note: string }> }
+export const platform = {
+  integrations: () => call<Integration[]>("integrations_list"),
+  openLink: (kind: "repository" | "issues" | "releases") => call<void>("open_link", { kind }),
+};

@@ -213,7 +213,7 @@ function ProfileTools({ ctx, tool, profiles, library, onClose, onImported }: { c
       <p className="muted" style={{ marginTop: 0 }}>Paste a manifest exported from ModForge. Importing creates a profile only; it never installs anything. Mods the manifest lists that are not in your library are left out and listed below.</p>
       <textarea className="input" rows={8} value={text} onChange={(e) => setText(e.target.value)} aria-label="Manifest text" placeholder="Paste manifest JSON" style={{ width: "100%", fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
       {parsed && !parsed.ok && <div className="banner warn" style={{ marginTop: 8 }}>{parsed.reason}</div>}
-      {wrongGame && <div className="banner warn" style={{ marginTop: 8 }}>This manifest is for a different game ({parsed.ok ? parsed.m.gameId : ""}). Open Mods Centre for that game to import it.</div>}
+      {wrongGame && <div className="banner warn" style={{ marginTop: 8 }}>This manifest is for a different game ({parsed.ok ? parsed.m.gameId : ""}). Open Mod Centre for that game to import it.</div>}
       {match && !wrongGame && <div className="stack" style={{ gap: 6, marginTop: 8 }}>
         <div><Pill tone="ok">{plural(match.present.length, "mod")} found in your library</Pill></div>
         {match.absent.length > 0 && <div className="banner warn">Not in your library, so left out: {match.absent.map((x) => `${x.name}${x.version ? ` ${x.version}` : ""}`).join(", ")}. Import them first and edit the profile to add them.</div>}

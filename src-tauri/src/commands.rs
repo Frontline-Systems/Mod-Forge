@@ -65,6 +65,8 @@ fn all_settings(state: &AppState) -> CmdResult<BTreeMap<String, String>> {
             map.insert(k, v);
         }
     }
+    // Until the user picks one, the update channel depends on the build that is running.
+    map.insert("update_channel".into(), crate::updates::channel(state).as_str().into());
     Ok(map)
 }
 

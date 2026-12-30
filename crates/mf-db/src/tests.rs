@@ -11,10 +11,10 @@ fn migrations_apply_once() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("t.db");
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.schema_version().unwrap(), 9);
+    assert_eq!(db.schema_version().unwrap(), 10);
     drop(db);
     let db = Db::open(&p).unwrap();
-    assert_eq!(db.applied_migrations().unwrap().len(), 9);
+    assert_eq!(db.applied_migrations().unwrap().len(), 10);
     assert_eq!(db.quick_check().unwrap(), "ok");
 }
 
@@ -225,4 +225,50 @@ fn recently_opened_tracks_opens_not_file_dates() {
     let r = db.recently_opened(10).unwrap();
     assert_eq!(r.iter().map(|o| o.save.id.as_str()).collect::<Vec<_>>(), ["s2", "s1"]);
     assert!(db.touch_save("nope").is_err());
+}
+
+#[test]
+fn upgrading_an_existing_database_keeps_settings_and_takes_a_snapshot_first() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("modforge.db");
+    // A database exactly as ModForge 0.4.29 left it (schema 9), with a user's own settings.
+    {
+        let c = rusqlite::Connection::open(&p).unwrap();
+        c.execute_batch("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL);").unwrap();
+        for m in crate::migrations::MIGRATIONS.iter().filter(|m| m.version <= 9) {
+            c.execute_batch(m.sql).unwrap();
+            c.execute("INSERT INTO schema_migrations VALUES (?1,?2,'t')", rusqlite::params![m.version, m.name]).unwrap();
+        }
+        c.execute("INSERT INTO settings(key,value,updated_at) VALUES ('theme','gold','t')", []).unwrap();
+    }
+    let db = Db::open(&p).unwrap();
+    assert_eq!(db.schema_version().unwrap(), 10);
+    assert_eq!(db.get_setting("theme").unwrap().as_deref(), Some("gold"));
+    let snaps: Vec<_> = std::fs::read_dir(d.path().join("db-snapshots")).unwrap().flatten().collect();
+    assert_eq!(snaps.len(), 1);
+    let old = rusqlite::Connection::open(snaps[0].path()).unwrap();
+    assert_eq!(old.query_row("SELECT MAX(version) FROM schema_migrations", [], |r| r.get::<_, i64>(0)).unwrap(), 9);
+    assert_eq!(old.query_row("SELECT value FROM settings WHERE key='theme'", [], |r| r.get::<_, String>(0)).unwrap(), "gold");
+    // Opening again upgrades nothing, so no further snapshot is made. A brand new database gets none either.
+    drop(db);
+    drop(Db::open(&p).unwrap());
+    assert_eq!(std::fs::read_dir(d.path().join("db-snapshots")).unwrap().count(), 1);
+    drop(Db::open(&d.path().join("new").join("modforge.db")).unwrap());
+    assert!(!d.path().join("new").join("db-snapshots").exists());
+}
+
+#[test]
+fn update_history_and_snapshot_limit() {
+    let d = tempfile::tempdir().unwrap();
+    let db = Db::open(&d.path().join("modforge.db")).unwrap();
+    let id = db.update_begin("2.0.0-alpha.1", "2.0.0-alpha.2", "development").unwrap();
+    assert_eq!(db.updates_open().unwrap().len(), 1);
+    db.update_state(id, "installing", "").unwrap();
+    assert!(db.updates_open().unwrap()[0].finished_at.is_none());
+    db.update_state(id, "installed", "").unwrap();
+    assert!(db.updates_open().unwrap().is_empty());
+    assert!(db.updates_history(5).unwrap()[0].finished_at.is_some());
+    assert!(db.update_begin("a", "b", "nightly").is_err());
+    for _ in 0..8 { db.snapshot("before-update").unwrap(); }
+    assert_eq!(std::fs::read_dir(d.path().join("db-snapshots")).unwrap().count(), 5);
 }

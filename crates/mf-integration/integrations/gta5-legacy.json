@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "gta5-legacy",
+  "name": "Grand Theft Auto V Legacy",
+  "stores": [
+    "steam",
+    "rockstar",
+    "epic"
+  ],
+  "detection": {
+    "requiredFiles": [
+      "GTA5.exe"
+    ],
+    "forbiddenFiles": [
+      "GTA5_Enhanced.exe"
+    ]
+  },
+  "verifiedBuilds": [],
+  "saveLocations": [
+    {
+      "base": "documents",
+      "path": "Rockstar Games/GTA V/Profiles"
+    }
+  ],
+  "configFiles": [
+    {
+      "base": "documents",
+      "path": "Rockstar Games/GTA V/settings.xml"
+    }
+  ],
+  "mods": {
+    "writeRoots": [
+      "mods"
+    ]
+  },
+  "features": {
+    "launch": {
+      "level": "experimental",
+      "note": "Starts the game's own launcher after a pre-launch check."
+    },
+    "saves.manage": {
+      "level": "experimental",
+      "note": "Find, inspect, back up, compare and restore. Tested on synthetic files."
+    },
+    "saves.edit": {
+      "level": "unavailable",
+      "note": "Saves are encrypted. Editing stays off until an authorised, verified method exists."
+    },
+    "graphics": {
+      "level": "experimental",
+      "note": "Edits settings.xml with a backup first. Tested on fixture files."
+    },
+    "mods": {
+      "level": "experimental",
+      "note": "Installs into the mods folder with tracking and rollback. Tested on simulated installs."
+    },
+    "files": {
+      "level": "read-only",
+      "note": "Browse files and read archive headers. Nothing is changed."
+    },
+    "performance": {
+      "level": "unavailable",
+      "note": "Planned for Phase 6."
+    },
+    "repair": {
+      "level": "experimental",
+      "note": "Checks and restores files ModForge installed. Tested on simulated installs."
+    },
+    "backups": {
+      "level": "experimental",
+      "note": "Verified backups of folders you choose. Tested on simulated installs."
+    }
+  },
+  "multiplayerExcluded": [
+    "GTA Online"
+  ]
+}

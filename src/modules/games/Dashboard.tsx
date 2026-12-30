@@ -114,7 +114,7 @@ function FilesPane({ ctx }: { ctx: StudioContext }) {
   return (
     <>
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <span className="faint small">Mods folder and operation history are in Mods Centre:</span>
+        <span className="faint small">Mods folder and operation history are in Mod Centre:</span>
         <Button small variant="quiet" onClick={() => nav("/mods/workspace")}>Mod Workspace</Button><Button small variant="quiet" onClick={() => nav("/mods/history")}>Installation History</Button>
       </div>
       <Explorer ctx={ctx} />
@@ -122,14 +122,14 @@ function FilesPane({ ctx }: { ctx: StudioContext }) {
   );
 }
 
-/** Mod management lives in Mods Centre; this is only a doorway so there is one place that does the work. */
+/** Mod management lives in Mod Centre; this is only a doorway so there is one place that does the work. */
 function ModsPane({ sum }: { sum: GameSummary }) {
   const nav = useNavigate();
   return (
     <Panel title="Mods">
-      <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>{plural(sum.installedMods, "mod")} installed. {sum.updatesAvailable > 0 ? `${plural(sum.updatesAvailable, "update")} available.` : "No updates available."} Installing, updating, profiles, conflicts and the mods folder are managed in Mods Centre.</p>
+      <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>{plural(sum.installedMods, "mod")} installed. {sum.updatesAvailable > 0 ? `${plural(sum.updatesAvailable, "update")} available.` : "No updates available."} Installing, updating, profiles, conflicts and the mods folder are managed in Mod Centre.</p>
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <Button variant="primary" onClick={() => nav("/mods/overview")}>Open Mods Centre</Button>
+        <Button variant="primary" onClick={() => nav("/mods/overview")}>Open Mod Centre</Button>
         <Button onClick={() => nav("/mods/my-mods")}>My Mods</Button><Button onClick={() => nav("/mods/install")}>Install Mods</Button>
         <Button onClick={() => nav("/mods/conflicts")}>Conflicts</Button><Button onClick={() => nav("/mods/updates")}>Updates</Button>
       </div>

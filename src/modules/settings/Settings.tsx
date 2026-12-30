@@ -6,7 +6,6 @@ import { bytes, when } from "../../lib/format";
 import { useLoad } from "../../lib/useLoad";
 import { useApp } from "../../app/AppContext";
 import { Appearance } from "./Appearance";
-import { Updates } from "./Updates";
 import { ArtworkSettings } from "./ArtworkSettings";
 import { Button, PageHead, Panel, Pill, Segmented, Switch } from "../../components/ui";
 
@@ -21,8 +20,6 @@ function Row({ title, hint, children }: { title: string; hint?: ReactNode; child
     </div>
   );
 }
-
-const Note = ({ title, children }: { title: string; children: ReactNode }) => <Panel title={title}><p className="muted" style={{ margin: 0, maxWidth: "70ch" }}>{children}</p></Panel>;
 
 export function Settings() {
   const { info, settings, setSetting, refreshInfo, notify } = useApp();
@@ -47,7 +44,7 @@ export function Settings() {
       <Panel title="General">
         <Row title="Open on start" hint="The page ModForge shows when it launches.">
           <Segmented label="Start page" value={settings.start_page as "overview" | "library"} onChange={(v) => setSetting("start_page", v)}
-            options={[{ value: "overview", label: "Overview" }, { value: "library", label: "Game Library" }]} />
+            options={[{ value: "overview", label: "Overview" }, { value: "library", label: "Games Library" }]} />
         </Row>
       </Panel>),
     appearance: <Appearance />,
@@ -61,11 +58,10 @@ export function Settings() {
           </div>
         </Panel>
       </div>),
-    downloads: <Note title="Downloads">The Downloads page is a foundation in this version and has no settings yet.</Note>,
     mods: (
       <Panel title="Mods & Installation">
         <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>The installer always shows a preview and asks you to confirm before it changes anything, and it makes a safety backup before replacing a file. These protections are always on and are not optional.</p>
-        <Button small onClick={() => nav("/mods/overview")}>Open Mods Centre</Button>
+        <Button small onClick={() => nav("/mods/overview")}>Open Mod Centre</Button>
       </Panel>),
     backups: (
       <Panel title="Backups & Recovery">
@@ -76,7 +72,7 @@ export function Settings() {
             <Button small variant="quiet" onClick={() => open("backups")}>Open</Button>
           </Row>
           <div className="list-row mono">{info.backupRoot}</div>
-          <Row title="Manage backups" hint="Create, verify and restore backups."><Button small onClick={() => nav("/backups")}>Open Backups</Button></Row>
+          <Row title="Manage backups" hint="Create, verify and restore backups."><Button small onClick={() => nav("/backups")}>Open Backup Centre</Button></Row>
         </div>
       </Panel>),
     savestudio: (
@@ -93,7 +89,6 @@ export function Settings() {
           <Row title="Editing" hint="PC saves are read-only until their formats are validated, and imports are always copies."><span /></Row>
         </div>
       </Panel>),
-    notifications: <Note title="Notifications">ModForge has no notifications in this version, so there is nothing to configure. Results of actions appear as messages on screen.</Note>,
     privacy: (
       <Panel title="Privacy & Security">
         <div className="list">
@@ -102,7 +97,14 @@ export function Settings() {
           <Row title="Your files" hint="Game and save files are only changed after a preview you confirm, with a safety backup first."><span /></Row>
         </div>
       </Panel>),
-    updates: <Updates version={info.version} />,
+    ingame: (
+      <Panel title="In-Game Tools">
+        <p className="muted" style={{ margin: "0 0 12px", maxWidth: "70ch" }}>These tools from ModForge 0.4 still work for GTA V Legacy story mode. They are experimental, and Phase 8 brings them into the 2.0 design.</p>
+        <div className="list">
+          <Row title="Runtime Centre" hint="Installs and checks the ModForge loader and runtime in the game folder."><Button small onClick={() => nav("/runtime")}>Open</Button></Row>
+          <Row title="ModForge Live" hint="Appearance and controls of the in-game menu."><Button small onClick={() => nav("/live")}>Open</Button></Row>
+        </div>
+      </Panel>),
     advanced: (
       <Panel title="Diagnostics and logging" aside={<Button small variant="quiet" onClick={() => void diag.reload()}>Refresh</Button>}>
         <div className="list">
@@ -127,7 +129,8 @@ export function Settings() {
     about: (
       <Panel title="About ModForge">
         <div className="list">
-          <Row title="Version"><span>Alpha {info.version}</span></Row>
+          <Row title="Made by"><span>Frontline Systems</span></Row>
+          <Row title="Version"><span>{info.version}</span></Row>
           <Row title="System"><span className="muted">{info.os}, {info.arch}</span></Row>
           <Row title="Database file"><span className="mono muted">{info.dbPath}</span></Row>
         </div>
@@ -137,9 +140,9 @@ export function Settings() {
   const current = SECTIONS.some((x) => x.id === sec) ? sec : "general";
 
   return (
-    <div className="page" style={{ maxWidth: current === "appearance" ? 1400 : 1000 }}>
-      {<PageHead title={current === "appearance" ? "Appearance & Themes" : SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
-      {content[current]}
+    <div className="page">
+      {<PageHead title={SECTIONS.find((x) => x.id === current)?.label ?? "Settings"} lede="Preferences are saved on this PC and applied immediately." />}
+      <div style={{ maxWidth: current === "appearance" ? undefined : 860 }}>{content[current]}</div>
     </div>
   );
 }

@@ -15,6 +15,8 @@ pub enum Kind {
     Theme,
     /// A JSON array of objects, up to a size. Holds configuration only; the app never executes it.
     JsonList(usize),
+    /// Empty string, or a #RRGGBB colour.
+    Colour,
     /// Empty string (use the default) or an absolute, non-protected folder path.
     Folder,
 }
@@ -34,15 +36,15 @@ pub const DEFS: &[Def] = &[
     Def { key: "seasonal_auto", default: "false", kind: Kind::Bool },
     Def { key: "seasonal_dismissed", default: "", kind: Kind::Text(40) },
     Def { key: "seasonal_fx", default: "true", kind: Kind::Bool },
-    Def { key: "accent_glow", default: "true", kind: Kind::Bool },
-    Def { key: "gradient_fx", default: "true", kind: Kind::Bool },
+    Def { key: "accent_glow", default: "false", kind: Kind::Bool },
+    Def { key: "gradient_fx", default: "false", kind: Kind::Bool },
     Def { key: "page_transitions", default: "true", kind: Kind::Bool },
-    Def { key: "animate_headers", default: "true", kind: Kind::Bool },
+    Def { key: "animate_headers", default: "false", kind: Kind::Bool },
     Def { key: "sidebar_collapsed", default: "false", kind: Kind::Bool },
     Def { key: "sidebar_labels", default: "false", kind: Kind::Bool },
     // Sidebar (navigation) appearance. Layout A (grouped) is the default for new installations.
     Def { key: "sidebar_layout", default: "grouped", kind: Kind::Enum(&["grouped", "expandable", "compact"]) },
-    Def { key: "sidebar_width", default: "236", kind: Kind::Int(200, 320) },
+    Def { key: "sidebar_width", default: "256", kind: Kind::Int(200, 320) },
     Def { key: "sidebar_spacing", default: "normal", kind: Kind::Enum(&["tight", "normal", "roomy"]) },
     Def { key: "sidebar_icons", default: "true", kind: Kind::Bool },
     Def { key: "sidebar_headings", default: "true", kind: Kind::Bool },
@@ -51,8 +53,8 @@ pub const DEFS: &[Def] = &[
     // Collapsed group ids for the expandable layout, comma separated.
     Def { key: "sidebar_groups", default: "", kind: Kind::Text(120) },
     Def { key: "ui_scale", default: "100", kind: Kind::Int(90, 125) },
-    Def { key: "card_radius", default: "12", kind: Kind::Int(4, 20) },
-    Def { key: "banner_mode", default: "original", kind: Kind::Enum(&["original", "installed", "rotating", "seasonal", "custom", "off"]) },
+    Def { key: "card_radius", default: "10", kind: Kind::Int(4, 20) },
+    Def { key: "banner_mode", default: "spotlight", kind: Kind::Enum(&["spotlight", "original", "installed", "rotating", "seasonal", "custom", "off"]) },
     Def { key: "banner_image", default: "", kind: Kind::Text(600) },
     Def { key: "banner_pos_x", default: "50", kind: Kind::Int(0, 100) },
     Def { key: "banner_pos_y", default: "50", kind: Kind::Int(0, 100) },
@@ -61,6 +63,11 @@ pub const DEFS: &[Def] = &[
     Def { key: "banner_height", default: "190", kind: Kind::Int(120, 360) },
     Def { key: "density", default: "comfortable", kind: Kind::Enum(&["comfortable", "compact"]) },
     Def { key: "reduce_motion", default: "false", kind: Kind::Bool },
+    // Accent override: empty follows the theme, otherwise #RRGGBB.
+    Def { key: "accent", default: "", kind: Kind::Colour },
+    // Application updates. An unset channel follows the running build (mf_update::Channel::resolve).
+    Def { key: "update_channel", default: "stable", kind: Kind::Enum(&["stable", "development"]) },
+    Def { key: "update_auto_check", default: "true", kind: Kind::Bool },
     Def { key: "start_page", default: "overview", kind: Kind::Enum(&["overview", "library"]) },
     Def { key: "log_level", default: "info", kind: Kind::Enum(&["error", "warn", "info", "debug"]) },
     Def { key: "backup_root", default: "", kind: Kind::Folder },
@@ -107,9 +114,13 @@ pub fn validate(key: &str, value: &str) -> Result<String> {
             }
         }
         Kind::Theme => {
-            let builtin = ["forge", "blue", "green", "purple", "silver", "gold", "halloween", "christmas", "newyear", "black", "charcoal"];
+            let builtin = ["forge", "graphite", "midnight", "ember", "blue", "green", "purple", "silver", "gold", "halloween", "christmas", "newyear", "black", "charcoal"];
             let custom = value.strip_prefix("custom:").map(|id| !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')).unwrap_or(false);
             if builtin.contains(&value) || custom { Ok(value.to_string()) } else { Err(Error::Invalid(format!("'{value}' is not a valid theme"))) }
+        }
+        Kind::Colour => {
+            let ok = value.is_empty() || (value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|b| b.is_ascii_hexdigit()));
+            if ok { Ok(value.to_string()) } else { Err(Error::Invalid(format!("'{value}' is not a #RRGGBB colour"))) }
         }
         Kind::JsonList(max) => {
             if value.len() > *max {
@@ -147,6 +158,15 @@ mod tests {
         assert!(validate("sidebar_spacing", "roomy").is_ok() && validate("sidebar_spacing", "huge").is_err());
         for k in ["sidebar_icons", "sidebar_headings", "sidebar_soon", "sidebar_anim"] { assert_eq!(def(k).unwrap().default, "true"); assert!(validate(k, "maybe").is_err()); }
         assert!(validate("sidebar_groups", "modding,ingame").is_ok() && validate("sidebar_groups", &"x".repeat(200)).is_err());
+    }
+
+    #[test]
+    fn accent_and_update_settings() {
+        assert!(validate("accent", "").is_ok() && validate("accent", "#1E90FF").is_ok());
+        for bad in ["1E90FF", "#12345", "#12345g", "red", "#éa1", "#123456;x"] { assert!(validate("accent", bad).is_err(), "{bad}"); }
+        assert_eq!(def("update_channel").unwrap().default, "stable");
+        assert!(validate("update_channel", "development").is_ok() && validate("update_channel", "nightly").is_err());
+        assert_eq!(validate("banner_mode", "original").unwrap(), "original");
     }
 
     #[test]

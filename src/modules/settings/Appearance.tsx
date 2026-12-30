@@ -7,7 +7,7 @@ import { useArtwork } from "../../lib/artwork";
 import { Banner } from "../overview/Banner";
 import { Scene } from "../overview/Scenes";
 import {
-  NAME_RE, SEASONAL, STANDARD, activeSeason, contrast, newId, parseThemeJson, resolveTheme, themeToJson, writeCustomList,
+  ACCENTS, NAME_RE, SEASONAL, STANDARD, activeSeason, contrast, newId, parseThemeJson, resolveTheme, themeToJson, writeCustomList,
   type CustomTheme, type ThemeDef, type Tokens,
 } from "../../lib/themes";
 
@@ -17,13 +17,13 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "sidebar", label: "Sidebar", icon: "studio" }, { id: "interface", label: "Interface", icon: "grid" }, { id: "effects", label: "Visual Effects", icon: "layers" }, { id: "access", label: "Accessibility", icon: "info" },
 ];
 
-export const SIDEBAR_DEFAULTS: [string, string][] = [["sidebar_layout", "grouped"], ["sidebar_width", "236"], ["sidebar_spacing", "normal"], ["sidebar_icons", "true"], ["sidebar_headings", "true"], ["sidebar_soon", "true"], ["sidebar_anim", "true"], ["sidebar_groups", ""], ["sidebar_collapsed", "false"]];
+export const SIDEBAR_DEFAULTS: [string, string][] = [["sidebar_layout", "grouped"], ["sidebar_width", "256"], ["sidebar_spacing", "normal"], ["sidebar_icons", "true"], ["sidebar_headings", "true"], ["sidebar_soon", "true"], ["sidebar_anim", "true"], ["sidebar_groups", ""], ["sidebar_collapsed", "false"]];
 
 /** Defaults for "Restore" (must match the backend defaults). */
-const THEME_DEFAULTS: [string, string][] = [["theme", "forge"], ["bg_style", "charcoal"], ["seasonal_auto", "false"], ["seasonal_dismissed", ""]];
-const ALL_DEFAULTS: [string, string][] = [...THEME_DEFAULTS, ["density", "comfortable"], ["accent_glow", "true"], ["gradient_fx", "true"], ["page_transitions", "true"], ["animate_headers", "true"],
-  ["seasonal_fx", "true"], ["sidebar_collapsed", "false"], ["sidebar_labels", "false"], ...SIDEBAR_DEFAULTS, ["ui_scale", "100"], ["card_radius", "12"], ["reduce_motion", "false"],
-  ["banner_mode", "original"], ["banner_image", ""], ["banner_pos_x", "50"], ["banner_pos_y", "50"], ["banner_brightness", "100"], ["banner_overlay", "25"], ["banner_height", "190"]];
+const THEME_DEFAULTS: [string, string][] = [["theme", "forge"], ["bg_style", "charcoal"], ["accent", ""], ["seasonal_auto", "false"], ["seasonal_dismissed", ""]];
+const ALL_DEFAULTS: [string, string][] = [...THEME_DEFAULTS, ["density", "comfortable"], ["accent_glow", "false"], ["gradient_fx", "false"], ["page_transitions", "true"], ["animate_headers", "false"],
+  ["seasonal_fx", "true"], ["sidebar_collapsed", "false"], ["sidebar_labels", "false"], ...SIDEBAR_DEFAULTS, ["ui_scale", "100"], ["card_radius", "10"], ["reduce_motion", "false"],
+  ["banner_mode", "spotlight"], ["banner_image", ""], ["banner_pos_x", "50"], ["banner_pos_y", "50"], ["banner_brightness", "100"], ["banner_overlay", "25"], ["banner_height", "190"]];
 
 
 /** A miniature of the ModForge window drawn from a theme's own tokens. */
@@ -71,6 +71,7 @@ export function Appearance() {
   const { settings: s, setSetting, setSettings, customThemes, preview, setPreview, active, notify } = useApp();
   const { art } = useArtwork();
   const [tab, setTab] = useState<Tab>("themes");
+  const accentTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savedId = useMemo(() => resolveTheme(s.theme, customThemes).id, [s.theme, customThemes]);
   const seasonNow = activeSeason(new Date());
   useEffect(() => () => setPreview(null), [setPreview]);
@@ -112,6 +113,12 @@ export function Appearance() {
         {tab === "themes" && <>
           <section className="ap-panel"><Head icon="layers" title="Standard Themes" sub="Choose from our official ModForge themes. Each theme changes the look and feel across the entire application." />
             <div className="ap-grid">{STANDARD.map((t) => <ThemeCard key={t.id} t={t} />)}</div></section>
+          <section className="ap-panel"><Head icon="sliders" title="Accent colour" sub="Used for buttons, the current page and focus. Applies to every standard theme." />
+            <div className="accents" role="radiogroup" aria-label="Accent colour">
+              <button role="radio" aria-checked={!s.accent} onClick={() => void setSetting("accent", "")}><i style={{ background: resolveTheme(s.theme, customThemes).tokens.primary }} />From theme</button>
+              {ACCENTS.map((a) => <button key={a.hex} role="radio" aria-checked={s.accent === a.hex} onClick={() => void setSetting("accent", a.hex)}><i style={{ background: a.hex }} />{a.label}</button>)}
+              <label className="accent-own"><input type="color" aria-label="Your own accent colour" value={s.accent || active.tokens.primary} onChange={(e) => { clearTimeout(accentTimer.current); const v = e.target.value.toUpperCase(); accentTimer.current = setTimeout(() => void setSetting("accent", v), 200); }} />Your own</label>
+            </div></section>
           <section className="ap-panel"><Head icon="clock" title="Seasonal Themes" sub="Free all year round. Pick one any time, or let ModForge switch automatically." />
             <div className="ap-grid">{SEASONAL.map((t) => <ThemeCard key={t.id} t={t} />)}</div>
             <div className="ap-rows" style={{ marginTop: 12 }}>
@@ -128,7 +135,7 @@ export function Appearance() {
         {tab === "banner" && <section className="ap-panel"><Head icon="gamepad" title="Overview Banner" sub="The banner works on its own and does not change with the theme." />
           <div className="ap-banner-prev" style={{ height: Number(s.banner_height) }}><Banner heroes={heroes} /><div className="ap-banner-label">Preview</div></div>
           <div className="ap-modes" role="radiogroup" aria-label="Banner source">
-            {([["original", "ModForge Original", "Our sunset city skyline."], ["installed", "Installed game artwork", "Artwork of your first installed game."], ["rotating", "Rotating game artwork", "Cycles through your games."], ["seasonal", "Seasonal artwork", "Halloween, Christmas or New Year scenes."], ["custom", "Custom local image", "Your own PNG, JPEG or WebP, up to 4K."], ["off", "Disable banner", "Just the welcome text."]] as const).map(([id, name, hint]) => (
+            {([["spotlight", "Selected game", "Follows the game you pick on the Overview."], ["original", "ModForge Original", "Our sunset city skyline."], ["installed", "Installed game artwork", "Artwork of your first installed game."], ["rotating", "Rotating game artwork", "Cycles through your games."], ["seasonal", "Seasonal artwork", "Halloween, Christmas or New Year scenes."], ["custom", "Custom local image", "Your own PNG, JPEG or WebP, up to 4K."], ["off", "Disable banner", "Just the welcome text."]] as const).map(([id, name, hint]) => (
               <button key={id} role="radio" aria-checked={s.banner_mode === id} className={s.banner_mode === id ? "on" : ""} onClick={() => void setSetting("banner_mode", id)}><strong>{name}</strong><small>{hint}</small></button>))}
           </div>
           {s.banner_mode === "custom" && <div className="row" style={{ gap: 10, margin: "10px 0" }}>
@@ -157,7 +164,7 @@ export function Appearance() {
             <Toggle icon="grid" label="Collapsed (icons only)" hint="A narrow sidebar with icons and tooltips. Settings always shows its full list." on={on("sidebar_collapsed")} set={flag("sidebar_collapsed")} />
             <Toggle icon="layers" label="Show icons" hint="Icons beside each destination. Always shown while the sidebar is collapsed." on={on("sidebar_icons")} set={flag("sidebar_icons")} />
             <Toggle icon="info" label="Show section headings" hint="Category names in the Grouped layout. Expandable groups always keep their headings; Compact has none." on={on("sidebar_headings")} set={flag("sidebar_headings")} />
-            <Toggle icon="clock" label="Show Coming Soon modules" hint="FiveM Centre, Audio Studio and ModForge Store. They stay unavailable and never open anything." on={on("sidebar_soon")} set={flag("sidebar_soon")} />
+            <Toggle icon="clock" label="Show planned modules" hint="Modules that are not built yet, marked with the phase they are planned for." on={on("sidebar_soon")} set={flag("sidebar_soon")} />
             <Toggle icon="refresh" label="Sidebar animations" hint="Smooth expand, collapse and resize. Reduce motion in Accessibility turns these off too." on={on("sidebar_anim")} set={flag("sidebar_anim")} />
           </div>
           <div className="row" style={{ marginTop: 12 }}><Button small variant="quiet" onClick={() => void setSettings(SIDEBAR_DEFAULTS).then(() => notify("ok", "Sidebar settings restored to defaults."))}>Restore sidebar defaults</Button></div>

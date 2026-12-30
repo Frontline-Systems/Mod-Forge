@@ -1,0 +1,33 @@
+name: Update channel
+
+# Runs when a person publishes a release. It checks the feed that installed copies will read.
+# Stable releases need nothing more: GitHub's "latest" link points at them.
+# Pre-releases are never "latest", so their feed is copied to the fixed "channel-development" release,
+# which is what the development channel reads.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency: update-channel
+
+jobs:
+  feed:
+    if: github.event.release.tag_name != 'channel-development'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.release.tag_name }}" }
+      - run: gh release download "$TAG" --pattern latest.json
+      - run: node scripts/check-feed.mjs latest.json --tag "$TAG"
+      - name: Point the development channel at this release
+        if: github.event.release.prerelease
+        run: |
+          gh release view channel-development >/dev/null 2>&1 || gh release create channel-development --prerelease --title "Development channel feed" --notes "Read by ModForge copies on the development channel. Not a download."
+          gh release upload channel-development latest.json --clobber

@@ -1,53 +1,58 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GROUPS, activeGroupId, activeItem, readPrefs, revealActive, toggleClosed, visibleGroups } from "./nav";
+import { ALL, EXTRA, GROUPS, activeGroupId, activeItem, readPrefs, revealActive, stageLabel, toggleClosed, visibleGroups } from "./nav";
+import { match } from "./palette";
 
 const items = GROUPS.flatMap((g) => g.items);
 
-test("every existing destination is still present, once", () => {
-  const routes = items.filter((i) => i.to).map((i) => i.to as string);
-  for (const r of ["/overview", "/library", "/downloads", "/mods/overview", "/studio", "/repair", "/backups", "/runtime", "/live", "/saves", "/settings", "/settings?s=advanced", "/settings?s=about"]) assert.ok(routes.includes(r), r);
-  assert.equal(new Set(routes).size, routes.length, "no duplicate destinations");
-  assert.equal(new Set(items.map((i) => i.id)).size, items.length);
-  assert.equal(new Set(items.map((i) => i.label)).size, items.length);
+test("navigation matches the 2.0 brief exactly, in order", () => {
+  assert.deepEqual(GROUPS.map((g) => g.items.map((i) => i.label)), [
+    ["Overview", "Games Library", "Discover"],
+    ["Save Studio", "Graphics Studio", "Mod Centre", "Game File Studio", "Performance Centre", "Hardware Centre", "Repair Centre", "Backup Centre"],
+    ["Downloads", "Updates", "Settings", "Help and Support"],
+  ]);
 });
-test("groups follow the agreed order and names", () => {
-  assert.deepEqual(GROUPS.map((g) => g.title), ["Library", "Modding", "In-Game", "Coming Soon", ""]);
-  assert.deepEqual(GROUPS[1].items.map((i) => i.label), ["Mods Centre", "Game File Studio", "Repair Centre", "Backups"]);
-  assert.deepEqual(GROUPS[3].items.map((i) => i.label), ["FiveM Centre", "Audio Studio", "ModForge Store"]);
+test("ids, labels and routes are unique, including the 0.4 tools kept outside the sidebar", () => {
+  for (const k of ["id", "label", "to"] as const) assert.equal(new Set(ALL.map((i) => i[k])).size, ALL.length, k);
+  assert.deepEqual(EXTRA.map((i) => i.to), ["/runtime", "/live"]);
 });
-test("coming-soon items have no route and never match a page", () => {
-  for (const i of GROUPS[3].items) { assert.equal(i.to, undefined); assert.equal(i.soon, true); assert.equal(i.match("/anything", ""), false); }
-});
-test("exactly one item is active for each real page", () => {
-  for (const [p, s, id] of [["/mods/my-mods", "", "mods"], ["/studio", "", "studio"], ["/settings", "", "settings"], ["/settings", "?s=advanced", "logs"], ["/settings", "?s=about", "about"], ["/saves", "", "saves"]] as const) {
-    assert.equal(items.filter((i) => i.match(p, s)).length, 1, p + s);
-    assert.equal(activeItem(p, s)?.id, id);
+test("every unfinished module names its phase and every finished one makes no such claim", () => {
+  for (const i of ALL) {
+    if (i.stage === "ready") { assert.equal(i.phase, undefined, i.id); assert.equal(stageLabel(i), null); }
+    else { assert.ok(i.phase! >= 2 && i.phase! <= 9, i.id); assert.ok(stageLabel(i)!.includes(`Phase ${i.phase}`)); }
   }
-  assert.equal(activeItem("/profiles", ""), undefined);
 });
-test("the group of the active page is found and re-opened", () => {
-  assert.equal(activeGroupId("/runtime", ""), "ingame");
-  assert.deepEqual(revealActive(["modding", "ingame"], "/runtime", ""), ["modding"]);
-  assert.deepEqual(revealActive(["modding"], "/runtime", ""), ["modding"]);
-  assert.deepEqual(revealActive(["modding"], "/profiles", ""), ["modding"]);
+test("each page highlights its own entry, including sub-pages", () => {
+  for (const [p, id] of [["/overview", "overview"], ["/mods/my-mods", "mods"], ["/mods", "mods"], ["/studio", "files"], ["/settings", "settings"], ["/live", "live"]]) assert.equal(activeItem(p)?.id, id);
+  assert.equal(activeItem("/nowhere"), undefined);
+  assert.equal(activeGroupId("/repair"), "tools");
+  assert.equal(activeGroupId("/runtime"), null);
 });
-test("toggling a group remembers it", () => {
-  assert.deepEqual(toggleClosed([], "modding"), ["modding"]);
-  assert.deepEqual(toggleClosed(["modding", "soon"], "modding"), ["soon"]);
+test("groups toggle, and the group of the active page re-opens", () => {
+  assert.deepEqual(toggleClosed(["tools"], "app"), ["tools", "app"]);
+  assert.deepEqual(toggleClosed(["tools"], "tools"), []);
+  assert.deepEqual(revealActive(["tools", "app"], "/repair"), ["app"]);
+  const same = ["app"];
+  assert.equal(revealActive(same, "/repair"), same);
 });
-test("defaults for new installs are layout A and everything on", () => {
-  const p = readPrefs({});
-  assert.deepEqual([p.layout, p.width, p.spacing, p.icons, p.headings, p.soon, p.anim, p.collapsed, p.labels], ["grouped", 236, "normal", true, true, true, true, false, false]);
+test("stored preferences are read defensively, including group names from 0.4", () => {
+  const d = readPrefs({});
+  assert.deepEqual([d.layout, d.width, d.spacing, d.icons, d.planned, d.collapsed, d.closed.length], ["grouped", 256, "normal", true, true, false, 0]);
+  const b = readPrefs({ sidebar_layout: "huge", sidebar_width: "9999", sidebar_spacing: "?", sidebar_groups: "modding, ingame,tools", sidebar_collapsed: "true" });
+  assert.deepEqual([b.layout, b.width, b.spacing, b.closed, b.collapsed], ["grouped", 256, "normal", ["tools"], true]);
 });
-test("stored values are validated, never trusted", () => {
-  const p = readPrefs({ sidebar_layout: "evil", sidebar_width: "9000", sidebar_spacing: "x", sidebar_groups: "modding,<script>,ingame,nope", sidebar_icons: "false", sidebar_soon: "false" });
-  assert.equal(p.layout, "grouped"); assert.equal(p.width, 236); assert.equal(p.spacing, "normal");
-  assert.deepEqual(p.closed, ["modding", "ingame"]); assert.equal(p.icons, false); assert.equal(p.soon, false);
-  assert.equal(readPrefs({ sidebar_layout: "compact", sidebar_width: "280" }).width, 280);
+test("planned modules can be hidden without hiding anything that works", () => {
+  const left = visibleGroups({ planned: false }).flatMap((g) => g.items);
+  assert.ok(left.every((i) => i.stage !== "planned"));
+  assert.equal(left.length, items.filter((i) => i.stage !== "planned").length);
+  assert.equal(visibleGroups({ planned: true }), GROUPS);
 });
-test("hiding Coming Soon keeps everything else, including the bottom links", () => {
-  const g = visibleGroups({ soon: false });
-  assert.deepEqual(g.map((x) => x.id), ["library", "modding", "ingame", "bottom"]);
-  assert.equal(visibleGroups({ soon: true }).length, 5);
+test("the command palette ranks names over keywords and needs every word", () => {
+  const c = ALL.map((i) => ({ ...i, hint: "Page" }));
+  assert.equal(match(c, "graph")[0].id, "graphics");
+  assert.equal(match(c, "centre rep")[0].id, "repair");
+  assert.equal(match(c, "fps")[0].id, "performance");
+  assert.equal(match(c, "ha")[0].id, "hardware");
+  assert.deepEqual(match(c, "zzz"), []);
+  assert.equal(match(c, "", 3).length, 3);
 });

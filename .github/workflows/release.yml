@@ -1,9 +1,9 @@
 name: Release
 
-# Push a tag like v0.2.1 (it must match the version in tauri.conf.json) and this builds the
-# Windows installer, signs the update package and creates a DRAFT release with latest.json.
-# Publishing the draft (after docs/RELEASE_CHECKLIST.md) is what makes installed copies offer the update.
-# Installed copies of ModForge read latest.json to offer the update.
+# Push a tag like v2.0.0 or v2.0.0-alpha.2 and this builds the Windows installer, signs the update package and
+# creates a DRAFT release with latest.json. The tag must match the version in the files, or the build stops.
+# Installed copies see nothing until a person publishes the draft (docs/RELEASE_CHECKLIST.md).
+# A version with a dash is a pre-release and goes to the development channel; see channel.yml.
 on:
   push:
     tags: ["v*"]
@@ -22,6 +22,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with: { workspaces: ". -> target" }
+      - name: The tag must match the version in the files
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/version.mjs --tag ${{ github.ref_name }}
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:ui
@@ -44,11 +47,11 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: ModForge ${{ github.ref_name }}
-          releaseBody: "Install or update ModForge. Existing installs can update from Settings."
+          releaseBody: "Replace this text with the release notes before publishing. ModForge shows them on its Updates page."
           # Draft: nothing reaches installed copies (latest.json is only served for published releases)
           # until a person has run docs/RELEASE_CHECKLIST.md and clicked Publish.
           releaseDraft: true
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           includeUpdaterJson: true
       - name: Verify the runtime travelled with the app
         run: node scripts/build-runtime.mjs --verify --require-own-loader --require-static-crt

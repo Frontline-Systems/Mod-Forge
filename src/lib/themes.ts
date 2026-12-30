@@ -19,6 +19,9 @@ export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(
 
 export const STANDARD: ThemeDef[] = [
   { id: "forge", label: "Forge Red", blurb: "The official ModForge theme. Sleek, bold and professional.", kind: "standard", isDefault: true, tokens: T("#101014", "#19191F", "#E51E35", "#FF6875"), swatches: ["#101014", "#19191F", "#E51E35", "#FF6875"] },
+  { id: "graphite", label: "Graphite", blurb: "Neutral greys with a cool white accent. Lets game artwork lead.", kind: "standard", tokens: T("#141517", "#1D1F22", "#D7DCE2", "#FFFFFF"), swatches: ["#141517", "#1D1F22", "#D7DCE2", "#FFFFFF"] },
+  { id: "midnight", label: "Midnight", blurb: "Deep navy surfaces with the ModForge red.", kind: "standard", tokens: T("#0B0F18", "#141A26", "#F0364B", "#FF8492"), swatches: ["#0B0F18", "#141A26", "#F0364B", "#FF8492"] },
+  { id: "ember", label: "Ember", blurb: "Warm charcoal with a molten orange accent.", kind: "standard", tokens: T("#13100E", "#1E1916", "#F2701D", "#FFA25E"), swatches: ["#13100E", "#1E1916", "#F2701D", "#FFA25E"] },
   { id: "blue", label: "Electric Blue", blurb: "A clean, modern blue theme with a dynamic and premium look.", kind: "standard", tokens: T("#081525", "#101D30", "#008FFF", "#65D7FF"), swatches: ["#081525", "#101D30", "#008FFF", "#65D7FF"] },
   { id: "green", label: "Emerald Green", blurb: "A vibrant and professional green theme with a modern style.", kind: "standard", tokens: T("#091B15", "#14251E", "#00BD68", "#73FFAC"), swatches: ["#091B15", "#14251E", "#00BD68", "#73FFAC"] },
   { id: "purple", label: "Royal Purple", blurb: "A rich and stylish purple theme with a premium finish.", kind: "standard", tokens: T("#100D19", "#1C1628", "#A855F7", "#C084FC"), swatches: ["#100D19", "#1C1628", "#A855F7", "#C084FC"] },
@@ -88,6 +91,16 @@ export function readCustomList(raw: string | undefined): CustomTheme[] {
 }
 export const writeCustomList = (l: CustomTheme[]) => JSON.stringify(l.map((c) => ({ id: c.id, theme: themeToJson(c) })));
 export const newId = (name: string) => (name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || "theme") + "-" + Math.random().toString(36).slice(2, 6);
+
+/** Accent colours offered beside the themes. Any #RRGGBB value works. */
+export const ACCENTS: { hex: string; label: string }[] = [
+  { hex: "#E51E35", label: "Forge red" }, { hex: "#F2701D", label: "Orange" }, { hex: "#E8B931", label: "Amber" }, { hex: "#27B36A", label: "Green" },
+  { hex: "#16A6B6", label: "Teal" }, { hex: "#2F8CFF", label: "Blue" }, { hex: "#8B6CFF", label: "Violet" }, { hex: "#E84C9A", label: "Pink" },
+];
+/** A theme's surfaces with a different accent. An empty or invalid accent leaves the theme as designed. */
+export function withAccent(t: Tokens, accent: string | undefined): Tokens {
+  return validHex(accent) ? { ...t, primary: accent, secondary: mix(accent, "#ffffff", 0.38) } : t;
+}
 
 export function resolveTheme(id: string, custom: CustomTheme[]): ThemeDef {
   const legacy = id === "charcoal" || id === "black" ? "forge" : id;

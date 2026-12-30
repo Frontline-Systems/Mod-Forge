@@ -1,4 +1,4 @@
-// Pure logic for Mods Centre (no React, no Tauri) so it can be unit tested.
+// Pure logic for Mod Centre (no React, no Tauri) so it can be unit tested.
 // ----- profile manifests (frontend-only: built from the existing profile commands) -----
 export interface Manifest { format: "modforge-profile"; version: 1; name: string; note: string; gameId: string; mods: { id: string; name: string; version: string | null }[] }
 

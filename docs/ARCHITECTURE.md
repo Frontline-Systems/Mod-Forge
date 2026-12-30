@@ -1,36 +1,76 @@
-# Architecture
+# ModForge 2.0 architecture
+
+ModForge is one Windows desktop app built from small parts. The interface never touches files, the network or the registry. It asks the native side to do named things, and the native side decides whether they are allowed.
 
 ```
-React/TS UI (src/)            typed wrappers in src/lib/api.ts, no filesystem access
-      │ invoke()  (+ dialog plugin: picker returns a path only)
-Tauri commands (src-tauri/src/commands.rs)   narrow, validated, delegate only
-      │
-Shared crates   mf-core ← mf-db, mf-log, mf-games, mf-backup ← mf-studio
+React + TypeScript interface (src/)          no file, network or registry access
+        |  named commands (src/lib/api.ts)
+Desktop layer (src-tauri/src/)               checks input, holds prepared plans, delegates
+        |
+Service crates (crates/mf-*)                 all real work, no Tauri dependency, tested on their own
+        |
+SQLite (mf-db)   log files (mf-log)   game folders (only through mf-backup and journalled operations)
 ```
 
-## Module boundaries
-- **mf-core**: no I/O policy beyond path safety. Everything else depends on it.
-- **mf-db**: the only code that opens the database. Migrations in `crates/mf-db/migrations`, tracked in `schema_migrations`. Never edit a shipped migration; append a new one.
-- **mf-games**: `GameAdapter::validate(dir)` reads file markers. `Locator` finds candidate folders (registry, Steam `libraryfolders.vdf`, Epic manifests, common paths on every drive). Adding a game = one adapter in `adapters.rs`.
-- **mf-backup**: plan → copy with BLAKE3 → manifest → verify → publish. Restore: plan → confirmation → verify backup → safety-backup anything replaced → temp file + hash check + rename → re-verify.
-- **mf-studio** (Phase 2): `explorer` (read-only listing, search, info, export), `rpf` (header only), `capabilities` (what is enabled per game and edition), `journal` (stage/commit, revert, rollback), `modsfolder`, `mods`. Uses mf-backup for safety backups and mf-db for the journal. It never opens a database itself.
-- **Tauri layer**: holds prepared plans in memory and executes them by id, so the UI can only run exactly what was previewed.
+## Rules that keep it modular
 
-## Adding a future module
-1. Add `src/modules/<name>/` and one entry in `src/app/modules.tsx` (nav and route come from it).
-2. Put native logic in a new `crates/mf-<name>` and expose narrow commands.
-3. Store config in `module_config(module_id, key, value)`; add tables via a new migration.
-Decision to document before building: modules must call shared services (`mf-backup`, `mf-db`, `mf-log`) rather than copying them.
+1. **The core never names a game.** What is known about a game lives in its integration file (`crates/mf-integration/integrations/`). See [GAME_INTEGRATION_SDK.md](GAME_INTEGRATION_SDK.md).
+2. **Service crates do not depend on Tauri.** They can be tested, reused by a command-line tool, or loaded by the elevated helper.
+3. **One owner per concern.** Only `mf-db` opens the database. Only `mf-backup` creates and restores backups. Only `src-tauri/src/updates.rs` updates the app.
+4. **Plan, show, run.** Anything that changes files is prepared as a plan, shown, then run by its id. The interface cannot run something it did not show.
+5. **State is recorded, not assumed.** Screens show stored facts. If something is unknown, the screen says so.
 
-## Safety model
-- Detection and backup only read originals. Nothing in Phase 1 deletes or edits game files.
-- The only thing removed is ModForge's own unfinished `.partial` backup folder after a failed backup.
-- Writes are refused to drive roots and the Windows folder; links are never written through; manifest paths with `..` or drive letters are rejected.
-- Restores need explicit confirmation, and replaced files are always saved first.
+## Service crates
 
-## Database schema (v1)
-`settings`, `games`, `game_installations`, `profiles`, `backups`, `restores`, `activity_log`, `module_config`, `schema_migrations` (migration 0001).
-Phase 2 adds `operations` (journal), `mods` (library) and `managed_files` (every file ModForge writes into a game folder) in `0002_studio.sql`.
+| Crate | Owns | 2.0 position |
+|---|---|---|
+| `mf-core` | Errors, path safety, settings definitions, elevation requests | Kept, extended |
+| `mf-db` | Database, migrations, snapshots | Kept, extended (migration 10, snapshot before upgrade) |
+| `mf-log` | Structured JSON logs with the user folder removed | Kept |
+| `mf-update` | Update channels and release manifest checks | **New** |
+| `mf-integration` | The game integration contract and built-in integrations | **New** |
+| `mf-games` | Finding installations | Kept, moves onto the contract in Phase 2 |
+| `mf-artwork` | Game artwork cache | Kept |
+| `mf-manage` | Launching, graphics files, pre-launch checks | Kept, split in Phase 3 |
+| `mf-installer` | Mod packages, dependencies, conflicts, profiles, repair | Kept, extended in Phase 4 |
+| `mf-studio`, `mf-rpf` | File explorer, operation journal, archive reading | Kept |
+| `mf-saves` | Save detection, inspection, comparison | Kept, extended in Phase 5 |
+| `mf-backup` | Verified backup and restore | Kept, becomes the shared engine for Phase 7 |
+| `mf-runtime`, `mf-ingame`, `mf-live`, `mf-loader`, `mf-loader-fixture` | In-game runtime, menu and loader | Kept as is until Phase 8 |
 
-## Write safety (Phase 2)
-Per file: record `pending` row, copy to `<name>.modforge-part` while hashing, store the hash, rename into place, mark `done`. A crash at any point leaves a row that rollback can resolve. Rollback and uninstall only touch rows in `managed_files`, and only while the file still matches the recorded checksum. Replaced files are backed up first with the Phase 1 engine and restored from that backup on uninstall. Operations left `running` at startup are marked `interrupted` and offered for recovery in the History tab.
+## Interface
+
+| Part | File |
+|---|---|
+| Navigation, stage and phase of every module | `src/app/nav.ts` |
+| Pages, loaded when first opened | `src/app/routes.tsx` |
+| Window frame, sidebar, command palette | `src/app/Shell.tsx`, `Sidebar.tsx`, `Palette.tsx` |
+| Settings, theme, messages | `src/app/AppContext.tsx` |
+| Update state, shared by the title bar, sidebar, Overview and Updates page | `src/app/UpdatesContext.tsx` |
+| Theme engine | `src/lib/themes.ts` |
+| Styles | `src/styles/base.css`, `shell.css`, `pages.css`, and `legacy.css` for pages carried over from 0.4 |
+
+Each module has a **stage**: `ready` (built for 2.0), `carried` (the working 0.4 tool, kept until its phase) or `planned` (not built). The title bar shows it, and a planned page has no controls.
+
+**Adding a module:** a folder in `src/modules`, one entry in `nav.ts`, one in `routes.tsx`, and its own commands and crate if it does native work.
+
+**Themes and accent.** A theme sets nine values, which become CSS variables. The accent setting replaces only the accent of a standard theme. Tests check text contrast for every theme and accent.
+
+## Database
+
+SQLite in WAL mode at `%APPDATA%\ModForge\modforge.db`. Migrations are numbered, run inside a transaction, and are never edited after release. Before an existing database is upgraded, and before every app update, a consistent copy goes to `db-snapshots` (the newest five are kept). A database from a newer ModForge is refused, not opened and damaged.
+
+## Logging
+
+`mf-log` writes one JSON object per line to a new file each day in `%APPDATA%\ModForge\logs`. The user folder is replaced by `%USERPROFILE%` before anything reaches disk. Panics are logged.
+
+## Decisions made in Phase 1
+
+| Decision | Reason |
+|---|---|
+| Evolve the repository instead of starting again | The audit found 336 passing Rust tests around backup, journalling, detection and mod handling. Rewriting them would add risk and no value. |
+| Replace the interface frame, Overview and base styles | The brief asks for it, and the old Overview showed fixed "Ready" ticks and a permanent "Downloads 0". |
+| Keep 0.4 tools reachable, labelled with their phase | Removing them would take working features away from existing users. |
+| Move updating from the interface into Rust | The interface lost permission to update or restart the app, and manifest checks, snapshots and history cannot be skipped. |
+| Integration contract as data files | Adding a game does not mean editing the core, and false claims fail the tests. |
+| Bundle the Archivo typeface (OFL 1.1) | Same look on Windows 10 and 11, no download at run time. |

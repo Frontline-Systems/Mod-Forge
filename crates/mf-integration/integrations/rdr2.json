@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "rdr2",
+  "name": "Red Dead Redemption 2",
+  "stores": [
+    "steam",
+    "rockstar",
+    "epic"
+  ],
+  "detection": {
+    "requiredFiles": [
+      "RDR2.exe"
+    ],
+    "forbiddenFiles": []
+  },
+  "verifiedBuilds": [],
+  "saveLocations": [
+    {
+      "base": "documents",
+      "path": "Rockstar Games/Red Dead Redemption 2/Profiles"
+    }
+  ],
+  "configFiles": [
+    {
+      "base": "documents",
+      "path": "Rockstar Games/Red Dead Redemption 2/Settings/system.xml"
+    }
+  ],
+  "features": {
+    "launch": {
+      "level": "experimental",
+      "note": "Starts the game's own launcher after a pre-launch check. Not confirmed on the real game."
+    },
+    "saves.manage": {
+      "level": "experimental",
+      "note": "Find, inspect, back up, compare and restore. Tested on synthetic files."
+    },
+    "saves.edit": {
+      "level": "unavailable",
+      "note": "Saves are encrypted. Editing stays off until an authorised, verified method exists."
+    },
+    "graphics": {
+      "level": "read-only",
+      "note": "Shows system.xml. Valid values are not verified, so editing is off."
+    },
+    "mods": {
+      "level": "unavailable",
+      "note": "No verified installation rules yet."
+    },
+    "files": {
+      "level": "read-only",
+      "note": "Browse files and read archive headers. Nothing is changed."
+    },
+    "performance": {
+      "level": "unavailable",
+      "note": "Planned for Phase 6."
+    },
+    "repair": {
+      "level": "unavailable",
+      "note": "Needs mod installation first."
+    },
+    "backups": {
+      "level": "experimental",
+      "note": "Verified backups of folders you choose. Tested on simulated installs."
+    }
+  },
+  "multiplayerExcluded": [
+    "Red Dead Online"
+  ]
+}
