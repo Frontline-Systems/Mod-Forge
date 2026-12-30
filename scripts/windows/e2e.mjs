@@ -6,6 +6,7 @@
 // It installs and removes ModForge and creates stand-in game folders. Run it on a throwaway machine, not your own PC.
 import { chromium } from "playwright-core";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -235,7 +236,7 @@ async function update() {
   const heading = (t, ms = 30_000) => until(async () => (await head()) === t, ms, `"${t}"`);
   const checkNow = async () => { await press("Check for updates"); await until(async () => !/^Checking/.test(await head()), 30_000, "the check"); };
   const history = () => query("SELECT from_version f, to_version t, state s, detail d FROM app_updates ORDER BY id");
-  const hashOf = () => ps(`(Get-FileHash '${exe()}').Hash`);
+  const hashOf = () => createHash("sha256").update(readFileSync(exe())).digest("hex");
 
   wipe(); standInGames(); scenario("none"); await feedOn();
   const first = join(target, readdirSync(target).find((f) => f.startsWith("1 ")));
