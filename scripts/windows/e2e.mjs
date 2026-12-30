@@ -60,13 +60,26 @@ const install = (file) => execFileSync(file, ["/S"], { stdio: "ignore", timeout:
 const kill = () => { try { execFileSync("taskkill", ["/F", "/T", "/IM", "modforge.exe"], { stdio: "ignore" }); } catch { /* not running */ } };
 
 let browser = null; const problems = [];
+// WebView2 can ignore the environment variable for programs run as administrator, as they are on GitHub's machines, so the
+// same option is also set through its machine policy. This is a setting of the test machine, not of ModForge.
+ps(`$k='HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'; New-Item -Path $k -Force | Out-Null; Set-ItemProperty -Path $k -Name 'modforge.exe' -Value '--remote-debugging-port=${PORT}'`);
+const webview = ps("(Get-ItemProperty 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv");
+console.log("WebView2 runtime " + (webview || "not found"));
+function why() {
+  try {
+    console.log("--- processes\n" + ps("Get-Process modforge,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,Responding,MainWindowTitle | Format-Table -AutoSize | Out-String -Width 160"));
+    console.log("--- webview command line\n" + ps("(Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Select-Object -First 1).CommandLine"));
+    const d = join(DATA, "logs"); if (existsSync(d)) for (const f of readdirSync(d)) console.log(`--- ${f}\n` + readFileSync(join(d, f), "utf8").split("\n").slice(-12).join("\n"));
+    console.log("--- crashes\n" + ps("Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001} -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message } | Out-String -Width 200"));
+  } catch (e) { console.log("no diagnostics: " + e.message); }
+}
 async function start() {
   problems.length = 0;
   spawn(exe(), [], { detached: true, stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } }).unref();
   await attach();
 }
 async function attach(ms = 60_000) {
-  browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { timeout: 3000 }), ms, "the ModForge window (WebView2)");
+  try { browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`, { timeout: 3000 }), ms, "the ModForge window (WebView2)"); } catch (e) { why(); throw e; }
   page = await until(() => browser.contexts()[0]?.pages().find((p) => /tauri/.test(p.url())), 20_000, "the ModForge page");
   page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !/favicon/.test(m.text())) problems.push(m.text()); });
 }
@@ -112,7 +125,14 @@ async function app() {
   const up = await check("Application starts in WebView2", async () => { await start(); await page.waitForSelector(".spot h1", { timeout: 20_000 }); return (await page.evaluate(() => navigator.userAgent)).match(/Edg\/[\d.]+/)?.[0]; });
   if (!up) return;
   await check("Correct version running", async () => eq((await call("app_info")).version, want, "version"));
-  await check("Fonts and content policy load cleanly", async () => { ok(await page.evaluate(() => document.fonts.ready.then(() => document.fonts.check('16px "Archivo Variable"'))), "typeface missing"); eq(problems, [], "page errors"); });
+  await check("Typeface and content policy load cleanly", async () => {
+    problems.length = 0; await page.reload(); await page.waitForSelector(".spot h1"); // reload so nothing is missed
+    const faces = () => page.evaluate(() => [...document.fonts].filter((f) => /Archivo/.test(f.family)).map((f) => `${f.status} ${f.unicodeRange.slice(0, 14)}`));
+    try { await until(async () => (await faces()).some((f) => f.startsWith("loaded")), 10_000, "the typeface"); } catch (e) { throw new Error(`${e.message}; faces: ${(await faces()).join(" | ") || "none"}; errors: ${problems.join(" | ") || "none"}`); }
+    // The title is drawn in the bundled typeface: its width must differ from the fallback's.
+    const [a, b] = await page.evaluate(() => { const h = document.querySelector(".spot h1"); const w = (f) => { const c = h.cloneNode(true); c.style.cssText = `position:absolute;width:max-content;font-family:${f}`; h.parentNode.append(c); const v = c.getBoundingClientRect().width; c.remove(); return v; }; return [w('"Archivo Variable"'), w('"Segoe UI"')]; });
+    ok(Math.abs(a - b) > 10, "the title is drawn in a fallback typeface"); eq(problems, [], "page errors"); return `title ${Math.round(a)}px, fallback ${Math.round(b)}px`;
+  });
   await check("Database created and up to date", async () => { ok(existsSync(DB), "no database"); const d = await call("diagnostics"); eq(d.dbCheck, "ok", "integrity"); eq(d.migrations.map((m) => m.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "migrations"); });
   await shot("app-empty");
 
